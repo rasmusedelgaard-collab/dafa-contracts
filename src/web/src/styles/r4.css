@@ -44,12 +44,11 @@
   color: var(--primary);
 }
 .combo__list {
-  position: absolute;
-  z-index: 40;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
+  /* Rendered in a portal; top/left/width/max-height come from useFloating (components/Floating.tsx). */
+  position: fixed;
+  z-index: 90;
   max-height: 300px;
+  overscroll-behavior: contain;
   overflow-y: auto;
   margin: 0;
   padding: 6px;

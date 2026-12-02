@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { apiMode } from '../../api';
 import { ApiError } from '../../api/api';
 import { permissions, qk, useApi, useInvalidateContracts, useMe } from '../../app/context';
 import type { ContractDetail, ContractReminder, Obligation, RenewalDecision } from '../../api/types';
-import { Avatar, Button, ButtonLink, Card, CardTitle, EmptyState, ErrorState, Icon, Pill, Segmented, Skeleton, StatusPill, useToast } from '../../components';
+import { Avatar, Button, ButtonLink, Card, CardTitle, EmptyState, ErrorState, Icon, Modal, Pill, Segmented, Skeleton, StatusPill, useToast } from '../../components';
 import { ApprovalRoute, DecisionForm, Deviations } from '../../features/Approval';
 import { RenewalDialog } from '../../features/RenewalDialog';
 import { addDays, daysBetween, formatDate, formatDateLong, formatDayMonth, todayIso } from '../../lib/dates';
-import { fileExtension, formatFileSize, formatMoney, saveBlob } from '../../lib/format';
+import { fileExtension, formatFileSize, formatMoney, plural, saveBlob } from '../../lib/format';
+import { summarizeChanges } from '../../lib/audit';
+import { ChangesTable } from '../../features/Changes';
 import { EditDetailsDialog, LinkDialog, ObligationDialog, SignDialog, SubmitDialog, UploadDialog } from './dialogs';
 import { AdditionalDetails, CommentsTab, CompareDialog, TagsCard, WatchButton } from './collab';
 import { PersonLink } from '../../features/columns';
@@ -20,7 +22,7 @@ import { canRecordManualSignature } from '../../lib/signature';
 type Tab = 'overview' | 'obligations' | 'approvals' | 'comments' | 'activity';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'overview', label: 'Overview' },
-  { value: 'obligations', label: 'Obligations' },
+  { value: 'obligations', label: 'Tasks and obligations' },
   { value: 'approvals', label: 'Approvals' },
   { value: 'comments', label: 'Comments' },
   { value: 'activity', label: 'Activity' },
@@ -29,6 +31,7 @@ const TABS: { value: Tab; label: string }[] = [
 type Dialog =
   | { kind: 'renewal'; initial?: RenewalDecision }
   | { kind: 'edit' }
+  | { kind: 'delete-draft' }
   | { kind: 'sign' }
   | { kind: 'esign' }
   | { kind: 'submit' }
@@ -328,7 +331,7 @@ function useObligationActions() {
     mutationFn: (id: string) => api.completeObligation(id),
     onSuccess: async (o) => {
       await invalidate();
-      toast.show(o.status === 'Done' ? 'Obligation marked as done' : `Marked as done. Next due ${formatDate(o.dueDate)}`);
+      toast.show(o.status === 'Done' ? 'Marked as done' : `Marked as done. Next due ${formatDate(o.dueDate)}`);
     },
     onError: (e) => toast.error(e),
   });
@@ -336,7 +339,7 @@ function useObligationActions() {
     mutationFn: (id: string) => api.deleteObligation(id),
     onSuccess: async () => {
       await invalidate();
-      toast.show('Obligation deleted');
+      toast.show('Task or obligation deleted');
     },
     onError: (e) => toast.error(e),
   });
@@ -355,15 +358,15 @@ function ObligationsTab({ c, open }: { c: ContractDetail; open: (d: Dialog) => v
         action={
           c.canEdit ? (
             <Button variant="tint" size="sm" icon="plus" onClick={() => open({ kind: 'obligation', obligation: null })}>
-              Add obligation
+              Add task or obligation
             </Button>
           ) : undefined
         }
       >
-        <span className="h2">Obligations</span>
+        <span className="h2">Tasks and obligations</span>
       </CardTitle>
       {sorted.length === 0 ? (
-        <EmptyState icon="clock" title="No obligations yet" text="Track what DAFA or the counterparty has to do during the contract, such as reports, audits and price adjustments." />
+        <EmptyState icon="clock" title="No tasks or obligations yet" text="Track what DAFA or the counterparty has to do during the contract, such as reports, audits and price adjustments." />
       ) : (
         <ul style={{ marginTop: 8 }}>
           {sorted.map((o) => {
@@ -461,7 +464,55 @@ function ApprovalsTab({ c, onSubmit, submitting }: { c: ContractDetail; onSubmit
   );
 }
 
+function DeleteDraftDialog({ contract, onClose }: { contract: ContractDetail; onClose: () => void }) {
+  const api = useApi();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const invalidate = useInvalidateContracts();
+  const remove = useMutation({
+    mutationFn: () => api.deleteContract(contract.id),
+    onSuccess: async () => {
+      navigate('/');
+      await invalidate();
+      toast.show('Draft deleted');
+    },
+    onError: (e) => {
+      toast.error(e, 'The draft could not be deleted.');
+      onClose();
+    },
+  });
+  return (
+    <Modal
+      title="Delete this draft?"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} data-autofocus="">
+            Keep draft
+          </Button>
+          <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
+            Delete draft
+          </Button>
+        </>
+      }
+    >
+      <p className="secondary">
+        "{contract.title}" and its uploaded files, tasks and comments are deleted. This cannot be undone.
+      </p>
+    </Modal>
+  );
+}
+
 function ActivityTab({ c, open }: { c: ContractDetail; open: (d: Dialog) => void }) {
+  // Release 5: each change shows the old and the new value; a row can be folded away.
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setHidden((s) => {
+      const next = new Set(s);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   return (
     <Card className="tab-card">
       <CardTitle
@@ -477,16 +528,32 @@ function ActivityTab({ c, open }: { c: ContractDetail; open: (d: Dialog) => void
         <EmptyState compact title="No activity yet" />
       ) : (
         <ol>
-          {c.activity.map((a, i) => (
-            <li key={`${a.at}-${i}`} className="wide-row">
-              <span className="wide-row__a" style={{ flex: '1 1 260px' }}>
-                {a.text}
-              </span>
-              <span className="secondary">
-                {a.who} · {formatDate(a.at.slice(0, 10))}
-              </span>
-            </li>
-          ))}
+          {c.activity.map((a, i) => {
+            const key = a.id ?? `${a.at}-${i}`;
+            const changes = a.changes ?? [];
+            const shown = changes.length > 0 && !hidden.has(key);
+            return (
+              <li key={key} className="wide-row activity-row">
+                <span className="wide-row__a" style={{ flex: '1 1 260px' }}>
+                  {a.text}
+                  {changes.length > 0 ? (
+                    <button type="button" className="link-btn activity__toggle" style={{ display: 'block' }} aria-expanded={shown} onClick={() => toggle(key)}>
+                      {shown ? 'Hide' : 'Show'} {plural(changes.length, 'change')}
+                      {shown ? '' : `: ${summarizeChanges(changes)}`}
+                    </button>
+                  ) : null}
+                </span>
+                <span className="secondary">
+                  {a.who} · {formatDate(a.at.slice(0, 10))}
+                </span>
+                {shown ? (
+                  <div className="activity__changes" style={{ flex: '1 1 100%' }}>
+                    <ChangesTable changes={changes} caption={`Changes: ${a.text}`} />
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ol>
       )}
     </Card>
@@ -549,11 +616,11 @@ function Overview({ c, open, setTab }: { c: ContractDetail; open: (d: Dialog) =>
                   </button>
                 }
               >
-                Obligations
+                Tasks and obligations
               </CardTitle>
               <div style={{ marginTop: 6 }}>
                 {openObligations.length === 0 ? (
-                  <span className="secondary">No open obligations.</span>
+                  <span className="secondary">No open tasks or obligations.</span>
                 ) : (
                   openObligations.slice(0, 3).map((o) => (
                     <div key={o.id} className="mini-row">
@@ -761,6 +828,7 @@ export function Record() {
           </div>
           <span className="page-sub">
             {c.counterpartyId ? <Link to={`/counterparties/${c.counterpartyId}`}>{c.counterparty}</Link> : c.counterparty} · {c.entityName} · {c.departmentName} · {c.contractNo}
+            {c.status === 'Draft' && c.createdByName ? ` · draft started by ${c.createdById === me.id ? 'you' : c.createdByName}` : ''}
           </span>
         </div>
         <div className="row-flex record-actions" style={{ gap: 10 }}>
@@ -771,6 +839,11 @@ export function Record() {
             <a className="btn btn--secondary" href={c.storeUrl} target="_blank" rel="noreferrer">
               Open in SharePoint
             </a>
+          ) : null}
+          {c.canDelete ? (
+            <Button variant="ghost" icon="trash" onClick={() => setDialog({ kind: 'delete-draft' })}>
+              Delete draft
+            </Button>
           ) : null}
           {c.canEdit && c.status !== 'InApproval' ? (
             <Button variant="secondary" icon="edit" onClick={() => setDialog({ kind: 'edit' })}>
@@ -795,7 +868,7 @@ export function Record() {
         </div>
       </header>
 
-      <Segmented mode="tabs" idBase="record" ariaLabel="Contract sections" options={TABS.map((t) => (t.value === 'obligations' && c.obligations.length ? { ...t, label: `Obligations (${c.obligations.filter((o) => o.status === 'Open').length})` } : t.value === 'comments' && c.commentCount ? { ...t, label: `Comments (${c.commentCount})` } : t))} value={tab} onChange={setTab} />
+      <Segmented mode="tabs" idBase="record" ariaLabel="Contract sections" options={TABS.map((t) => (t.value === 'obligations' && c.obligations.length ? { ...t, label: `Tasks and obligations (${c.obligations.filter((o) => o.status === 'Open').length})` } : t.value === 'comments' && c.commentCount ? { ...t, label: `Comments (${c.commentCount})` } : t))} value={tab} onChange={setTab} />
 
       <div role="tabpanel" id={`record-panel-${tab}`} aria-labelledby={`record-tab-${tab}`} className="stack rise" style={{ gap: 16 }} key={tab}>
         {tab === 'overview' ? <Overview c={c} open={setDialog} setTab={setTab} /> : null}
@@ -814,6 +887,7 @@ export function Record() {
       {dialog?.kind === 'upload' ? <UploadDialog contract={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'link' ? <LinkDialog contract={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'compare' ? <CompareDialog c={c} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === 'delete-draft' ? <DeleteDraftDialog contract={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'obligation' ? <ObligationDialog contract={c} obligation={dialog.obligation} onClose={() => setDialog(null)} /> : null}
     </div>
   );

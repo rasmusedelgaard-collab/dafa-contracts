@@ -24,7 +24,7 @@ const DOC_KINDS: { value: DocumentKind; label: string }[] = [
   { value: 'ApprovalLog', label: 'Approval log' },
   { value: 'Other', label: 'Other' },
 ];
-const MATCH_LABEL: Record<string, string> = { title: 'title', contractNo: 'contract no.', counterparty: 'counterparty', owner: 'owner', delegate: 'delegate', responsible: 'responsible', summary: 'summary', obligation: 'obligation', tag: 'tag', customField: 'additional details', name: 'file name', text: 'document text' };
+const MATCH_LABEL: Record<string, string> = { title: 'title', contractNo: 'contract no.', counterparty: 'counterparty', owner: 'owner', delegate: 'delegate', responsible: 'responsible', summary: 'summary', obligation: 'task or obligation', tag: 'tag', customField: 'additional details', name: 'file name', text: 'document text' };
 
 /** Text with search terms marked. `snippet` comes from the API; plain text is highlighted here. */
 export function Highlight({ text, q, snippet }: { text?: string; q?: string; snippet?: Snippet | null }) {
@@ -198,7 +198,7 @@ export function Search() {
 
       {!enabled ? (
         <Card>
-          <EmptyState icon="search" title="Type at least two characters" text="Search finds contracts by title, number, counterparty, owner, delegate or responsible, obligations and tags, and documents by file name and the words in them." />
+          <EmptyState icon="search" title="Type at least two characters" text="Search finds contracts by title, number, counterparty, owner, delegate or responsible, tasks and obligations and tags, and documents by file name and the words in them." />
         </Card>
       ) : result.isError ? (
         <Card>

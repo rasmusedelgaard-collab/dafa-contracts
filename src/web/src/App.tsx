@@ -25,6 +25,7 @@ const Search = lazyPage(() => import('./pages/search/Search').then((m) => m.Sear
 const PersonPage = lazyPage(() => import('./pages/search/People').then((m) => m.PersonPage));
 const CounterpartyPage = lazyPage(() => import('./pages/search/People').then((m) => m.CounterpartyPage));
 const Preferences = lazyPage(() => import('./pages/Preferences').then((m) => m.Preferences));
+const TeamCoverPage = lazyPage(() => import('./pages/TeamCoverPage').then((m) => m.TeamCoverPage));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
 function Splash() {
@@ -351,6 +352,7 @@ export function App() {
               <Route path="/people/:id" element={<PersonPage />} />
               <Route path="/counterparties/:id" element={<CounterpartyPage />} />
               <Route path="/preferences" element={<Preferences />} />
+              <Route path="/team-cover" element={<TeamCoverPage />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/:section" element={<Settings />} />
               <Route path="*" element={<NotFound />} />

@@ -48,13 +48,14 @@ import {
 import { toDkk } from '../../lib/format';
 import { validateInput } from '../../lib/validation';
 import { qs } from '../client';
-import { canCreate, canDecideRenewal, canEdit, canSee, isAdmin, isOnContract } from './access';
-import { newId, type ApprovalRec, type ContractRec, type Db, type DocumentRec, type ObligationRec, type StepRec, type UserRec } from './db';
+import { canDeleteDraft, canCreate, canDecideRenewal, canEdit, canSee, isAdmin, isOnContract } from './access';
+import { newId, type ApprovalRec, type ContractRec, type Db, type DocumentRec, type AuditRec, type ObligationRec, type StepRec, type UserRec } from './db';
 import { makePdf, makeRtf } from './files';
 import { filterRows, queryRows, sortRows, toCsv, type RegisterRow } from './query';
 import { createSeed } from './seed';
 import { createR3, type MockCtx } from './r3';
 import { createR4 } from './r4';
+import { createR5 } from './r5';
 import { validateCustomFields, rulesForType, validateStandardRules, enforcesRequired, displayValue } from '../../lib/customFields';
 import { matchesAll, terms as searchTerms } from '../../lib/search';
 import { localStore } from '../../lib/storage';
@@ -152,13 +153,15 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     throw problem(401, 'Access code required', code ? 'The access code is not correct.' : 'Enter the access code for this test site.');
   }
 
-  function audit(action: string, contractId: Id | null, text: string, userId: Id | null = currentUserId, at = now(), changes?: { field: string; from: string | null; to: string | null }[]): void {
+  function audit(action: string, contractId: Id | null, text: string, userId: Id | null = currentUserId, at = now(), changes?: AuditRec['changes']): void {
     db.audit.push({ id: newId(), at, userId, action, contractId, text, ...(changes ? { changes } : {}) });
   }
   function notify(toUserId: Id, subject: string, body: string, contractId: Id | null, channel: 'Mail' | 'Teams' = 'Mail', event?: NotificationEvent, link?: string | null): void {
     const setting = event ? db.notificationSettings.events.find((e) => e.event === event) : undefined;
     if (setting && !setting.enabled) return;
-    db.outbox.push({ id: newId(), createdAt: now(), toUserId, subject, body, channel, contractId });
+    // Release 5: Teams is not used; only e-mail rows are stored.
+    if (channel === 'Teams') return;
+    if (!setting || setting.channels.includes('Email')) db.outbox.push({ id: newId(), createdAt: now(), toUserId, subject, body, channel, contractId, event, status: 'Stored' });
     // Release 3: the in-app notification centre, when the event has the InApp channel and the user has not turned it off.
     if (event && setting?.channels.includes('InApp')) {
       const pref = db.preferences[toUserId]?.events.find((e) => e.event === event);
@@ -283,6 +286,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       changeOfControl: c.changeOfControl,
       exclusivity: c.exclusivity,
       createdAt: c.createdAt,
+      createdById: c.createdBy ?? null,
+      createdByName: c.createdBy ? userName(c.createdBy) : null,
       signedDate: c.signedDate,
       hasSignedDocument: hasMainDoc(c),
       tags: c.tagIds.map((id) => db.tags.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t).map((t) => ({ id: t.id, name: t.name, color: t.color })),
@@ -328,6 +333,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     delegateId: c.delegateId,
     responsibleId: c.responsibleId,
     currency: c.currency,
+    createdById: c.createdBy ?? null,
     annualDkk: c.annualValue === null ? 0 : rateDkk(c.annualValue, c.currency),
     totalDkk: c.totalValue === null ? 0 : rateDkk(c.totalValue, c.currency),
   });
@@ -483,13 +489,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       activity: db.audit
         .filter((a) => a.contractId === c.id && a.action !== 'DocumentOpened')
         .sort((a, b) => b.at.localeCompare(a.at))
-        .map((a) => ({ at: a.at, who: userName(a.userId), text: a.text })),
+        .map((a) => ({ id: a.id, action: a.action, at: a.at, who: userName(a.userId), text: a.text, changes: r5.toChanges(a) })),
       access: accessOf(c),
       deviations: deviations.map((d) => ({ ...d })),
       // An open-ended contract has no end date, but `openEnded` itself is a set value and locks.
       lockedFields: [...lockedFieldsOf(c, u), ...(!isAdmin(u) && c.status !== 'Draft' ? ['openEnded'] : [])],
       submittedById: c.submittedBy ?? null,
       canEdit: canEdit(u, c),
+      canDelete: canDeleteDraft(u, c),
       canDecideRenewal: canDecideRenewal(u, c),
       storeUrl: null,
     };
@@ -540,7 +547,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 
   function activeDeputy(userId: Id): Id | null {
     const t = today();
-    return db.holidayCover.find((h) => h.userId === userId && h.from <= t && t <= h.to)?.deputyId ?? null;
+    const deputyId = db.holidayCover.find((h) => h.userId === userId && h.from <= t && t <= h.to)?.deputyId ?? null;
+    // Release 5: approvals are rerouted only to a deputy who may approve (active, Approver or Admin).
+    const deputy = userOf(deputyId);
+    return deputy && deputy.isActive && deputy.roles.some((r) => r === 'Approver' || r === 'Admin') ? deputy.id : null;
   }
 
   function activateStage(a: ApprovalRec, c: ContractRec): void {
@@ -721,7 +731,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       if (addDays(o.dueDate, -db.reminderSettings.obligationDays) > t || has(o.contractId, kind, o.dueDate)) continue;
       const sentAt = historical ? `${addDays(o.dueDate, -db.reminderSettings.obligationDays)}T07:00:00Z` : now();
       db.reminders.push({ id: newId(), contractId: o.contractId, kind, dueDate: o.dueDate, sentAt, recipientId: o.responsibleId });
-      if (!historical) notify(o.responsibleId, `Obligation due ${formatDate(o.dueDate)}`, o.description, o.contractId, 'Mail', 'ObligationDue');
+      if (!historical) notify(o.responsibleId, `Task or obligation due ${formatDate(o.dueDate)}`, o.description, o.contractId, 'Mail', 'ObligationDue');
       result.obligationReminders += 1;
     }
     return result;
@@ -782,7 +792,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         {
           kind: 'Obligation',
           title: o.description,
-          meta: `Obligation · ${c.title} · due ${formatDate(o.dueDate)}`,
+          meta: `Task or obligation · ${c.title} · due ${formatDate(o.dueDate)}`,
           pill: days < 0 ? `Overdue by ${-days} days` : days === 0 ? 'Due today' : `Due in ${days} days`,
           urgency: days <= 14 ? 'high' : 'medium',
           contractId: c.id,
@@ -793,7 +803,28 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       );
     }
 
-    const incomplete = db.contracts.filter((c) => sees(u, c) && canEdit(u, c) && missingData(c).length > 0);
+    // Release 5: my drafts (on the contract, or created by me), one row each; they are not listed as missing data too.
+    const isMyDraft = (c: ContractRec) => c.status === 'Draft' && (isOnContract(u, c) || c.createdBy === u.id);
+    for (const c of db.contracts.filter((x) => sees(u, x) && isMyDraft(x)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+      push(
+        {
+          kind: 'Draft',
+          title: c.title || 'Untitled draft',
+          meta: `${c.counterpartyName || 'No counterparty yet'} · started ${formatDate(c.createdAt)} by ${c.createdBy === u.id ? 'you' : userName(c.createdBy)}`,
+          pill: 'Draft',
+          urgency: 'info',
+          contractId: c.id,
+          approvalStepId: null,
+          obligationId: null,
+          canDelete: canDeleteDraft(u, c),
+          createdByName: userName(c.createdBy),
+          updatedAt: c.createdAt,
+        },
+        0,
+      );
+    }
+
+    const incomplete = db.contracts.filter((c) => sees(u, c) && canEdit(u, c) && !isMyDraft(c) && missingData(c).length > 0);
     if (incomplete.length === 1 && incomplete[0]) {
       const c = incomplete[0];
       push({ kind: 'MissingData', title: `${c.title} is missing data`, meta: `${nameOf(db.entities, c.entityId)} · ${missingData(c).join(', ').toLowerCase()}`, pill: 'Missing data', urgency: 'info', contractId: c.id, approvalStepId: null, obligationId: null }, 0);
@@ -804,7 +835,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     }
 
     // Urgent items first, approvals right after them, then by kind and by how soon they are due.
-    const kindOrder = { Renewal: 0, Approval: 1, Obligation: 2, MissingData: 3 } as const;
+    const kindOrder = { Renewal: 0, Approval: 1, Obligation: 2, MissingData: 3, Draft: 4 } as const;
     const rankOf = (x: (typeof tasks)[number]) => (x.task.kind === 'Approval' ? 0.5 : x.rank);
     return tasks
       .sort((a, b) => rankOf(a) - rankOf(b) || kindOrder[a.task.kind] - kindOrder[b.task.kind] || a.days - b.days)
@@ -1129,6 +1160,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   };
   const r3 = createR3(ctx);
   const r4 = createR4(ctx);
+  const r5 = createR5(ctx);
   /** Release 4: the top-bar entity scope (`entityId`, repeatable); empty = no filter. */
   const inScope = (cs: ContractRec[], scope?: Id[]) => (scope?.length ? cs.filter((c) => scope.includes(c.entityId)) : cs);
 
@@ -1136,6 +1168,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     db,
     ...r3.top,
     ...r4.top,
+    ...r5.top,
 
     getMe: () => run(() => toMe(me())),
 
@@ -1178,6 +1211,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           renewalsThisWeek,
           approvalsWaiting,
           renewingIn90: { count: due.length, valueDkk: Math.round(due.reduce((sum, c) => sum + annualDkk(c), 0)) },
+          draftsToFinish: tasks.filter((x) => x.kind === 'Draft').length,
           myContracts: inScope(db.contracts, scope).filter((c) => isOnContract(u, c) && c.status !== 'Expired' && c.status !== 'Terminated').length,
           tasks,
           noticeByMonth: months.map((month) => ({
@@ -1437,7 +1471,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         validateObligation(input);
         const o: ObligationRec = { id: newId(), contractId: c.id, description: input.description.trim(), dueDate: input.dueDate, frequencyMonths: input.frequencyMonths, responsibleId: input.responsibleId, status: 'Open', lastCompletedAt: null };
         db.obligations.push(o);
-        audit('ObligationAdded', c.id, `Obligation added: ${o.description}`);
+        audit('ObligationAdded', c.id, `Task or obligation added: ${o.description}`);
         return toObligation(o);
       }),
 
@@ -1448,7 +1482,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const c = editable(o.contractId, me());
         validateObligation(input);
         Object.assign(o, { description: input.description.trim(), dueDate: input.dueDate, frequencyMonths: input.frequencyMonths, responsibleId: input.responsibleId });
-        audit('ObligationUpdated', c.id, `Obligation updated: ${o.description}`);
+        audit('ObligationUpdated', c.id, `Task or obligation updated: ${o.description}`);
         return toObligation(o);
       }),
 
@@ -1458,7 +1492,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (!o) throw notFound('Obligation');
         const c = editable(o.contractId, me());
         db.obligations.splice(db.obligations.indexOf(o), 1);
-        audit('ObligationDeleted', c.id, `Obligation deleted: ${o.description}`);
+        audit('ObligationDeleted', c.id, `Task or obligation deleted: ${o.description}`);
       }),
 
     completeObligation: (id) =>
@@ -1468,14 +1502,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (!o) throw notFound('Obligation');
         const c = contractFor(o.contractId, u);
         if (o.responsibleId !== u.id && !canEdit(u, c)) throw forbidden('Only the responsible person or the people on the contract can complete this.');
-        if (o.status === 'Done') throw conflict('This obligation is already done.');
+        if (o.status === 'Done') throw conflict('This task or obligation is already done.');
         o.lastCompletedAt = now();
         if (o.frequencyMonths) {
           o.dueDate = addMonths(o.dueDate ?? today(), o.frequencyMonths);
-          audit('ObligationCompleted', c.id, `Obligation done: ${o.description}. Next due ${formatDate(o.dueDate)}`);
+          audit('ObligationCompleted', c.id, `Task or obligation done: ${o.description}. Next due ${formatDate(o.dueDate)}`);
         } else {
           o.status = 'Done';
-          audit('ObligationCompleted', c.id, `Obligation done: ${o.description}`);
+          audit('ObligationCompleted', c.id, `Task or obligation done: ${o.description}`);
         }
         return toObligation(o);
       }),
@@ -1840,12 +1874,13 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         run(() => {
           admin();
           const result = runJobs(false);
-          audit('JobsRun', null, `Background jobs run: ${result.remindersCreated} reminders, ${result.escalations} escalations, ${result.obligationReminders} obligation reminders, ${result.annualReviewReminders} annual review reminders`);
+          audit('JobsRun', null, `Background jobs run: ${result.remindersCreated} reminders, ${result.escalations} escalations, ${result.obligationReminders} task and obligation reminders, ${result.annualReviewReminders} annual review reminders`);
           return result;
         }),
 
       ...r3.admin,
       ...r4.admin,
+      ...r5.admin,
       getHolidayCover: () => run(() => (admin(), db.holidayCover.map(toCover))),
       updateHolidayCover: (input) =>
         run(() => {
@@ -1890,5 +1925,5 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const departmentsCrud = namedCrud(db.departments, 'department', (id) => db.contracts.some((c) => c.departmentId === id) || db.users.some((u) => u.departmentIds.includes(id)));
   const typesCrud = namedCrud(db.contractTypes, 'contract type', (id) => db.contracts.some((c) => c.typeId === id));
 
-  return r4.decorate(api);
+  return r5.decorate(r4.decorate(api));
 }

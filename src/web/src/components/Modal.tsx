@@ -53,6 +53,9 @@ export function Modal({ title, subtitle, onClose, children, footer, wide, onSubm
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // An open picker list takes the first Escape (it closes the list, not the dialog).
+        const target = e.target as HTMLElement | null;
+        if (target?.getAttribute?.('role') === 'combobox' && target.getAttribute('aria-expanded') === 'true') return;
         e.stopPropagation();
         closeRef.current();
         return;

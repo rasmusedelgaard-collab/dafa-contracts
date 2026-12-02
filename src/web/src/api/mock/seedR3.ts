@@ -53,7 +53,7 @@ const COMMON = ['contract.title', 'contract.no', 'contract.url', 'contract.entit
 export const EVENT_DEFS: EventDef[] = [
   { event: 'NoticeReminder', label: 'Notice deadline reminder', channels: ['Email', 'InApp'], recipients: ['ReminderRecipient'], subject: 'Reminder: {{contract.title}} – notice in {{days}} days', body: 'Hi {{recipient.name}},\n\nThe notice deadline for {{contract.title}} ({{contract.no}}) is {{deadline}}. Record a renewal decision in {{app.name}}: {{contract.url}}', placeholders: [...COMMON, 'deadline', 'days'] },
   { event: 'Escalation', label: 'Escalation to the owner', channels: ['Email', 'InApp'], recipients: ['Owner'], subject: 'Escalation: no decision on {{contract.title}}', body: 'No renewal decision has been recorded {{days}} days before the notice deadline ({{deadline}}). {{contract.url}}', placeholders: [...COMMON, 'deadline', 'days'] },
-  { event: 'ObligationDue', label: 'Obligation due', channels: ['Email', 'InApp'], recipients: ['Responsible'], subject: 'Obligation due {{deadline}}: {{contract.title}}', body: 'An obligation on {{contract.title}} is due {{deadline}}. {{contract.url}}', placeholders: [...COMMON, 'deadline', 'days'] },
+  { event: 'ObligationDue', label: 'Task or obligation due', channels: ['Email', 'InApp'], recipients: ['Responsible'], subject: 'Task or obligation due {{deadline}}: {{contract.title}}', body: 'A task or obligation on {{contract.title}} is due {{deadline}}. {{contract.url}}', placeholders: [...COMMON, 'deadline', 'days'] },
   { event: 'AnnualReview', label: 'Annual review (open-ended)', channels: ['Email'], recipients: ['ReminderRecipient'], subject: 'Annual review: {{contract.title}}', body: 'This open-ended contract has its anniversary in {{days}} days. Check that it is still needed. {{contract.url}}', placeholders: [...COMMON, 'deadline', 'days'] },
   { event: 'ApprovalRequested', label: 'Approval requested', channels: ['Email', 'Teams', 'InApp'], recipients: ['Approver'], subject: 'Approval needed: {{contract.title}}', body: '{{actor.name}} asks for your approval as {{step.role}}. {{contract.url}}', placeholders: [...COMMON, 'step.role', 'comment'] },
   { event: 'ApprovalDecided', label: 'Approval decided', channels: ['Email', 'InApp'], recipients: ['Owner'], subject: '{{contract.title}} was {{decision}}', body: '{{actor.name}} {{decision}} the contract. {{comment}}', placeholders: [...COMMON, 'step.role', 'comment', 'decision'] },
@@ -282,7 +282,7 @@ export function extendSeed(base: BaseDb, today: string): Db {
     },
     jobs: [
       job('Reminders', 'Notice reminders and escalation', 'Sends notice reminders and escalates undecided renewals.', 'Hourly'),
-      job('Obligations', 'Obligation reminders', 'Reminds the responsible person before an obligation is due.', 'Daily', '06:00'),
+      job('Obligations', 'Task and obligation reminders', 'Reminds the responsible person before a task or obligation is due.', 'Daily', '06:00'),
       job('ContractEnd', 'Contract end and auto-renewal', 'Expires ended contracts and rolls auto-renewing ones forward.', 'Daily', '01:00'),
       job('Digest', 'Digest e-mails', 'Sends the daily and weekly digests.', 'Daily', '07:00'),
       job('CounterpartySync', 'Counterparty sync', 'Runs the sync sources that are due.', 'Daily', '05:00'),

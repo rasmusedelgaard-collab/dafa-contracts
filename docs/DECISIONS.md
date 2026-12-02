@@ -208,3 +208,19 @@
 - FE: Theme is a per-user preference (default light) applied before paint from localStorage by a plain script (CSP-friendly, not inline). Filled buttons use `--primary-fill` (white text in both themes); links use `--primary` (light blue in dark). The demo mock answers the browser's last theme when the user has not saved one, because its data is in memory.
 - FE: The SVG logo is only ever used in `<img>`; a dark-theme logo is optional.
 - FE: The mock enforces the release 4 rules (counterparty required, signing rights, storage reports) so the demo behaves like the API.
+
+## Frontend release 5 (2026-12-02)
+- FE: Cover rights: self, department head for the members of that department, entity manager for people whose home legal entity they manage, Admin for everyone. Group management alone gives none.
+- FE: A deputy who cannot approve is a warning, not an error: the cover is saved and approvals stay with the absent person.
+- FE: Audit values travel in canonical form with a type (`date`, `money`, `bool`, `ref`, …) and are formatted in the browser, because the date and number formats are a setting the browser applies everywhere else. `ref` values are names, never ids.
+- FE: The form-fields export (CSV and print) is made in the browser from the list the API returns, so it cannot differ from the list. There is no export route.
+- FE: Picker lists are portalled into the dialog they belong to (the body otherwise) with `position: fixed`, not into the body always: inside the dialog they stay reachable for screen readers under `aria-modal` and inside the focus trap.
+- FE: A picker list opens on click, typing or ArrowDown, not on focus alone. Escape closes the list first, the dialog second.
+- FE: E-mail HTML is only ever shown in an iframe with an empty `sandbox` attribute and a CSP meta that allows inline styles and `data:`/`cid:` images and nothing else; it is never inserted into the page.
+- FE: Notification templates stay plain text with placeholders; the server adds the layout. The editor shows the server's rendering instead of building its own.
+- FE: Drafts are tasks of kind `Draft` on My work: counted in the My work badge, named apart from decisions in the hero, and no longer listed as "missing data" too.
+- FE: Deleting a draft is offered to its creator, its owner and administrators (`canDelete` from the API), always behind a confirmation.
+- FE: The admin-only holiday cover list in Settings is replaced by the team view with the administrator's scope; `PUT admin/holiday-cover` is no longer called.
+- FE: Inline forms align with CSS subgrid where the browser has it, with a top-aligned fallback elsewhere.
+- FE: "Obligations" is "Tasks and obligations" in every text a user reads; one item is "task or obligation". API names are unchanged.
+- FE: The mock's `dev/login` returns the same `Me` as `me` (release 4 and 5 fields), as the app uses the login answer as `me`.

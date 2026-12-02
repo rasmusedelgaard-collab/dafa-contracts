@@ -69,6 +69,15 @@ import type {
   TemplatePreviewInfo,
   StorageHealth,
   ReconciliationReport,
+  AuditFacets,
+  Cover,
+  CoverInput,
+  CoverQuery,
+  OutboxDetail,
+  OutboxItem,
+  OutboxQuery,
+  TeamCover,
+  TemplateFieldCatalog,
 } from './types';
 import type {
   AdminUser,
@@ -292,6 +301,20 @@ export interface Api {
   /** Simulated provider only. */
   simulateSignature(id: Id, input: SimulateSignatureInput): Promise<SignatureRequest>;
 
+  // ----- Release 5 (docs/CONTRACT_V5.md) -----
+  /** `GET cover?scope=mine|team|all&includePast=` */
+  getCover(query?: CoverQuery): Promise<Cover[]>;
+  /** `GET cover/team` (department heads, entity managers, admins) */
+  getTeamCover(): Promise<TeamCover>;
+  /** `POST cover`, `PUT cover/{id}`, `DELETE cover/{id}` */
+  createCover(input: CoverInput): Promise<Cover>;
+  updateCover(id: Id, input: CoverInput): Promise<Cover>;
+  deleteCover(id: Id): Promise<void>;
+  /** `DELETE contracts/{id}`: drafts only (creator, owner, admin). */
+  deleteContract(id: Id): Promise<void>;
+  /** `GET template-fields` */
+  getTemplateFields(): Promise<TemplateFieldCatalog>;
+
   // Admin (role Admin)
   admin: {
     getApprovalRules(): Promise<ApprovalRule[]>;
@@ -422,6 +445,18 @@ export interface Api {
     getStorageHealth(): Promise<StorageHealth>;
     getReconciliation(): Promise<ReconciliationReport | null>;
     runReconciliation(): Promise<ReconciliationReport>;
+
+    // ----- Release 5 -----
+    /** `GET admin/audit/facets` */
+    getAuditFacets(): Promise<AuditFacets>;
+    /** `GET admin/audit/export?<AuditQuery>`: CSV, one row per change. */
+    exportAudit(query?: AuditQuery): Promise<FileDownload>;
+    /** `GET admin/outbox/messages?<OutboxQuery>` */
+    getOutboxMessages(query?: OutboxQuery): Promise<Paged<OutboxItem>>;
+    /** `GET admin/outbox/messages/{id}` */
+    getOutboxMessage(id: Id): Promise<OutboxDetail>;
+    /** `POST admin/outbox/messages/{id}/resend` */
+    resendOutboxMessage(id: Id): Promise<OutboxItem>;
   };
 
   // Dev mode sign-in

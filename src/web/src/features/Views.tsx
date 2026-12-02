@@ -45,6 +45,21 @@ export function ViewsMenu({ params, columns, onApply }: { params: URLSearchParam
     },
     onError: (e) => toast.error(e),
   });
+  const [renaming, setRenaming] = useState<SavedView | null>(null);
+  const [confirming, setConfirming] = useState<SavedView | null>(null);
+  const rename = useMutation({
+    // Only the name changes: the stored filters, sort and columns are sent back as they are.
+    mutationFn: (v: SavedView) => api.updateView(v.id, { name: name.trim(), scope: v.scope, columns: v.columns, query: v.query, isDefault: v.isDefault }),
+    onSuccess: async (v) => {
+      await refresh();
+      setRenaming(null);
+      toast.show(`View renamed to "${v.name}"`);
+    },
+    onError: (e) => {
+      setError(e instanceof Error ? e.message : undefined);
+      toast.error(e);
+    },
+  });
   const remove = useMutation({
     mutationFn: (v: SavedView) => api.deleteView(v.id),
     onSuccess: async () => {
@@ -52,9 +67,15 @@ export function ViewsMenu({ params, columns, onApply }: { params: URLSearchParam
       const p = new URLSearchParams(params);
       p.delete('sv');
       onApply(p);
+      setConfirming(null);
       toast.show('View deleted');
     },
-    onError: (e) => toast.error(e),
+    onError: (e) => {
+      setConfirming(null);
+      // 403: the view belongs to someone else (the list may be stale); show the server's sentence.
+      void refresh();
+      toast.error(e);
+    },
   });
 
   // A personal default view opens with the register when the link carries no filters of its own.
@@ -97,7 +118,7 @@ export function ViewsMenu({ params, columns, onApply }: { params: URLSearchParam
           <optgroup label="Shared views">
             {shared.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.name} · {v.ownerName}
+                {v.name} · by {v.ownerId === me.id ? 'you' : v.ownerName}
               </option>
             ))}
           </optgroup>
@@ -121,7 +142,68 @@ export function ViewsMenu({ params, columns, onApply }: { params: URLSearchParam
         Save view
       </Button>
       {applied?.canEdit ? (
-        <Button variant="ghost" size="sm" iconOnly icon="trash" aria-label={`Delete view ${applied.name}`} loading={remove.isPending} onClick={() => remove.mutate(applied)} />
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon="edit"
+            aria-label={`Rename view ${applied.name}`}
+            onClick={() => {
+              setName(applied.name);
+              setError(undefined);
+              setRenaming(applied);
+            }}
+          />
+          <Button variant="ghost" size="sm" iconOnly icon="trash" aria-label={`Delete view ${applied.name}`} onClick={() => setConfirming(applied)} />
+        </>
+      ) : null}
+      {applied?.scope === 'Shared' ? (
+        <span className="views-menu__by caption" title={applied.canEdit ? undefined : `Only ${applied.ownerName} or an administrator can change or delete this view.`}>
+          Shared view by {applied.ownerId === me.id ? 'you' : applied.ownerName}
+          {applied.canEdit ? '' : ' · read-only'}
+        </span>
+      ) : null}
+      {renaming ? (
+        <Modal
+          title="Rename view"
+          onClose={() => setRenaming(null)}
+          onSubmit={() => (name.trim() ? rename.mutate(renaming) : setError('Give the view a name'))}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setRenaming(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={rename.isPending}>
+                Rename
+              </Button>
+            </>
+          }
+        >
+          <Field label="Name" error={error}>
+            {(p) => <TextInput {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}
+          </Field>
+        </Modal>
+      ) : null}
+      {confirming ? (
+        <Modal
+          title="Delete this view?"
+          onClose={() => setConfirming(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setConfirming(null)} data-autofocus="">
+                Keep view
+              </Button>
+              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(confirming)}>
+                Delete view
+              </Button>
+            </>
+          }
+        >
+          <p className="secondary">
+            "{confirming.name}" is deleted{confirming.scope === 'Shared' ? ' for everyone who uses it' : ''}. The contracts are not affected.
+          </p>
+        </Modal>
       ) : null}
       {saving ? (
         <Modal

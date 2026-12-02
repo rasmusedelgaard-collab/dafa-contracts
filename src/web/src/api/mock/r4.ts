@@ -141,6 +141,8 @@ function readDataUrl(file: Blob): Promise<string> {
 export function createR4(ctx: MockCtx) {
   const { db, run } = ctx;
   const state = (): R4State => (db.r4 ??= initialState(ctx.today()));
+  // Created with the mock, so every module (and a test) can read it from the start.
+  state();
   const byId = <T extends { id: Id }>(list: T[], id: Id | null | undefined): T | undefined => (id ? list.find((x) => x.id === id) : undefined);
   const userExtra = (id: Id): Required<UserV4> => state().users[id] ?? { entityId: null, canSendForSignature: false, signatureEntityIds: [] };
 

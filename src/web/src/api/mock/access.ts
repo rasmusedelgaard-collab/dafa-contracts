@@ -31,6 +31,7 @@ export function isCurrentApprover(user: UserRec, c: ContractRec, approvals: Appr
  * 4. owner, delegate or responsible on the contract;
  * 5. admin.
  * The current approver of a pending step also gets read access while the step is open.
+ * Release 5 (rule 6): the creator of a draft sees and edits it while it is a draft.
  */
 export function canSee(user: UserRec, c: ContractRec, approvals: ApprovalRec[]): boolean {
   return (
@@ -39,8 +40,19 @@ export function canSee(user: UserRec, c: ContractRec, approvals: ApprovalRec[]):
     user.isGroupManagement ||
     isOnContract(user, c) ||
     isAdmin(user) ||
-    isCurrentApprover(user, c, approvals)
+    isCurrentApprover(user, c, approvals) ||
+    isDraftCreator(user, c)
   );
+}
+
+/** The person who created a contract that is still a draft. */
+export function isDraftCreator(user: UserRec, c: ContractRec): boolean {
+  return c.status === 'Draft' && c.createdBy === user.id;
+}
+
+/** Drafts can be deleted by their creator, their owner and administrators. */
+export function canDeleteDraft(user: UserRec, c: ContractRec): boolean {
+  return c.status === 'Draft' && !c.approvedAt && !c.signedDate && (isAdmin(user) || c.createdBy === user.id || c.ownerId === user.id);
 }
 
 /** ContractOwner may create contracts; Admin always may. */
@@ -51,7 +63,7 @@ export function canCreate(user: UserRec): boolean {
 /** ContractOwner edits their own contracts (owner, delegate or responsible); Admin edits all. */
 export function canEdit(user: UserRec, c: ContractRec): boolean {
   if (isAdmin(user)) return true;
-  return user.roles.includes('ContractOwner') && isOnContract(user, c);
+  return user.roles.includes('ContractOwner') && (isOnContract(user, c) || isDraftCreator(user, c));
 }
 
 /** The people on the contract (and Admin) record the renewal decision on an active contract with a deadline. */

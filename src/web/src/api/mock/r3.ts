@@ -52,7 +52,7 @@ import { computeAnalytics } from './analytics';
 import { canEdit, isAdmin, isCurrentApprover } from './access';
 import { newId, type ContractRec, type Db, type DocumentRec, type NotificationRec, type UserRec, type ViewRec } from './db';
 import { importFields, normName, parseCsv, planImport, readXlsx, splitTable, suggestMapping, type ImportRefs, type RowPlan } from './importer';
-import { conflict, forbidden, invalid, invalidFields, notFound } from './problems';
+import { conflict, forbidden, invalid, invalidFields, notFound, problem } from './problems';
 import { filterRows, matchesFilter, pageRows, sortRows, toCsv, type RegisterRow } from './query';
 import { EVENT_DEFS } from './seedR3';
 import { makeZip } from './zip';
@@ -71,7 +71,7 @@ export interface MockCtx {
   toListItem(c: ContractRec, u?: UserRec): ContractListItem;
   toRow(c: ContractRec, u?: UserRec): RegisterRow;
   toDetail(c: ContractRec, u: UserRec): ContractDetail;
-  audit(action: string, contractId: Id | null, text: string, userId?: Id | null, at?: string, changes?: { field: string; from: string | null; to: string | null }[]): void;
+  audit(action: string, contractId: Id | null, text: string, userId?: Id | null, at?: string, changes?: import('./db').AuditRec['changes']): void;
   notify(toUserId: Id, subject: string, body: string, contractId: Id | null, channel?: 'Mail' | 'Teams', event?: NotificationEvent, link?: string | null): void;
   userOf(id: Id | null | undefined): UserRec | undefined;
   userName(id: Id | null | undefined): string;
@@ -128,7 +128,7 @@ type R3Top = Pick<
   | 'getDataRoomContent'
 >;
 type R3Admin = Omit<Api['admin'], keyof ReturnType<typeof _legacyAdminKeys> | R4AdminKeys>;
-type R4AdminKeys = 'getTemplateCategories' | 'createTemplateCategory' | 'updateTemplateCategory' | 'deleteTemplateCategory' | 'orderTemplateCategories' | 'uploadLogo' | 'deleteLogo' | 'getDepartmentsV4' | 'updateDepartmentV4' | 'testEntityLink' | 'testDepartmentLink' | 'getAccessMapping' | 'getESignSettings' | 'updateESignSettings' | 'getStorageHealth' | 'getReconciliation' | 'runReconciliation';
+type R4AdminKeys = 'getAuditFacets' | 'exportAudit' | 'getOutboxMessages' | 'getOutboxMessage' | 'resendOutboxMessage' | 'getTemplateCategories' | 'createTemplateCategory' | 'updateTemplateCategory' | 'deleteTemplateCategory' | 'orderTemplateCategories' | 'uploadLogo' | 'deleteLogo' | 'getDepartmentsV4' | 'updateDepartmentV4' | 'testEntityLink' | 'testDepartmentLink' | 'getAccessMapping' | 'getESignSettings' | 'updateESignSettings' | 'getStorageHealth' | 'getReconciliation' | 'runReconciliation';
 // Only a type helper: the release 1–2 admin methods stay in mockApi.ts.
 declare function _legacyAdminKeys(): Pick<
   Api['admin'],
@@ -1080,7 +1080,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         const u = ctx.me();
         const rec = byId(db.views, id);
         if (!rec || (rec.ownerId !== u.id && rec.scope !== 'Shared')) throw notFound('View');
-        if (!toView(rec, u).canEdit) throw forbidden('Only the owner of the view or an administrator can change it.');
+        if (!toView(rec, u).canEdit) throw problem(403, 'Forbidden', `Only ${ctx.userName(rec.ownerId)} or an administrator can change this shared view.`, undefined, 'urn:dafa:problem:not-permitted');
         checkView(input, u, id);
         if (input.isDefault) for (const v of db.views) if (v.ownerId === u.id) v.isDefault = false;
         Object.assign(rec, { name: input.name.trim(), scope: input.scope, columns: [...input.columns], query: structuredClone(input.query ?? {}), isDefault: !!input.isDefault, updatedAt: ctx.now() });
@@ -1091,7 +1091,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         const u = ctx.me();
         const rec = byId(db.views, id);
         if (!rec || (rec.ownerId !== u.id && rec.scope !== 'Shared')) throw notFound('View');
-        if (!toView(rec, u).canEdit) throw forbidden('Only the owner of the view or an administrator can delete it.');
+        if (!toView(rec, u).canEdit) throw problem(403, 'Forbidden', `Only ${ctx.userName(rec.ownerId)} or an administrator can delete this shared view.`, undefined, 'urn:dafa:problem:not-permitted');
         db.views = db.views.filter((v) => v.id !== id);
       }),
 
@@ -1672,7 +1672,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         let message: string;
         if (key === 'Reminders' || key === 'Obligations' || key === 'ContractEnd') {
           const r = ctx.runJobs();
-          message = key === 'Reminders' ? `${r.remindersCreated} reminders, ${r.escalations} escalations` : key === 'Obligations' ? `${r.obligationReminders} obligation reminders` : `${r.contractsExpired} contracts ended`;
+          message = key === 'Reminders' ? `${r.remindersCreated} reminders, ${r.escalations} escalations` : key === 'Obligations' ? `${r.obligationReminders} task and obligation reminders` : `${r.contractsExpired} contracts ended`;
         } else if (key === 'CounterpartySync') {
           message = `${db.syncSources.filter((s) => s.isActive && s.schedule.frequency !== 'Off').length} sync sources checked`;
         } else if (key === 'DataRoomCleanup') {

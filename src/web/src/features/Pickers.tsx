@@ -1,11 +1,13 @@
 // Type-ahead pickers (release 4, owner item C). The user types part of a name and must click (or
 // press Enter on) a match: there is no free text. Used for every person and counterparty choice.
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useAppConfig, useLookups } from '../app/context';
 import { ApiError } from '../api/api';
 import type { Counterparty, CounterpartyCreateInput, LookupUser } from '../api/types';
 import { Avatar, Button, Field, Icon, Modal, Select, TextInput, useToast } from '../components';
+import { floatingRoot, useFloating } from '../components/Floating';
 import { problemErrors } from '../pages/settings/Reference';
 
 export interface PickOption {
@@ -54,6 +56,10 @@ export function Combobox(props: ComboboxProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // The list is rendered in a portal with `position: fixed`, so a dialog, card or table never clips it.
+  const away = useCallback(() => setOpen(false), []);
+  const floating = useFloating(open, boxRef, { maxHeight: 300, minWidth: compact ? 260 : 240, onAway: away });
   const editing = open || (!value && query !== '');
   const shown = useMemo(() => (open ? options(query) : []), [open, options, query]);
   const rows = shown.length + (footer ? 1 : 0);
@@ -104,7 +110,7 @@ export function Combobox(props: ComboboxProps) {
 
   return (
     <div className={`combo${compact ? ' combo--compact' : ''}${value ? ' combo--set' : ''}`}>
-      <div className="combo__box">
+      <div className="combo__box" ref={boxRef}>
         {!compact ? (
           <span className="combo__icon" aria-hidden="true">
             <Icon name="search" size={15} stroke={2.2} />
@@ -131,9 +137,8 @@ export function Combobox(props: ComboboxProps) {
             setActive(0);
             setOpen(true);
           }}
-          onFocus={() => {
-            if (!disabled) setOpen(true);
-          }}
+          // The list opens on a click, on typing and on ArrowDown, not on focus alone: a dialog that
+          // puts focus in its first picker would otherwise open with a list over the rest of the form.
           onClick={() => !disabled && setOpen(true)}
           onBlur={() => {
             // Leave time for a click on an option (mousedown keeps focus, see below).
@@ -150,8 +155,17 @@ export function Combobox(props: ComboboxProps) {
           </button>
         ) : null}
       </div>
-      {open ? (
-        <ul id={listId} role="listbox" className="combo__list" aria-label={ariaLabel ? `${ariaLabel} options` : 'Options'}>
+      {open && floating
+        ? createPortal(
+        <ul
+          id={listId}
+          role="listbox"
+          className={`combo__list combo__list--floating combo__list--${floating.placement}`}
+          style={floating.style}
+          aria-label={ariaLabel ? `${ariaLabel} options` : 'Options'}
+          // Dragging the scrollbar must not take focus from the input (which would close the list).
+          onMouseDown={(e) => e.preventDefault()}
+        >
           {loading && shown.length === 0 ? <li className="combo__empty">Searching…</li> : null}
           {!loading && shown.length === 0 ? <li className="combo__empty">{query.trim() ? 'No match. Check the spelling.' : 'Type to search'}</li> : null}
           {shown.map((o, i) => (
@@ -186,8 +200,10 @@ export function Combobox(props: ComboboxProps) {
               <span>{footer.label}</span>
             </li>
           ) : null}
-        </ul>
-      ) : null}
+        </ul>,
+            floatingRoot(boxRef.current),
+          )
+        : null}
     </div>
   );
 }

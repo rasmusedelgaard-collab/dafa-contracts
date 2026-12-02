@@ -23,6 +23,11 @@
 // upload and the dark theme. The alignment fixes add: the owner edits a non-draft contract that has
 // no master counterparty and saves (review finding H2).
 //
+// Release 5 adds `journeyR5` (owner feedback round): own vacation cover, cover set by a manager for
+// a team member, a draft on My work, a shared view that its non-creator cannot delete, an audit row
+// with from and to, an outbox message as HTML in a sandboxed frame, the form-fields export, and a
+// picker list in a dialog that is not clipped.
+//
 // Chrome: `CHROME_PATH`, else an installed Chrome/Chromium found in the usual places.
 // Screenshots: set `E2E_SHOTS=<folder>` to save one per step.
 import { existsSync, mkdirSync } from 'node:fs';
@@ -162,7 +167,7 @@ async function journey(browser, baseUrl, width, height) {
     check((await counterparty.inputValue()) === pickedCounterparty, 'The counterparty was lost while the rest of the form was filled in.');
     await shot('new-details');
     await visible(page.getByRole('button', { name: 'Continue' })).click();
-    await page.getByRole('heading', { name: 'Links and obligations' }).waitFor();
+    await page.getByRole('heading', { name: 'Links, tasks and obligations' }).waitFor();
     await visible(page.getByRole('button', { name: 'Continue' })).click();
     await page.getByRole('heading', { name: 'Approval', exact: true }).waitFor();
     const submits = page.getByRole('button', { name: 'Submit for approval' });
@@ -675,6 +680,210 @@ async function journeyR4(browser, baseUrl, width, height) {
   }
 }
 
+/**
+ * Release 5 journey (one page load, owner feedback round): a user sets their own vacation cover;
+ * a department head sets cover for a team member; a draft shows on My work; a shared view cannot
+ * be deleted by someone who did not create it; an audit row shows from and to; an outbox message
+ * opens as HTML in a sandboxed frame; the form fields are exported. Also: a picker list in a
+ * dialog is not clipped, and the notification grid has Select all / Clear all.
+ */
+async function journeyR5(browser, baseUrl, width, height) {
+  const phone = width < 720;
+  const tag = `${width}px r5`;
+  const log = (text) => console.log(`  [${tag}] ${text}`);
+  const context = await browser.newContext({ viewport: { width, height }, acceptDownloads: true });
+  await context.addInitScript(() => {
+    // The e-mail preview is a sandboxed frame without storage: only the app's own window is set up.
+    if (window.top !== window) return;
+    if (!sessionStorage.getItem('e2e.started')) {
+      localStorage.setItem('dafa.mock.userId', 'signed-out');
+      localStorage.removeItem('dafa.theme');
+      sessionStorage.setItem('e2e.started', '1');
+    }
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') problems.push(`console error: ${m.text()}`);
+  });
+  const shot = async (name) => {
+    if (shotsDir) await page.screenshot({ path: join(shotsDir, `${width}-r5-${name}.png`) });
+  };
+  const openUserMenu = () => visible(page.locator('.user-card, .topbar__avatar, .home-head__avatar')).click();
+  const go = async (path) => {
+    await page.evaluate((p) => {
+      window.history.pushState({}, '', p);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, path);
+  };
+  const switchTo = async (name) => {
+    if (!(await page.locator('.shell').count())) {
+      await go('/');
+      await page.locator('.shell').waitFor();
+    }
+    await openUserMenu();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: new RegExp(`^(\\S+ )?${name}`) }).click();
+    await page.getByText(`You are now ${name}`).waitFor();
+    await dialog.waitFor({ state: 'detached' });
+  };
+  const iso = (days) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  /** Picks a person in a picker inside `scope` and checks that the open list is not clipped by anything. */
+  const pickPerson = async (scope, label, typed, name) => {
+    const box = scope.getByRole('combobox', typeof label === 'string' ? { name: label, exact: true } : { name: label });
+    await box.click();
+    await box.pressSequentially(typed, { delay: 10 });
+    const list = page.getByRole('listbox');
+    const option = list.getByRole('option', { name });
+    await option.first().waitFor();
+    const state = await list.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const mid = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height, 40) / 2);
+      return { position: getComputedStyle(el).position, inBody: !!el.closest('.modal__body'), top: r.top, bottom: r.bottom, left: r.left, right: r.right, vw: window.innerWidth, vh: window.innerHeight, onTop: !!mid && el.contains(mid) };
+    });
+    check(state.position === 'fixed' && !state.inBody, `The picker list is not in a portal: ${JSON.stringify(state)}`);
+    check(state.top >= 0 && state.left >= 0 && state.right <= state.vw + 1 && state.bottom <= state.vh + 1, `The picker list leaves the viewport: ${JSON.stringify(state)}`);
+    check(state.onTop, 'The picker list is covered or clipped by something.');
+    await option.first().click();
+  };
+
+  try {
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.getByText('Choose a demo user').waitFor();
+    await page.getByRole('button', { name: /Camilla Frost/ }).click();
+    await page.locator('.shell').waitFor();
+
+    // 1. A draft is on My work, with Continue and Delete draft (item 7).
+    const drafts = page.getByRole('list', { name: 'Drafts to finish' });
+    await drafts.getByRole('link', { name: 'Pallet supply agreement' }).waitFor();
+    check((await drafts.getByRole('button', { name: /^Continue/ }).count()) === 1, 'The draft has no "Continue" button.');
+    check((await drafts.getByRole('button', { name: /^Delete draft/ }).count()) === 1, 'The owner of the draft has no "Delete draft" button.');
+    // The compact logo leads the phone header (release 4 leftover).
+    if (phone) check(await page.locator('.home-head__logo .compact-logo').isVisible(), 'The phone header has no compact logo.');
+    await shot('home-drafts');
+    await drafts.getByRole('button', { name: /^Continue/ }).click();
+    await page.getByRole('heading', { level: 1, name: 'Pallet supply agreement' }).waitFor();
+    await page.getByRole('tab', { name: /^Tasks and obligations/ }).waitFor();
+    log('Camilla Frost: the draft is on My work and "Continue" opens it; the tab is "Tasks and obligations"');
+
+    // 2. Own vacation cover in My settings, with the deputy picked in a dialog (items 2 and 4).
+    await go('/preferences');
+    await page.getByRole('heading', { level: 1, name: 'My settings' }).waitFor();
+    check((await page.getByText('Teams', { exact: true }).count()) === 0, 'My settings still shows a Teams channel.');
+    await page.getByRole('button', { name: 'Clear all: e-mail' }).click();
+    check((await page.getByRole('checkbox', { name: 'Notice deadline reminder: e-mail' }).isChecked()) === false, '"Clear all" did not clear the e-mail column.');
+    await page.getByRole('button', { name: 'Select all: e-mail' }).click();
+    check(await page.getByRole('checkbox', { name: 'Notice deadline reminder: e-mail' }).isChecked(), '"Select all" did not fill the e-mail column.');
+    await page.getByRole('button', { name: 'Set cover', exact: true }).click();
+    const own = page.getByRole('dialog', { name: 'Set cover for my absence' });
+    await pickPerson(own, /Deputy/, 'mette', /Mette Kjær/);
+    await own.getByLabel('First day away').fill(iso(10));
+    await own.getByLabel('Last day away').fill(iso(20));
+    await shot('own-cover');
+    await own.getByRole('button', { name: 'Set cover' }).click();
+    await own.waitFor({ state: 'detached' });
+    await page.getByRole('list', { name: 'My vacation cover' }).getByText('Covered by Mette Kjær').waitFor();
+    log('Camilla Frost set cover for her own absence (deputy picked from a list that is not clipped)');
+
+    // 3. A shared view made by someone else: no rename, no delete (item 8). Desktop only: the phone has no saved views.
+    if (!phone) {
+      await go('/contracts');
+      const view = page.getByRole('combobox', { name: 'Saved view' });
+      await view.locator('option', { hasText: 'by Mette Kjær' }).waitFor({ state: 'attached' });
+      await view.selectOption({ label: await view.locator('option', { hasText: 'by Mette Kjær' }).innerText() });
+      await page.getByText('Shared view by Mette Kjær · read-only').waitFor();
+      check((await page.getByRole('button', { name: /^Delete view/ }).count()) === 0, 'A shared view can be deleted by someone who did not create it.');
+      check((await page.getByRole('button', { name: /^Rename view/ }).count()) === 0, 'A shared view can be renamed by someone who did not create it.');
+      await shot('shared-view');
+      log('the shared view of Mette Kjær shows its creator and cannot be deleted by Camilla Frost');
+    }
+
+    // 4. A department head sets cover for a team member (item 2).
+    await switchTo('Mette Kjær');
+    await go('/team-cover');
+    const team = page.getByRole('list', { name: 'Team cover' });
+    await team.getByText('Jonas Bak').waitFor();
+    await team.getByRole('list', { name: 'Cover for Camilla Frost' }).getByText('You cover for Camilla Frost').waitFor();
+    await team.getByRole('button', { name: 'Set cover for Jonas Bak' }).click();
+    const forJonas = page.getByRole('dialog', { name: 'Set vacation cover' });
+    await pickPerson(forJonas, /Deputy/, 'camil', /Camilla Frost/);
+    await forJonas.getByRole('status').getByText(/cannot approve/).waitFor();
+    await forJonas.getByLabel('First day away').fill(iso(3));
+    await forJonas.getByLabel('Last day away').fill(iso(7));
+    await forJonas.getByRole('button', { name: 'Set cover' }).click();
+    await forJonas.waitFor({ state: 'detached' });
+    await team.getByRole('list', { name: 'Cover for Jonas Bak' }).getByText('Covered by Camilla Frost').waitFor();
+    await shot('team-cover');
+    log('Mette Kjær (department head) set cover for Jonas Bak; the warning about a deputy who cannot approve showed');
+
+    // 5. Audit log: a row shows from and to (item 9).
+    await switchTo('Peter Aagaard');
+    await go('/settings/audit?changesOnly=true');
+    const audit = page.getByRole('table', { name: 'Audit log' });
+    await audit.waitFor();
+    const coverRow = audit.getByRole('row', { name: /Cover for Jonas Bak|covers for Jonas Bak/ }).first();
+    await coverRow.getByRole('button', { name: /^Show the/ }).click();
+    const changes = page.getByRole('table', { name: /^Changes: .*Jonas Bak/ });
+    const deputy = (await changes.getByRole('row', { name: /Deputy/ }).innerText()).replace(/\s+/g, ' ');
+    check(/Deputy.*Empty.*Camilla Frost/.test(deputy), `The audit row does not show from and to for the deputy: "${deputy}"`);
+    await shot('audit-from-to');
+    log(`audit log: "${deputy.trim()}"`);
+
+    // 6. Outbox: one row per message; a message opens as HTML in a sandboxed frame (item 10).
+    await go('/settings/outbox');
+    const outbox = page.getByRole('table', { name: 'Sent messages' });
+    await outbox.getByRole('button', { name: /^Open the message/ }).first().click();
+    const message = page.getByRole('dialog');
+    const frame = message.locator('iframe.email-frame');
+    await frame.waitFor();
+    const attrs = await frame.evaluate((el) => ({ sandbox: el.getAttribute('sandbox'), src: el.getAttribute('src'), srcdoc: el.getAttribute('srcdoc') ?? '' }));
+    check(attrs.sandbox === '' && attrs.src === null, `The e-mail frame is not fully sandboxed: sandbox="${attrs.sandbox}" src=${attrs.src}`);
+    check(attrs.srcdoc.includes("default-src 'none'") && !/<script/i.test(attrs.srcdoc), 'The e-mail document has no content security policy, or contains a script.');
+    await page.frameLocator('iframe.email-frame').getByText('Change your notification settings').waitFor();
+    await shot('outbox-message');
+    await message.getByRole('tab', { name: 'Headers' }).click();
+    await message.getByRole('tabpanel').getByText('From', { exact: true }).waitFor();
+    await message.getByRole('button', { name: 'Close', exact: true }).last().click();
+    await message.waitFor({ state: 'detached' });
+    log('outbox: the message opened as HTML in a sandboxed frame (no scripts), with headers');
+
+    // 7. Templates: export the available form fields (item 11).
+    await go('/settings/templates');
+    await page.getByRole('heading', { name: 'Available form fields' }).waitFor();
+    await page.getByRole('table', { name: 'Contract: form fields' }).getByText('{{contract.title}}').waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export to Excel (CSV)' }).click()]);
+    check(/^template-form-fields-\d{4}-\d{2}-\d{2}\.csv$/.test(download.suggestedFilename()), `The export is named "${download.suggestedFilename()}".`);
+    const stream = await download.createReadStream();
+    const chunks = [];
+    for await (const c of stream) chunks.push(c);
+    const csv = Buffer.concat(chunks).toString('utf8');
+    check(csv.includes('"{{contract.title}}"') && csv.includes('"{{counterparty.name}}"') && csv.includes(';'), 'The form-fields export does not hold the placeholders.');
+    await shot('form-fields');
+    log(`form fields exported: ${download.suggestedFilename()}, ${csv.trim().split('\r\n').length - 1} fields`);
+
+    // 8. Reassign contracts: the picker list in the small dialog is not clipped (item 4).
+    await go('/settings/users');
+    await visible(page.getByRole('button', { name: /Reassign contracts/ })).click();
+    const reassign = page.getByRole('dialog', { name: 'Reassign contracts' });
+    await pickPerson(reassign, 'To', 'a', /./);
+    await shot('reassign-picker');
+    log('Reassign contracts: the person list opens over the dialog, inside the viewport');
+
+    check(problems.length === 0, `Browser errors:\n    ${problems.join('\n    ')}`);
+  } catch (e) {
+    if (shotsDir) await page.screenshot({ path: join(shotsDir, `${width}-r5-FAILED.png`) }).catch(() => {});
+    throw new Error(`[${tag}] ${e.message}`);
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   check(existsSync(join(root, 'dist', 'index.html')), 'dist/index.html is missing. Run `npm run build:demo` first (`npm run e2e:demo` does both).');
   if (shotsDir) mkdirSync(shotsDir, { recursive: true });
@@ -707,6 +916,13 @@ async function main() {
       try {
         await journeyR4(browser, baseUrl, width, height);
         console.log(`PASS ${width}px release 4`);
+      } catch (e) {
+        failed = true;
+        console.error(`FAIL ${e.message}`);
+      }
+      try {
+        await journeyR5(browser, baseUrl, width, height);
+        console.log(`PASS ${width}px release 5`);
       } catch (e) {
         failed = true;
         console.error(`FAIL ${e.message}`);
