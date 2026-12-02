@@ -590,7 +590,7 @@ public class AdminService
         if (input.EscalationDays < 0 || input.EscalationDays > 365)
             ContractValidator.Add(errors, "escalationDays", "Escalation days must be between 0 and 365.");
         if (input.ObligationDays < 0 || input.ObligationDays > 365)
-            ContractValidator.Add(errors, "obligationDays", "Obligation reminder days must be between 0 and 365.");
+            ContractValidator.Add(errors, "obligationDays", "Task and obligation reminder days must be between 0 and 365.");
         if (errors.Count > 0)
         {
             throw new InputValidationException(errors);
@@ -612,43 +612,9 @@ public class AdminService
 
     // ---------- audit and outbox ----------
 
-    public async Task<PagedDto<AuditEventDto>> GetAuditAsync(Guid? contractId, int? page, CancellationToken cancellationToken = default)
-    {
-        const int pageSize = 50;
-        var pageNumber = Math.Max(1, page ?? 1);
-        IQueryable<AuditEvent> query = _db.AuditEvents.AsNoTracking();
-        if (contractId is not null)
-        {
-            var id = contractId.Value;
-            query = query.Where(e => e.ContractId == id);
-        }
-        var total = await query.CountAsync(cancellationToken);
-        var events = await query
-            .OrderByDescending(e => e.At)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-        var contracts = (await _db.Contracts.AsNoTracking().Select(c => new { c.Id, c.ContractNo, c.Title }).ToListAsync(cancellationToken))
-            .ToDictionary(c => c.Id, c => c);
-
-        return new PagedDto<AuditEventDto>
-        {
-            Items = events.Select(e => new AuditEventDto
-            {
-                Id = e.Id,
-                At = e.At,
-                Who = e.UserName,
-                Action = e.Action,
-                ContractId = e.ContractId,
-                ContractNo = e.ContractId is not null && contracts.TryGetValue(e.ContractId.Value, out var numbered) ? numbered.ContractNo : null,
-                ContractTitle = e.ContractId is not null && contracts.TryGetValue(e.ContractId.Value, out var titled) ? titled.Title : null,
-                Text = e.Text
-            }).ToList(),
-            Total = total,
-            Page = pageNumber,
-            PageSize = pageSize
-        };
-    }
+    /// <summary>Kept for callers of the release 1 signature; the audit log itself is AuditLogService (release 5).</summary>
+    public Task<PagedDto<AuditEventDto>> GetAuditAsync(Guid? contractId, int? page, CancellationToken cancellationToken = default) =>
+        new AuditLogService(_db, _clock).QueryAsync(new AuditQuery { ContractId = contractId, Page = page }, cancellationToken);
 
     public async Task<List<OutboxMessageDto>> GetOutboxAsync(CancellationToken cancellationToken = default)
     {
@@ -700,52 +666,5 @@ public class AdminService
                 To = c.ToDate
             })
             .ToList();
-    }
-
-    /// <summary>Replaces the whole list of holiday covers.</summary>
-    public async Task<List<HolidayCoverDto>> ReplaceHolidayCoverAsync(List<HolidayCoverDto> input, CancellationToken cancellationToken = default)
-    {
-        var userIds = new HashSet<Guid>(await _db.Users.AsNoTracking().Where(u => u.IsActive).Select(u => u.Id).ToListAsync(cancellationToken));
-        var errors = new Dictionary<string, string[]>();
-        var rows = new List<HolidayCover>();
-        var index = 0;
-        foreach (var item in input)
-        {
-            index++;
-            var label = "Row " + index + ": ";
-            if (item.UserId is null || !userIds.Contains(item.UserId.Value))
-                ContractValidator.Add(errors, "userId", label + "choose the user who is away.");
-            if (item.DeputyId is null || !userIds.Contains(item.DeputyId.Value))
-                ContractValidator.Add(errors, "deputyId", label + "choose the deputy.");
-            if (item.UserId is not null && item.UserId == item.DeputyId)
-                ContractValidator.Add(errors, "deputyId", label + "the deputy must be someone else.");
-            if (item.From is null || item.To is null)
-                ContractValidator.Add(errors, "from", label + "enter both dates.");
-            else if (item.To.Value < item.From.Value)
-                ContractValidator.Add(errors, "to", label + "the end date cannot be before the start date.");
-
-            if (item.UserId is not null && item.DeputyId is not null && item.From is not null && item.To is not null)
-            {
-                rows.Add(new HolidayCover
-                {
-                    Id = Guid.NewGuid(),
-                    UserId = item.UserId.Value,
-                    DeputyId = item.DeputyId.Value,
-                    FromDate = item.From.Value,
-                    ToDate = item.To.Value
-                });
-            }
-        }
-        if (errors.Count > 0)
-        {
-            throw new InputValidationException(errors);
-        }
-
-        var existing = await _db.HolidayCovers.ToListAsync(cancellationToken);
-        _db.HolidayCovers.RemoveRange(existing);
-        _db.HolidayCovers.AddRange(rows);
-        _audit.Record("admin.holidayCover.updated", "Updated holiday cover (" + rows.Count + " entries)");
-        await _db.SaveChangesAsync(cancellationToken);
-        return await GetHolidayCoverAsync(cancellationToken);
     }
 }

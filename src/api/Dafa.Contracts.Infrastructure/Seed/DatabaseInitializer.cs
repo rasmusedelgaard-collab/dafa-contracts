@@ -52,6 +52,7 @@ public class DatabaseInitializer
         {
             _logger.LogWarning("Schema upgrade: {Warning}", warning);
         }
+        await BackfillRelease5Async(cancellationToken);
         await SeedReferenceDataAsync(cancellationToken);
         // Demo users and contracts are for the test environment only. Off unless Seed:DemoData=true
         // is set explicitly, and only with Dev sign-in: never with Entra, never with an unknown mode.
@@ -62,6 +63,109 @@ public class DatabaseInitializer
             await SeedDemoContractsAsync(cancellationToken);
             await SeedDemoTagsAsync(cancellationToken);
             await SeedRelease4DemoAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Release 5 data fixes after schema step 5. Idempotent and cheap: both parts only touch rows
+    /// that still lack the value, so a second start finds nothing to do. A failure is logged and
+    /// does not stop the start (the app works without the back-fill; filters by area then miss old rows).
+    /// 1. AuditEvents.Area for rows written before the column existed (one UPDATE per distinct action).
+    /// 2. Contracts.CreatedById where it is empty: the user of the contract's create event in the
+    ///    audit trail when there is one, otherwise the owner.
+    /// </summary>
+    private const int BackfillBatchSize = 500;
+    private const int BackfillBatches = 40;
+
+    private async Task BackfillRelease5Async(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var actions = await _db.AuditEvents.AsNoTracking()
+                .Where(e => e.Area == null)
+                .Select(e => e.Action)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+            foreach (var action in actions)
+            {
+                var area = Dafa.Contracts.Core.Services.AuditCatalog.AreaOf(action);
+                var key = action;
+                await _db.AuditEvents
+                    .Where(e => e.Area == null && e.Action == key)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(e => e.Area, area), cancellationToken);
+            }
+            if (actions.Count > 0)
+            {
+                _logger.LogInformation("Release 5: set the area of earlier audit events ({Count} actions)", actions.Count);
+            }
+
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Release 5 back-fill of audit areas did not complete; it is tried again at the next start");
+            _db.DiscardChanges();
+        }
+
+        try
+        {
+            // Bounded: at most BackfillBatches batches of BackfillBatchSize contracts per start; what
+            // is left (only on a very large old database) is picked up at the next start.
+            var empty = Guid.Empty;
+            var done = 0;
+            for (var batch = 0; batch < BackfillBatches; batch++)
+            {
+                var orphans = await _db.Contracts
+                    .Where(c => c.CreatedById == empty)
+                    .OrderBy(c => c.Id)
+                    .Take(BackfillBatchSize)
+                    .ToListAsync(cancellationToken);
+                if (orphans.Count == 0)
+                {
+                    break;
+                }
+                var ids = orphans.Select(c => (Guid?)c.Id).ToList();
+                var created = await _db.AuditEvents.AsNoTracking()
+                    .Where(e => (e.Action == "contract.created" || e.Action == "import.contract-created") && e.UserId != null && ids.Contains(e.ContractId))
+                    .OrderBy(e => e.At)
+                    .Select(e => new { e.ContractId, e.UserId })
+                    .ToListAsync(cancellationToken);
+                var userIds = (await _db.Users.AsNoTracking().Select(u => u.Id).ToListAsync(cancellationToken)).ToHashSet();
+                var changed = 0;
+                foreach (var contract in orphans)
+                {
+                    var creator = created.FirstOrDefault(e => e.ContractId == contract.Id && e.UserId is not null && userIds.Contains(e.UserId.Value));
+                    var creatorId = creator?.UserId ?? contract.OwnerId;
+                    if (creatorId != empty)
+                    {
+                        contract.CreatedById = creatorId;
+                        changed++;
+                    }
+                }
+                if (changed == 0)
+                {
+                    // Nothing in this batch can be resolved (no create event, no owner): stop instead of reading it again.
+                    _db.DiscardChanges();
+                    break;
+                }
+                // Not an edit of the contract: the concurrency token is still stamped, which is harmless at start-up.
+                await _db.SaveChangesAsync(cancellationToken);
+                _db.DiscardChanges();
+                done += changed;
+                if (changed < orphans.Count)
+                {
+                    // The unresolved rows would come back first in the next batch.
+                    break;
+                }
+            }
+            if (done > 0)
+            {
+                _logger.LogInformation("Release 5: set the creator of {Count} contracts from the audit trail or the owner", done);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Release 5 back-fill of contract creators did not complete; it is tried again at the next start");
+            _db.DiscardChanges();
         }
     }
 

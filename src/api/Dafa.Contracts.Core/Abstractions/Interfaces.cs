@@ -246,6 +246,16 @@ public interface IMailChannel
     Task<bool> SendAsync(Notification notification, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// Release 5: sends a stored outbox message again, exactly as it was stored (same recipient,
+/// subject, HTML and text). The implementation adds a NEW outbox row that points at the original
+/// and, in production mode, delivers it. Adds to the unit of work; the caller saves.
+/// </summary>
+public interface IMailResender
+{
+    Task<OutboxMessage> ResendAsync(OutboxMessage original, CancellationToken cancellationToken = default);
+}
+
 /// <summary>Release 3: where data room zips are kept (local folder in every mode).</summary>
 public interface IExportStorage
 {

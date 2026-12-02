@@ -831,8 +831,8 @@ public class Release4SchemaTests
         using (var db = new AppDbContext(options))
         {
             var first = await new SchemaUpgrader(db).UpgradeAsync();
-            Assert.Equal(new List<int> { 3, 4 }, first.AppliedVersions);
-            Assert.Equal(4, first.CurrentVersion);
+            Assert.Equal(new List<int> { 3, 4, 5 }, first.AppliedVersions);
+            Assert.Equal(5, first.CurrentVersion);
             Assert.Contains(first.Statements, s => s.Contains("\"CanSendForSignature\"") && s.Contains("NOT NULL DEFAULT 0"));
             Assert.Contains(first.Statements, s => s.Contains("\"Theme\"") && s.Contains("NOT NULL DEFAULT 'light'"));
             Assert.Contains(first.Statements, s => s.StartsWith("CREATE TABLE", StringComparison.Ordinal) && s.Contains("\"SignatureRequests\""));
@@ -844,7 +844,7 @@ public class Release4SchemaTests
             var second = await new SchemaUpgrader(db).UpgradeAsync();
             Assert.Empty(second.AppliedVersions);
             Assert.Empty(second.Statements);
-            Assert.Equal(new List<int> { 1, 2, 3, 4 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
         }
         using (var db = new AppDbContext(options))
         {
@@ -890,7 +890,7 @@ public class Release4SchemaTests
         using var db = new AppDbContext(options);
         db.Database.EnsureCreated();
         var result = await new SchemaUpgrader(db).UpgradeAsync();
-        Assert.Equal(new List<int> { 1, 2, 3, 4 }, result.AppliedVersions);
+        Assert.Equal(new List<int> { 1, 2, 3, 4, 5 }, result.AppliedVersions);
         Assert.Single(result.Statements);          // only the SchemaVersion table itself
         Assert.Empty(result.Warnings);
         Assert.Empty((await new SchemaUpgrader(db).UpgradeAsync()).Statements);

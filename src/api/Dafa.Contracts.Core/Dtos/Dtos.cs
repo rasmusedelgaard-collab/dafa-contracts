@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Dafa.Contracts.Core.Abstractions;
 using Dafa.Contracts.Core.Domain;
 
@@ -23,6 +24,10 @@ public class MeDto
     public bool CanSendForSignature { get; set; }
     /// <summary>Release 4: entities the signing permission is limited to; empty = all.</summary>
     public List<Guid> SignatureEntityIds { get; set; } = new();
+    /// <summary>Release 5: departments the user is head of.</summary>
+    public List<Guid> HeadOfDepartmentIds { get; set; } = new();
+    /// <summary>Release 5: department head, entity manager or administrator: may set cover for other people.</summary>
+    public bool CanManageTeamCover { get; set; }
 }
 
 public class IdNameDto
@@ -83,6 +88,9 @@ public class ContractListItemDto
     public string DepartmentName { get; set; } = "";
     public string OwnerName { get; set; } = "";
     public string OwnerInitials { get; set; } = "";
+    /// <summary>Release 5: who created the contract; null when unknown (old rows that could not be back-filled).</summary>
+    public Guid? CreatedById { get; set; }
+    public string? CreatedByName { get; set; }
     public DateOnly? NoticeDeadline { get; set; }
     public int? DaysToNotice { get; set; }
     public decimal? AnnualValue { get; set; }
@@ -211,6 +219,10 @@ public class ActivityDto
     public DateTime At { get; set; }
     public string Who { get; set; } = "";
     public string Text { get; set; } = "";
+    // Release 5: the same data as the audit log, for everyone who can see the contract.
+    public Guid Id { get; set; }
+    public string Action { get; set; } = "";
+    public List<AuditChangeDto> Changes { get; set; } = new();
 }
 
 public class ContractDetailDto : ContractListItemDto
@@ -254,6 +266,8 @@ public class ContractDetailDto : ContractListItemDto
     public List<string> Access { get; set; } = new();
     public List<Deviation> Deviations { get; set; } = new();
     public bool CanEdit { get; set; }
+    /// <summary>Release 5: the caller may delete this contract (a draft that was never approved or signed; creator, owner, Admin).</summary>
+    public bool CanDelete { get; set; }
     public bool CanDecideRenewal { get; set; }
     /// <summary>Who submitted the current or most recent approval; null when the contract was never submitted.</summary>
     public Guid? SubmittedById { get; set; }
@@ -287,6 +301,13 @@ public class HomeTaskDto
     public Guid? ContractId { get; set; }
     public Guid? ApprovalStepId { get; set; }
     public Guid? ObligationId { get; set; }
+    // Release 5 (kind Draft only)
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CanDelete { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CreatedByName { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? UpdatedAt { get; set; }
 }
 
 public class MonthCountDto
@@ -308,6 +329,8 @@ public class HomeDto
     public int ApprovalsWaiting { get; set; }
     public RenewingDto RenewingIn90 { get; set; } = new();
     public int MyContracts { get; set; }
+    /// <summary>Release 5: the caller's drafts (view=myDrafts) in the entity scope.</summary>
+    public int DraftsToFinish { get; set; }
     public List<HomeTaskDto> Tasks { get; set; } = new();
     public List<MonthCountDto> NoticeByMonth { get; set; } = new();
     public List<RecentDto> Recent { get; set; } = new();
@@ -632,6 +655,16 @@ public class AuditEventDto
     public string? ContractNo { get; set; }
     public string? ContractTitle { get; set; }
     public string Text { get; set; } = "";
+    // Release 5 (CONTRACT_V5 section 5)
+    /// <summary>The acting user; null = system or job.</summary>
+    public Guid? UserId { get; set; }
+    public string ActionLabel { get; set; } = "";
+    /// <summary>Contract, Approval, Document, Signature, Access, Settings, Users, MasterData, Import or System.</summary>
+    public string Area { get; set; } = "System";
+    /// <summary>What was changed when it is not a contract, e.g. "User: Mette Holm".</summary>
+    public string? Subject { get; set; }
+    /// <summary>Field changes; empty for events without them and for events from before they were recorded.</summary>
+    public List<AuditChangeDto> Changes { get; set; } = new();
 }
 
 public class OutboxMessageDto

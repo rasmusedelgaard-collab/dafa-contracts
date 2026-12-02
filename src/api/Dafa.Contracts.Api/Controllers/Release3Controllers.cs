@@ -473,8 +473,8 @@ public class AdminRelease3Controller : ApiControllerBase
         await _settings.UpdateNotificationSettingsAsync(input, cancellationToken);
 
     [HttpPost("notification-settings/preview")]
-    public ActionResult<TemplatePreviewDto> PreviewTemplate([FromBody] TemplatePreviewInput input) =>
-        _settings.Preview(input);
+    public async Task<ActionResult<TemplatePreviewDto>> PreviewTemplate([FromBody] TemplatePreviewInput input, CancellationToken cancellationToken) =>
+        await _settings.PreviewAsync(input, cancellationToken);
 
     [HttpGet("jobs")]
     public async Task<ActionResult<List<JobInfoDto>>> Jobs(CancellationToken cancellationToken) =>

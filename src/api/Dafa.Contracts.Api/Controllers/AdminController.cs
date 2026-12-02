@@ -210,12 +210,9 @@ public class AdminController : ApiControllerBase
 
     // ---------- audit, outbox, jobs ----------
 
-    [HttpGet("audit")]
-    public async Task<ActionResult<PagedDto<AuditEventDto>>> GetAudit([FromQuery] Guid? contractId, [FromQuery] int? page, CancellationToken cancellationToken)
-    {
-        return await _admin.GetAuditAsync(contractId, page, cancellationToken);
-    }
+    // GET admin/audit moved to AdminRelease5Controller (filters, changes, facets, export).
 
+    /// <summary>The legacy list (latest 200 rows), kept as it was. Release 5: admin/outbox/messages.</summary>
     [HttpGet("outbox")]
     public async Task<ActionResult<List<OutboxMessageDto>>> GetOutbox(CancellationToken cancellationToken)
     {
@@ -230,16 +227,15 @@ public class AdminController : ApiControllerBase
 
     // ---------- holiday cover ----------
 
+    /// <summary>
+    /// The legacy read-only list. Release 5: cover is changed through POST/PUT/DELETE api/cover
+    /// (CoverService), which checks who may set whose cover, overlaps, cycles and the dates. The
+    /// former PUT here replaced the whole list without those checks (and dropped notes and
+    /// creators), so it is gone: a PUT now answers 405.
+    /// </summary>
     [HttpGet("holiday-cover")]
     public async Task<ActionResult<List<HolidayCoverDto>>> GetHolidayCover(CancellationToken cancellationToken)
     {
         return await _admin.GetHolidayCoverAsync(cancellationToken);
-    }
-
-    /// <summary>Replaces the whole list.</summary>
-    [HttpPut("holiday-cover")]
-    public async Task<ActionResult<List<HolidayCoverDto>>> ReplaceHolidayCover([FromBody] List<HolidayCoverDto> input, CancellationToken cancellationToken)
-    {
-        return await _admin.ReplaceHolidayCoverAsync(input, cancellationToken);
     }
 }

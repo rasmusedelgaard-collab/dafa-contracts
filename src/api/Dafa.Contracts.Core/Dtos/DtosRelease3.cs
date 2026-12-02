@@ -845,6 +845,10 @@ public class TemplatePreviewDto
     public string Subject { get; set; } = "";
     public string Body { get; set; } = "";
     public List<string> Unknown { get; set; } = new();
+    /// <summary>Release 5: the complete HTML e-mail with sample values (the logo inlined as a data: address).</summary>
+    public string Html { get; set; } = "";
+    /// <summary>Release 5: the plain-text part.</summary>
+    public string Text { get; set; } = "";
 }
 
 public class AppNotificationDto
@@ -960,6 +964,8 @@ public class SavedViewDto
     public JsonElement Query { get; set; }
     public bool IsDefault { get; set; }
     public bool CanEdit { get; set; }
+    /// <summary>Release 5.</summary>
+    public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
 
@@ -1060,6 +1066,12 @@ public class FieldChangeDto
     public string Label { get; set; } = "";
     public string Old { get; set; } = "";
     public string New { get; set; } = "";
+    /// <summary>Release 5: AuditFormat type (text, date, datetime, number, money, bool, ref, list). Null on release 3 rows.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Type { get; set; }
+    /// <summary>Release 5: the currency of a money value, when known.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Currency { get; set; }
 }
 
 // ---------- data room ----------
@@ -1094,8 +1106,13 @@ public class PreferenceEventDto
     public string Event { get; set; } = "";
     public string Label { get; set; } = "";
     public bool Email { get; set; }
+    /// <summary>Release 5: always false in answers; ignored on input (Teams is no longer a channel).</summary>
     public bool Teams { get; set; }
     public bool InApp { get; set; }
+    /// <summary>Release 5, read-only: the administrator has the event enabled with the e-mail channel on.</summary>
+    public bool EmailAllowed { get; set; }
+    /// <summary>Release 5, read-only: the administrator has the event enabled with the in-app channel on.</summary>
+    public bool InAppAllowed { get; set; }
 }
 
 public class UserPreferencesDto

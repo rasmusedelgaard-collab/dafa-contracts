@@ -217,7 +217,7 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
     mutationFn: () => api.admin.reassign(input),
     onSuccess: async (r) => {
       await invalidate();
-      toast.show(`${plural(r.updated, 'contract')} and ${plural(r.obligationsMoved, 'obligation')} moved${r.skipped.length ? `, ${r.skipped.length} skipped` : ''}`);
+      toast.show(`${plural(r.updated, 'contract')} and ${plural(r.obligationsMoved, 'task or obligation', 'tasks and obligations')} moved${r.skipped.length ? `, ${r.skipped.length} skipped` : ''}`);
       onClose();
     },
     onError: (e) => toast.error(e),
@@ -254,7 +254,7 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
           ))}
           <label className="check">
             <input type="checkbox" checked={input.includeObligations} onChange={(e) => setInput({ ...input, includeObligations: e.target.checked })} />
-            Open obligations too
+            Open tasks and obligations too
           </label>
           <label className="check">
             <input type="checkbox" checked={input.includeEnded} onChange={(e) => setInput({ ...input, includeEnded: e.target.checked })} />
@@ -272,7 +272,7 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
         ) : (
           <>
             <p className="secondary">
-              {plural(preview.data.contracts, 'contract')} and {plural(preview.data.obligations, 'open obligation')} will move.
+              {plural(preview.data.contracts, 'contract')} and {plural(preview.data.obligations, 'open task or obligation', 'open tasks and obligations')} will move.
             </p>
             <Table
               caption="Contracts to reassign"

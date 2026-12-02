@@ -18,7 +18,7 @@ export type RenewalDecision = 'Renew' | 'Renegotiate' | 'GiveNotice' | 'LetExpir
 export type LinkKind = 'Amendment' | 'Appendix' | 'Framework' | 'Related';
 export type DocumentKind = 'Main' | 'Appendix' | 'Amendment' | 'ApprovalLog' | 'Other';
 
-export interface Me extends UserV4 {
+export interface Me extends UserV4, MeV5 {
   id: Id;
   name: string;
   email: string;
@@ -57,7 +57,7 @@ export interface Lookups {
   currencies: string[];
 }
 
-export interface ContractListItem extends ContractListItemV3 {
+export interface ContractListItem extends ContractListItemV3, ContractV5 {
   id: Id;
   contractNo: string;
   title: string;
@@ -152,7 +152,7 @@ export interface ContractReminder {
   sentAt: string | null;
 }
 
-export interface ActivityEntry {
+export interface ActivityEntry extends ActivityEntryV5 {
   at: string;
   who: string;
   text: string;
@@ -206,6 +206,8 @@ export interface ContractDetail
     Omit<ContractFields, 'changeOfControl'>,
     ContractDetailV3,
     ContractDetailV4,
+    ContractV5,
+    ContractDetailV5,
     Pick<ContractListItemV3, 'annualValueDkk' | 'totalValueDkk' | 'delegateName' | 'responsibleName' | 'counterpartyId' | 'createdAt' | 'hasSignedDocument'> {
   /** null when it was never filled in (then "Change of control" is in `missingData`). */
   changeOfControl: boolean | null;
@@ -242,10 +244,10 @@ export interface ContractDetail
   storeUrl: string | null;
 }
 
-export type TaskKind = 'Renewal' | 'Approval' | 'Obligation' | 'MissingData';
+export type TaskKind = 'Renewal' | 'Approval' | 'Obligation' | 'MissingData' | 'Draft';
 export type Urgency = 'high' | 'medium' | 'low' | 'info';
 
-export interface HomeTask {
+export interface HomeTask extends HomeTaskV5 {
   kind: TaskKind;
   title: string;
   meta: string;
@@ -262,6 +264,8 @@ export interface HomeData {
   approvalsWaiting: number;
   renewingIn90: { count: number; valueDkk: number };
   myContracts: number;
+  /** Release 5: my drafts (tasks of kind `Draft`). Absent on older APIs. */
+  draftsToFinish?: number;
   tasks: HomeTask[];
   noticeByMonth: { month: string; count: number }[];
   recent: { id: Id; title: string }[];
@@ -271,7 +275,7 @@ export interface HomeData {
 // Shapes the brief leaves open (see docs/DECISIONS.md)
 // ---------------------------------------------------------------------------
 
-export type ContractView = 'all' | 'due90' | 'approval' | 'mine' | 'missing';
+export type ContractView = 'all' | 'due90' | 'approval' | 'mine' | 'missing' | 'myDrafts';
 
 /** `sort` is a field name, prefixed with `-` for descending. */
 export type ContractSortField = 'title' | 'entity' | 'owner' | 'notice' | 'status' | 'value';
@@ -485,7 +489,7 @@ export interface ReminderSettings {
   obligationDays: number;
 }
 
-export interface AuditEvent {
+export interface AuditEvent extends AuditEventV5 {
   id: Id;
   at: string;
   who: string;
@@ -495,7 +499,7 @@ export interface AuditEvent {
   text: string;
 }
 
-export interface AuditQuery {
+export interface AuditQuery extends AuditQueryV5 {
   contractId?: Id;
   page?: number;
 }
@@ -1382,7 +1386,7 @@ export interface TemplatePreviewInput {
   subject: string;
   body: string;
 }
-export interface TemplatePreview {
+export interface TemplatePreview extends TemplatePreviewV5 {
   subject: string;
   body: string;
   /** Placeholders in the input that this event does not know. */
@@ -1490,6 +1494,8 @@ export interface SavedView {
   /** The caller may change or delete it (owner, or admin for shared views). */
   canEdit: boolean;
   updatedAt: string;
+  /** Release 5. */
+  createdAt?: string;
 }
 export type SavedViewInput = Pick<SavedView, 'name' | 'scope' | 'columns' | 'query' | 'isDefault'>;
 
@@ -1605,7 +1611,8 @@ export interface UserPreferences {
   theme?: ThemePreference;
   digest: DigestFrequency;
   /** Per event; events the user is not a recipient of by default may be listed too. */
-  events: { event: NotificationEvent; label: string; email: boolean; teams: boolean; inApp: boolean }[];
+  /** Release 5: `teams` is always false and ignored; `emailAllowed`/`inAppAllowed` (read-only) say whether the admin allows the channel for the event. */
+  events: { event: NotificationEvent; label: string; email: boolean; teams?: boolean; inApp: boolean; emailAllowed?: boolean; inAppAllowed?: boolean }[];
   /** Entity scope applied when the app opens without `?entity=`. */
   defaultEntityId: Id | null;
   /** null = role default from General settings. */
@@ -1719,6 +1726,8 @@ export interface TemplateV4 {
   updatedAt?: string;
 }
 export interface TemplatePlaceholder {
+  /** Release 5: the dotted key (`contract.title`). */
+  key?: string;
   name: string;
   label: string;
   sample: string;
@@ -1921,4 +1930,206 @@ export interface ReconciliationReport {
   checkedDocuments: number;
   checkedFolders: number;
   items: ReconciliationItem[];
+}
+
+// =====================================================================================
+// Release 5 (docs/CONTRACT_V5.md)
+// =====================================================================================
+
+export const R5_PROBLEMS = {
+  coverOverlap: 'urn:dafa:problem:cover-overlap',
+  notDraft: 'urn:dafa:problem:not-draft',
+  notPermitted: 'urn:dafa:problem:not-permitted',
+} as const;
+
+// ----- Vacation cover (§2) -----
+export type CoverState = 'Current' | 'Upcoming' | 'Past';
+export interface Cover {
+  id: Id;
+  /** The person who is away. */
+  userId: Id;
+  userName: string;
+  deputyId: Id;
+  deputyName: string;
+  /** `yyyy-MM-dd`, inclusive. */
+  from: string;
+  to: string;
+  note: string | null;
+  state: CoverState;
+  /** The deputy is active and has role Approver or Admin; false = approvals are not rerouted. */
+  deputyCanApprove: boolean;
+  deputyIsActive: boolean;
+  createdById: Id | null;
+  createdByName: string | null;
+  createdAt: string | null;
+  /** The caller may change or cancel it. */
+  canEdit: boolean;
+}
+export interface CoverInput {
+  userId: Id;
+  deputyId: Id;
+  from: string;
+  to: string;
+  note?: string | null;
+}
+export type CoverScope = 'mine' | 'team' | 'all';
+export interface CoverQuery {
+  scope?: CoverScope;
+  includePast?: boolean;
+}
+export interface TeamCoverPerson {
+  userId: Id;
+  name: string;
+  initials: string;
+  email: string;
+  title: string | null;
+  departmentIds: Id[];
+  departmentNames: string[];
+  entityName: string | null;
+  /** Role Approver or Admin: this person's approvals are what cover reroutes. */
+  isApprover: boolean;
+  /** Current and upcoming, by `from`. */
+  covers: Cover[];
+}
+export interface TeamCover {
+  departments: NamedRef[];
+  entities: NamedRef[];
+  /** Admin: everyone. */
+  all: boolean;
+  /** Active users the caller may set cover for, excluding the caller. */
+  people: TeamCoverPerson[];
+}
+/** Fields release 5 adds to `Me`. */
+export interface MeV5 {
+  headOfDepartmentIds?: Id[];
+  canManageTeamCover?: boolean;
+}
+
+// ----- Drafts (§4) -----
+/** Fields release 5 adds to `ContractListItem` / `ContractDetail`. */
+export interface ContractV5 {
+  createdById?: Id | null;
+  createdByName?: string | null;
+}
+export interface ContractDetailV5 {
+  /** Draft, and the caller is its creator, owner or an admin. */
+  canDelete?: boolean;
+}
+/** Fields release 5 adds to `HomeTask` (kind `Draft`). */
+export interface HomeTaskV5 {
+  canDelete?: boolean;
+  createdByName?: string | null;
+  updatedAt?: string | null;
+}
+
+// ----- Audit (§5) -----
+export type AuditValueType = 'text' | 'date' | 'datetime' | 'number' | 'money' | 'bool' | 'ref' | 'list';
+export interface AuditChange {
+  field: string;
+  label: string;
+  /** Canonical text (ISO date, invariant decimal, true/false, display name); null = empty. */
+  from: string | null;
+  to: string | null;
+  type: AuditValueType;
+  currency?: string | null;
+}
+export type AuditArea = 'Contract' | 'Approval' | 'Document' | 'Signature' | 'Access' | 'Settings' | 'Users' | 'MasterData' | 'Import' | 'System';
+/** Fields release 5 adds to `AuditEvent`. */
+export interface AuditEventV5 {
+  userId?: Id | null;
+  contractNo?: string | null;
+  actionLabel?: string;
+  area?: AuditArea;
+  subject?: string | null;
+  changes?: AuditChange[];
+}
+/** Parameters release 5 adds to `AuditQuery`. */
+export interface AuditQueryV5 {
+  userId?: Id;
+  action?: string[];
+  area?: AuditArea[];
+  field?: string;
+  from?: string;
+  to?: string;
+  q?: string;
+  changesOnly?: boolean;
+  pageSize?: number;
+}
+export interface AuditFacets {
+  actions: { value: string; label: string; area: AuditArea }[];
+  fields: { value: string; label: string }[];
+  users: { id: Id; name: string }[];
+}
+/** Fields release 5 adds to `ActivityEntry`. */
+export interface ActivityEntryV5 {
+  id?: Id;
+  action?: string;
+  changes?: AuditChange[];
+}
+
+// ----- Outbox and HTML e-mail (§6) -----
+export type OutboxStatus = 'Queued' | 'Sent' | 'Failed' | 'Stored';
+export interface OutboxItem {
+  id: Id;
+  createdAt: string;
+  sentAt: string | null;
+  recipientId: Id | null;
+  recipientName: string;
+  recipientEmail: string;
+  subject: string;
+  event: NotificationEvent | 'Digest' | 'Other';
+  eventLabel: string;
+  status: OutboxStatus;
+  error: string | null;
+  channel: 'Email';
+  contractId: Id | null;
+  contractNo: string | null;
+  resentFromId: Id | null;
+}
+export interface OutboxDetail extends OutboxItem {
+  /** The complete HTML document exactly as the recipient received it. */
+  html: string;
+  text: string;
+  headers: { from: string; to: string; replyTo: string | null; messageId: string | null; sentAt: string | null; status: OutboxStatus; error: string | null };
+  attempts: number;
+}
+export interface OutboxQuery {
+  q?: string;
+  recipient?: string;
+  event?: string;
+  status?: OutboxStatus | '';
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+/** Fields release 5 adds to `TemplatePreview` (notification template preview). */
+export interface TemplatePreviewV5 {
+  html?: string;
+  text?: string;
+}
+
+// ----- Template form fields (§7) -----
+export type TemplateFieldType = 'Text' | 'LongText' | 'Date' | 'Number' | 'Money' | 'YesNo' | 'Person' | 'Choice' | 'MultiChoice' | 'Signature';
+export type TemplateFieldGroup = 'Contract' | 'Dates' | 'Values' | 'People' | 'Entity' | 'Counterparty' | 'Custom' | 'Signature' | 'System';
+export interface TemplateField {
+  key: string;
+  /** `{{contract.title}}`: exactly what to type in the Word template. */
+  placeholder: string;
+  aliases: string[];
+  label: string;
+  group: TemplateFieldGroup;
+  type: TemplateFieldType;
+  example: string;
+  description: string;
+  source: 'Standard' | 'Custom' | 'Signature';
+  /** Empty = every contract type. */
+  contractTypeIds: Id[];
+  contractTypeNames: string[];
+  customFieldId: Id | null;
+}
+export interface TemplateFieldCatalog {
+  groups: { key: TemplateFieldGroup; label: string; description: string }[];
+  fields: TemplateField[];
+  generatedAt: string;
 }

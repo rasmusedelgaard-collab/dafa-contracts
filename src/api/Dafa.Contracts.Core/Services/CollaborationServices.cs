@@ -482,6 +482,7 @@ public class CollaborationService
             Query = query,
             IsDefault = view.IsDefault,
             CanEdit = view.OwnerId == profile.UserId || (view.Scope == "Shared" && profile.IsAdmin),
+            CreatedAt = view.CreatedAt,
             UpdatedAt = view.UpdatedAt
         };
     }
@@ -543,13 +544,17 @@ public class CollaborationService
                 other.IsDefault = false;
             }
         }
-        if (!isNew && view.Scope != scope)
+        // Release 5: shared views are audited (created, updated, deleted) with their field changes;
+        // personal views are nobody else's business and are not.
+        if (isNew && scope == "Shared")
         {
-            _audit.Record("view.shared-changed", "View \"" + name + "\" is now " + scope.ToLowerInvariant());
+            _audit.Record("view.created", "Shared view \"" + name + "\" created");
         }
-        else if (isNew && scope == "Shared")
+        else if (!isNew && (scope == "Shared" || view.Scope == "Shared"))
         {
-            _audit.Record("view.shared-changed", "Shared view \"" + name + "\" created");
+            _audit.Record("view.updated", view.Scope != scope
+                ? "View \"" + name + "\" is now " + scope.ToLowerInvariant()
+                : "Shared view \"" + name + "\" updated");
         }
         view.Name = name;
         view.Scope = scope;
@@ -576,9 +581,12 @@ public class CollaborationService
         {
             throw new NotFoundException("View not found.");
         }
+        // Release 5: a shared view can be changed, renamed or deleted only by its creator or an administrator.
         if (view.OwnerId != profile.UserId && !profile.IsAdmin)
         {
-            throw new ForbiddenException("Only the owner or an administrator can change this view.");
+            var ownerId = view.OwnerId;
+            var ownerName = await _db.Users.AsNoTracking().Where(u => u.Id == ownerId).Select(u => u.Name).FirstOrDefaultAsync(cancellationToken);
+            throw new NotPermittedException("Only " + (string.IsNullOrWhiteSpace(ownerName) ? "its creator" : ownerName) + " or an administrator can change this shared view.");
         }
         return view;
     }
@@ -598,7 +606,7 @@ public class CollaborationService
         var view = await EditableViewAsync(id, profile, cancellationToken);
         if (view.Scope == "Shared")
         {
-            _audit.Record("view.shared-changed", "Shared view \"" + view.Name + "\" deleted");
+            _audit.Record("view.deleted", "Shared view \"" + view.Name + "\" deleted");
         }
         _db.SavedViews.Remove(view);
         await _db.SaveChangesAsync(cancellationToken);

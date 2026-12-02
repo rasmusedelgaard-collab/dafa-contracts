@@ -22,6 +22,7 @@ const VIEWS: { value: ContractView; label: string }[] = [
   { value: 'approval', label: 'In approval' },
   { value: 'mine', label: 'Mine' },
   { value: 'missing', label: 'Missing data' },
+  { value: 'myDrafts', label: 'My drafts' },
 ];
 const PAGE_SIZE = 15;
 /** Phone layout: the table headers (and their sort buttons) are hidden, so sorting is a select. */

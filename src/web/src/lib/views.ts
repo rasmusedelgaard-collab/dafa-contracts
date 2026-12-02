@@ -2,7 +2,7 @@
 import { REGISTER_COLUMNS, type ContractView, type CustomFieldDef, type RegisterColumn, type SavedView, type SavedViewInput } from '../api/types';
 import { filterToParams, parseFilter } from './drill';
 
-const VIEWS: ContractView[] = ['all', 'due90', 'approval', 'mine', 'missing'];
+const VIEWS: ContractView[] = ['all', 'due90', 'approval', 'mine', 'missing', 'myDrafts'];
 
 /** Only columns that exist: standard keys, and custom fields that are active and shown in the register. */
 export function sanitizeColumns(columns: string[], customFields: CustomFieldDef[]): RegisterColumn[] {

@@ -31,6 +31,8 @@ export interface RegisterRow {
   delegateId?: Id | null;
   responsibleId?: Id | null;
   currency?: string;
+  /** Release 5: who created the contract (`view=myDrafts`). */
+  createdById?: Id | null;
   annualDkk?: number;
   totalDkk?: number;
 }
@@ -49,6 +51,8 @@ export function matchesView(row: RegisterRow, view: ContractQuery['view'], userI
       return row.peopleIds.includes(userId);
     case 'missing':
       return item.missingData.length > 0;
+    case 'myDrafts':
+      return item.status === 'Draft' && (row.peopleIds.includes(userId) || row.createdById === userId);
     default:
       return true;
   }

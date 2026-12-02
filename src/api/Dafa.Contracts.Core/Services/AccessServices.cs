@@ -15,10 +15,11 @@ public static class AccessProfileLoader
         {
             return null;
         }
-        var departmentIds = await db.UserDepartments.AsNoTracking()
+        var memberships = await db.UserDepartments.AsNoTracking()
             .Where(d => d.UserId == userId)
-            .Select(d => d.DepartmentId)
             .ToListAsync(cancellationToken);
+        var departmentIds = memberships.Select(d => d.DepartmentId).ToList();
+        var headIds = memberships.Where(d => d.IsHead).Select(d => d.DepartmentId).ToList();
         var entityIds = await db.UserEntityManagements.AsNoTracking()
             .Where(e => e.UserId == userId)
             .Select(e => e.EntityId)
@@ -36,7 +37,8 @@ public static class AccessProfileLoader
             ManagedEntityIds = new HashSet<Guid>(entityIds),
             HomeEntityId = user.HomeEntityId,
             CanSendForSignature = user.CanSendForSignature,
-            SignatureEntityIds = new HashSet<Guid>(JsonDefaults.ReadList<Guid>(user.SignatureEntityIdsJson))
+            SignatureEntityIds = new HashSet<Guid>(JsonDefaults.ReadList<Guid>(user.SignatureEntityIdsJson)),
+            HeadOfDepartmentIds = new HashSet<Guid>(headIds)
         };
     }
 }
@@ -98,7 +100,9 @@ public class ContractAccessService : IContractAccessService
             || c.OwnerId == userId
             || c.DelegateId == userId
             || c.ResponsibleId == userId
-            || approvalContractIds.Contains(c.Id));
+            || approvalContractIds.Contains(c.Id)
+            // Release 5, rule 6: the creator of a draft, while it is a draft.
+            || (c.CreatedById == userId && c.Status == ContractStatus.Draft));
     }
 
     /// <summary>Contracts on which the user holds a Pending approval step (read access while the step is open).</summary>

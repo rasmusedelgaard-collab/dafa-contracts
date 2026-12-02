@@ -1,25 +1,21 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useLookups } from '../../app/context';
-import type { HolidayCover as Cover, HolidayCoverInput, ReminderSettings, RetentionRule } from '../../api/types';
-import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, Pill, Select, Skeleton, SkeletonRows, TextInput, useToast } from '../../components';
-import { formatDate, todayIso } from '../../lib/dates';
+import type { ReminderSettings, RetentionRule } from '../../api/types';
+import { Button, Card, CardTitle, ErrorState, Field, Select, Skeleton, SkeletonRows, TextInput, useToast } from '../../components';
 import {
   parseNoticeDay,
   remindersToInput,
   RETENTION_ACTIONS,
   retentionToInput,
-  validateCover,
   validateReminders,
   validateRetention,
-  type CoverErrors,
   type ReminderDraft,
   type RetentionDraft,
   type RetentionErrors,
   refs,
 } from '../../lib/settingsForms';
-import { ConfirmDelete, SectionHead } from './common';
-import { PersonPicker } from '../../features/Pickers';
+import { SectionHead } from './common';
 
 // ---------------------------------------------------------------------------
 // Reminders
@@ -120,12 +116,12 @@ function ReminderForm({ settings }: { settings: ReminderSettings }) {
         </Field>
       </Card>
       <Card pad className="stack" style={{ gap: 14 }}>
-        <CardTitle>Escalation and obligations</CardTitle>
+        <CardTitle>Escalation, tasks and obligations</CardTitle>
         <div className="inline-form">
           <Field label="Escalate to the owner, days before" error={errors.escalationDays} hint="Sent when no renewal decision is recorded.">
             {(p) => <TextInput {...p} inputMode="numeric" value={draft.escalationDays} onChange={(e) => setDraft((d) => ({ ...d, escalationDays: e.target.value }))} />}
           </Field>
-          <Field label="Obligation reminder, days before due" error={errors.obligationDays} hint="Sent to the person responsible for the obligation.">
+          <Field label="Task and obligation reminder, days before due" error={errors.obligationDays} hint="Sent to the person responsible for the task or obligation.">
             {(p) => <TextInput {...p} inputMode="numeric" value={draft.obligationDays} onChange={(e) => setDraft((d) => ({ ...d, obligationDays: e.target.value }))} />}
           </Field>
         </div>
@@ -144,7 +140,7 @@ export function Reminders() {
   const settings = useQuery({ queryKey: qk.admin('reminder-settings'), queryFn: () => api.admin.getReminderSettings() });
   return (
     <>
-      <SectionHead title="Reminders" text="When reminders about notice deadlines and obligations are sent. Recording a renewal decision stops further reminders for that contract. Changes apply to reminders that have not been sent yet." />
+      <SectionHead title="Reminders" text="When reminders about notice deadlines, tasks and obligations are sent. Recording a renewal decision stops further reminders for that contract. Changes apply to reminders that have not been sent yet." />
       {settings.isLoading ? (
         <Card pad role="status" aria-label="Loading reminder settings">
           <Skeleton height={120} radius={12} />
@@ -281,152 +277,6 @@ export function Retention() {
       ) : (
         <RetentionTable rules={rules.data} />
       )}
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Holiday cover
-// ---------------------------------------------------------------------------
-
-const toInput = (c: Cover): HolidayCoverInput => ({ userId: c.userId, deputyId: c.deputyId, from: c.from, to: c.to });
-
-function CoverDialog({ cover, others, pending, onSave, onClose }: { cover: Cover | null; others: HolidayCoverInput[]; pending: boolean; onSave: (input: HolidayCoverInput) => void; onClose: () => void }) {
-  const [draft, setDraft] = useState<HolidayCoverInput>(cover ? toInput(cover) : { userId: '', deputyId: '', from: '', to: '' });
-  const [tried, setTried] = useState(false);
-  const errors: CoverErrors = tried ? validateCover(draft, others) : {};
-  const set = (patch: Partial<HolidayCoverInput>) => setDraft((d) => ({ ...d, ...patch }));
-  const submit = () => {
-    setTried(true);
-    if (Object.keys(validateCover(draft, others)).length === 0) onSave(draft);
-  };
-  return (
-    <Modal
-      title={cover ? 'Edit holiday cover' : 'Add holiday cover'}
-      subtitle="While the cover is active, approval steps for the person who is away go to the deputy."
-      onClose={onClose}
-      onSubmit={submit}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={pending}>
-            {cover ? 'Save' : 'Add cover'}
-          </Button>
-        </>
-      }
-    >
-      <div className="form-grid form-grid--flat">
-        <Field label="Who is away" error={errors.userId}>
-          {(p) => <PersonPicker {...p} value={draft.userId || null} clearLabel="Clear person" onChange={(id) => set({ userId: id ?? '' })} />}
-        </Field>
-        <Field label="Deputy" error={errors.deputyId}>
-          {(p) => <PersonPicker {...p} value={draft.deputyId || null} clearLabel="Clear deputy" onChange={(id) => set({ deputyId: id ?? '' })} />}
-        </Field>
-        <Field label="First day" error={errors.from}>
-          {(p) => <TextInput {...p} type="date" value={draft.from} onChange={(e) => set({ from: e.target.value })} />}
-        </Field>
-        <Field label="Last day" error={errors.to}>
-          {(p) => <TextInput {...p} type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => set({ to: e.target.value })} />}
-        </Field>
-      </div>
-    </Modal>
-  );
-}
-
-export function HolidayCover() {
-  const api = useApi();
-  const client = useQueryClient();
-  const toast = useToast();
-  const [editing, setEditing] = useState<Cover | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<Cover | null>(null);
-  const cover = useQuery({ queryKey: qk.admin('holiday-cover'), queryFn: () => api.admin.getHolidayCover() });
-  const list = cover.data ?? [];
-  const today = todayIso();
-
-  // The endpoint replaces the whole list, so every change sends all rows.
-  const save = useMutation({
-    mutationFn: (next: { rows: HolidayCoverInput[]; message: string }) => api.admin.updateHolidayCover(next.rows),
-    onSuccess: async (saved, next) => {
-      client.setQueryData(qk.admin('holiday-cover'), saved);
-      await client.invalidateQueries({ queryKey: qk.admin('audit') });
-      toast.show(next.message);
-      setEditing(null);
-      setDeleting(null);
-    },
-    onError: (e) => {
-      toast.error(e);
-      setDeleting(null);
-    },
-  });
-
-  const others = (except: Cover | null) => list.filter((c) => c.id !== except?.id).map(toInput);
-  const state = (c: Cover): { text: string; tone: 'green' | 'blue' | 'gray' } => (c.to < today ? { text: 'Ended', tone: 'gray' } : c.from > today ? { text: 'Upcoming', tone: 'blue' } : { text: 'Active now', tone: 'green' });
-
-  return (
-    <>
-      <SectionHead
-        title="Holiday cover"
-        text="When an approver is away, their approval steps go to a deputy automatically for the period."
-        action={
-          <Button size="md" icon="plus" onClick={() => setEditing('new')}>
-            Add cover
-          </Button>
-        }
-      />
-      <Card clip>
-        {cover.isLoading ? (
-          <SkeletonRows rows={2} label="Loading holiday cover" />
-        ) : cover.isError ? (
-          <ErrorState text="The holiday cover could not be loaded." onRetry={() => void cover.refetch()} />
-        ) : list.length === 0 ? (
-          <EmptyState compact title="No holiday cover" text="Add cover when an approver is away, so approvals do not wait." />
-        ) : (
-          <ul aria-label="Holiday cover">
-            {[...list]
-              .sort((a, b) => a.from.localeCompare(b.from))
-              .map((c, i) => {
-                const s = state(c);
-                return (
-                  <li key={c.id} className="list-row list-row--wrap" style={i === 0 ? { borderTop: 0 } : undefined}>
-                    <span className="kv" style={{ flex: '1 1 240px' }}>
-                      <span className="kv__v">
-                        {c.userName} is covered by {c.deputyName}
-                      </span>
-                      <span className="kv__k">
-                        {formatDate(c.from)} – {formatDate(c.to)}
-                      </span>
-                    </span>
-                    <Pill tone={s.tone}>{s.text}</Pill>
-                    <Button variant="ghost" size="sm" icon="edit" onClick={() => setEditing(c)} aria-label={`Edit cover for ${c.userName}`}>
-                      Edit
-                    </Button>
-                    <Button variant="ghost" size="sm" icon="trash" iconOnly onClick={() => setDeleting(c)} aria-label={`Delete cover for ${c.userName}`} />
-                  </li>
-                );
-              })}
-          </ul>
-        )}
-      </Card>
-      {editing ? (
-        <CoverDialog
-          cover={editing === 'new' ? null : editing}
-          others={others(editing === 'new' ? null : editing)}
-          pending={save.isPending}
-          onSave={(input) => save.mutate({ rows: [...others(editing === 'new' ? null : editing), input], message: editing === 'new' ? 'Holiday cover added' : 'Holiday cover saved' })}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-      {deleting ? (
-        <ConfirmDelete
-          title="Delete this holiday cover?"
-          text={`${deleting.userName} will get their own approval steps again.`}
-          pending={save.isPending}
-          onConfirm={() => save.mutate({ rows: others(deleting), message: 'Holiday cover deleted' })}
-          onClose={() => setDeleting(null)}
-        />
-      ) : null}
     </>
   );
 }

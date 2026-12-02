@@ -56,6 +56,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OrgLinkService>();
         // SharePoint hardening: storage health and reconciliation (the host registers StorageHealthState).
         services.AddScoped<StorageService>();
+        // Release 5. The host also registers IMailResender (the mail channel) and the OutboxService.
+        services.AddScoped<CoverService>();
+        services.AddScoped<AuditLogService>();
+        services.AddScoped<TemplateFieldService>();
         return services;
     }
 }

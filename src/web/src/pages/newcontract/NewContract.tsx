@@ -12,13 +12,14 @@ import { INTAKE_ACCEPT, intakeUploadError } from '../../lib/uploads';
 import { formatDate, formatDayMonth, noticeDeadline, reminderSchedule } from '../../lib/dates';
 import { fileExtension, formatFileSize, formatMoney, plural } from '../../lib/format';
 import { applySuggestions } from '../../lib/suggestions';
+import { templateFieldValues } from '../../lib/templateValues';
 import { draftToInput, emptyDraft, hasErrors, parseAmount, parseWhole, routeValue, validateDraft, type ContractDraft, type DraftErrors } from '../../lib/validation';
 import { LINK_KINDS } from '../record/dialogs';
 import { PersonPicker } from '../../features/Pickers';
 import { TemplateChooser } from '../../features/TemplateChooser';
 import { useFileError } from '../../features/fileErrors';
 
-const STEPS = ['Upload', 'Details', 'Links and obligations', 'Approval'] as const;
+const STEPS = ['Upload', 'Details', 'Links, tasks and obligations', 'Approval'] as const;
 
 type Source = { kind: 'upload'; result: ExtractResult } | { kind: 'template'; template: Template } | { kind: 'manual' };
 interface PendingLink {
@@ -180,7 +181,7 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
     <div className="flow__main" style={{ flexBasis: '100%' }}>
       <div className="stack" style={{ gap: 6 }}>
         <h1 className="h1" style={{ fontSize: 28 }}>
-          Links and obligations
+          Links, tasks and obligations
         </h1>
         <span className="page-sub">Both are optional. You can also add them later on the contract.</span>
       </div>
@@ -188,7 +189,7 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
       <Card pad className="stack" style={{ gap: 14, padding: 18 }} aria-labelledby="links-heading">
         <CardTitle id="links-heading">Linked contracts</CardTitle>
         <span className="secondary">Link the framework agreement, the contract this one amends, or a related NDA.</span>
-        <div className="inline-form">
+        <div className="inline-form inline-form--link">
           <Field label="Find a contract" hint="Type at least two letters of the title, counterparty or number.">
             {(p) => <TextInput {...p} type="search" value={q} onChange={(e) => setQ(e.target.value)} />}
           </Field>
@@ -235,10 +236,10 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
       </Card>
 
       <Card pad className="stack" style={{ gap: 14, padding: 18 }} aria-labelledby="obligations-heading">
-        <CardTitle id="obligations-heading">Obligations</CardTitle>
+        <CardTitle id="obligations-heading">Tasks and obligations</CardTitle>
         <span className="secondary">Things DAFA or the counterparty must do during the contract. The responsible person is reminded 14 days before the due date.</span>
-        <div className="inline-form">
-          <Field label="What has to be done" error={obError.description} className="form-grid__full">
+        <div className="inline-form inline-form--task">
+          <Field label="What has to be done" error={obError.description} className="inline-form__wide">
             {(p) => <TextInput {...p} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="For example: Send the annual volume report" />}
           </Field>
           <Field label="Due date" optional>
@@ -248,12 +249,14 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
             {(p) => <TextInput {...p} inputMode="numeric" value={frequency} onChange={(e) => setFrequency(e.target.value)} placeholder="12" />}
           </Field>
           <Field label="Responsible">{(p) => <PersonPicker {...p} value={responsibleId || null} clearLabel="Clear responsible" onChange={(id) => setResponsibleId(id ?? '')} />}</Field>
-          <Button variant="tint" icon="plus" onClick={addObligation}>
-            Add obligation
-          </Button>
+          <div className="inline-form__action">
+            <Button variant="tint" icon="plus" onClick={addObligation}>
+              Add task or obligation
+            </Button>
+          </div>
         </div>
         {obligations.length > 0 ? (
-          <ul aria-label="Obligations to add">
+          <ul aria-label="Tasks and obligations to add">
             {obligations.map((o, i) => (
               <li key={`${o.description}-${i}`} className="wide-row">
                 <div className="wide-row__main">
@@ -262,7 +265,7 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
                     {[o.dueDate ? `Due ${formatDate(o.dueDate)}` : 'No due date', o.frequencyMonths ? `every ${o.frequencyMonths} months` : null, userName(o.responsibleId)].filter(Boolean).join(' · ')}
                   </span>
                 </div>
-                <Button variant="secondary" size="sm" iconOnly icon="x" aria-label={`Remove obligation: ${o.description}`} onClick={() => setObligations(obligations.filter((_, k) => k !== i))} />
+                <Button variant="secondary" size="sm" iconOnly icon="x" aria-label={`Remove task or obligation: ${o.description}`} onClick={() => setObligations(obligations.filter((_, k) => k !== i))} />
               </li>
             ))}
           </ul>
@@ -417,17 +420,8 @@ export function NewContract() {
       if (source?.kind === 'template') {
         const made = await api.fromTemplate({
           templateId: source.template.id,
-          fields: {
-            title: draft.title,
-            entity: entityName ?? '',
-            counterparty: draft.counterpartyName,
-            startDate: formatDate(draft.startDate, ''),
-            endDate: draft.openEnded ? 'further notice' : formatDate(draft.endDate, ''),
-            noticePeriodDays: draft.noticePeriodDays,
-            currency: draft.currency,
-            paymentTerms: draft.paymentTerms,
-            governingLaw: draft.governingLaw,
-          },
+          // Every field of the form plus the ids, so the server can fill all the placeholders it lists.
+          fields: templateFieldValues(draft, { entityName, customFields: config.customFields, userName: (id) => lookups.users.find((u) => u.id === id)?.name }),
         });
         uploadId = made.uploadId;
       }
@@ -442,7 +436,7 @@ export function NewContract() {
         }
       };
       for (const l of links) await attempt(`Link to ${l.title}`, () => api.createLink(contract.id, { toContractId: l.toContractId, kind: l.kind }));
-      for (const o of obligations) await attempt(`Obligation "${o.description}"`, () => api.createObligation(contract.id, o));
+      for (const o of obligations) await attempt(`Task or obligation "${o.description}"`, () => api.createObligation(contract.id, o));
       if (submit) {
         await attempt('Submit for approval', async () => {
           contract = await api.submitContract(contract.id);
@@ -705,7 +699,7 @@ export function NewContract() {
                 <div className="row-flex" style={{ gap: 8 }}>
                   <Pill tone="blue">{source?.kind === 'upload' ? source.result.fileName : source?.kind === 'template' ? `Draft from the ${source.template.name} template` : 'No document'}</Pill>
                   <Pill>{plural(links.length, 'linked contract')}</Pill>
-                  <Pill>{plural(obligations.length, 'obligation')}</Pill>
+                  <Pill>{plural(obligations.length, 'task or obligation', 'tasks and obligations')}</Pill>
                 </div>
               </Card>
               <div className="row-flex" style={{ justifyContent: 'flex-end' }}>

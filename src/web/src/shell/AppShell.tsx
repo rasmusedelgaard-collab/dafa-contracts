@@ -7,7 +7,7 @@ import { Avatar, ButtonLink, Icon, RouteErrorBoundary, Select, Skeleton, type Ic
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
 import { UserSwitcher } from './UserSwitcher';
-import { BrandMark } from './Brand';
+import { BrandMark, CompactLogo } from './Brand';
 import { applyTheme } from '../lib/theme';
 import { localStore, sessionStore } from '../lib/storage';
 
@@ -73,8 +73,13 @@ function TopBar({ onUser }: { onUser: () => void }) {
   const me = useMe();
   const lookups = useLookups();
   const scope = useScope();
+  const config = useAppConfig();
   return (
     <header className="topbar">
+      {/* Phone: the sidebar with the logo is hidden, so the compact logo leads the header. */}
+      <Link to="/" className="topbar__logo" aria-label="DAFA Contracts: My work">
+        <CompactLogo branding={config.branding} />
+      </Link>
       <GlobalSearch />
       <div className="spacer" />
       <Select
@@ -203,6 +208,7 @@ export function AppShell() {
   const workNav: NavItem[] = [...work, { to: '/search', label: 'Search', icon: 'search' }];
   const manage: NavItem[] = [
     ...(perms.canSeeOverview ? [{ to: '/overview', label: 'Overview', icon: 'chart' as const }] : []),
+    ...(me.canManageTeamCover ? [{ to: '/team-cover', label: 'Team cover', icon: 'users' as const }] : []),
     ...(perms.canSeeSettings ? [{ to: '/settings', label: 'Settings', icon: 'gear' as const }] : []),
   ];
 

@@ -8,7 +8,6 @@ import type {
   TemplateInput,
   DocumentKind,
   FileDownload,
-  HolidayCoverInput,
   Id,
   ProblemDetails,
 } from './types';
@@ -229,6 +228,15 @@ export function createHttpApi(): Api {
     cancelSignatureRequest: (id: Id) => post(`signature-requests/${id}/cancel`),
     simulateSignature: (id: Id, input: unknown) => post(`signature-requests/${id}/simulate`, input),
 
+    // Release 5
+    getCover: (query?: object) => get(`cover${qs(query)}`),
+    getTeamCover: () => get('cover/team'),
+    createCover: (input: unknown) => post('cover', input),
+    updateCover: (id: Id, input: unknown) => put(`cover/${id}`, input),
+    deleteCover: (id: Id) => del(`cover/${id}`),
+    deleteContract: (id: Id) => del(`contracts/${id}`),
+    getTemplateFields: () => get('template-fields'),
+
     admin: {
       getApprovalRules: rules.list,
       createApprovalRule: rules.create,
@@ -265,7 +273,6 @@ export function createHttpApi(): Api {
       getOutbox: () => get('admin/outbox'),
       runJobs: () => post('admin/jobs/run'),
       getHolidayCover: () => get('admin/holiday-cover'),
-      updateHolidayCover: (input: HolidayCoverInput[]) => put('admin/holiday-cover', input),
 
       updateDepartmentV3: departments.update,
       updateContractTypeV3: types.update,
@@ -349,6 +356,13 @@ export function createHttpApi(): Api {
       getStorageHealth: () => get('admin/storage/health'),
       getReconciliation: () => get('admin/storage/reconciliation'),
       runReconciliation: () => post('admin/storage/reconciliation/run'),
+
+      // Release 5
+      getAuditFacets: () => get('admin/audit/facets'),
+      exportAudit: (query?: object) => download(`admin/audit/export${qs({ ...query, page: undefined })}`, 'audit-log.csv'),
+      getOutboxMessages: (query?: object) => get(`admin/outbox/messages${qs(query)}`),
+      getOutboxMessage: (id: Id) => get(`admin/outbox/messages/${id}`),
+      resendOutboxMessage: (id: Id) => post(`admin/outbox/messages/${id}/resend`),
     },
 
     getDevConfig: () => get('dev/config'),

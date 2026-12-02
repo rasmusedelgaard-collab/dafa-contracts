@@ -175,6 +175,19 @@ jobs:
             ConnectionStrings = @{ Default = $env:DB_CONNECTION_STRING }
             Seed              = @{ DemoData = $true }
           }
+          # App:BaseUrl is the public address used for the button and the "notification settings"
+          # link in every e-mail (release 5). Taken from the repository variable MONSTERASP_SITE_URL
+          # when it is set; without it the e-mails simply have no links. An address without a scheme
+          # gets https://. Not a secret. An environment variable App__BaseUrl set in the monsterasp.net
+          # control panel still overrides this.
+          if (-not [string]::IsNullOrWhiteSpace($env:SITE_URL)) {
+            $baseUrl = $env:SITE_URL.Trim().TrimEnd('/')
+            if ($baseUrl -notmatch '^https?://') { $baseUrl = "https://$baseUrl" }
+            $overrides['App'] = @{ BaseUrl = $baseUrl }
+            Write-Host "App:BaseUrl set from MONSTERASP_SITE_URL."
+          } else {
+            Write-Host "::notice title=App:BaseUrl not set::Repository variable MONSTERASP_SITE_URL is not set, so e-mails from the test site have no button or links. See docs/DEPLOY_TEST.md."
+          }
           Merge-Hashtable $settings $overrides
 
           $settings | ConvertTo-Json -Depth 20 | Set-Content -Path $path -Encoding utf8NoBOM

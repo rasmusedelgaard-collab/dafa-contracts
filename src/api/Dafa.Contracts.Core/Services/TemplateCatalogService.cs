@@ -139,12 +139,23 @@ public static class TemplateCatalog
         return text.Length == 0 ? "" : char.ToUpperInvariant(text[0]) + text.Substring(1);
     }
 
-    public static TemplatePlaceholderDto ToPlaceholder(string name) => new()
+    /// <summary>Release 5: label, sample and dotted key come from the placeholder registry when it knows the name.</summary>
+    public static TemplatePlaceholderDto ToPlaceholder(string name)
     {
-        Name = name,
-        Label = LabelFor(name),
-        Sample = Samples.TryGetValue(name, out var sample) ? sample : LabelFor(name)
-    };
+        var field = TemplateFieldRegistry.Find(name);
+        if (field is not null)
+        {
+            return new TemplatePlaceholderDto { Name = name, Label = field.Label, Sample = field.Example, Key = field.Key };
+        }
+        var canonical = TemplateFieldRegistry.CanonicalKey(name);
+        return new TemplatePlaceholderDto
+        {
+            Name = name,
+            Label = LabelFor(name),
+            Sample = Samples.TryGetValue(name, out var sample) ? sample : LabelFor(name),
+            Key = canonical.StartsWith(TemplateFieldRegistry.CustomPrefix, StringComparison.OrdinalIgnoreCase) ? canonical : null
+        };
+    }
 }
 
 /// <summary>

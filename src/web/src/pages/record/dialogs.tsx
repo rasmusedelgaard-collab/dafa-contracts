@@ -278,7 +278,7 @@ export function ObligationDialog({ contract, obligation, onClose }: DialogProps 
     },
     onSuccess: async () => {
       await invalidate();
-      toast.show(obligation ? 'Obligation saved' : 'Obligation added');
+      toast.show(obligation ? 'Task or obligation saved' : 'Task or obligation added');
       onClose();
     },
     onError: (e) => toast.error(e),
@@ -296,7 +296,7 @@ export function ObligationDialog({ contract, obligation, onClose }: DialogProps 
 
   return (
     <Modal
-      title={obligation ? 'Edit obligation' : 'Add obligation'}
+      title={obligation ? 'Edit task or obligation' : 'Add task or obligation'}
       subtitle={contract.title}
       onClose={onClose}
       onSubmit={submit}
@@ -306,7 +306,7 @@ export function ObligationDialog({ contract, obligation, onClose }: DialogProps 
             Cancel
           </Button>
           <Button type="submit" loading={save.isPending}>
-            {obligation ? 'Save' : 'Add obligation'}
+            {obligation ? 'Save' : 'Add task or obligation'}
           </Button>
         </>
       }

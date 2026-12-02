@@ -44,3 +44,18 @@ export function useBranding(): Branding | null {
   const q = useQuery({ queryKey: ['branding'], queryFn: () => api.getBranding(), retry: false, staleTime: 5 * 60_000 });
   return q.data ?? null;
 }
+
+/**
+ * The compact logo for the phone header (carried over from release 4): the uploaded compact icon,
+ * else the default mark. Shown as an <img>, 32 px, never inlined.
+ */
+export function CompactLogo({ branding }: { branding?: Branding | null }) {
+  const api = useApi();
+  const compact = branding?.compactLogoUrl ? api.assetUrl(branding.compactLogoUrl) : null;
+  if (compact) return <img className="compact-logo" src={compact} alt="" />;
+  return (
+    <span className="brand__mark compact-logo compact-logo--mark" aria-hidden="true">
+      <Icon name="doc" size={16} />
+    </span>
+  );
+}

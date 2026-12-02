@@ -150,7 +150,9 @@ export interface AuditRec {
   contractId: Id | null;
   text: string;
   /** Release 3: key-term changes, for version comparison (display values). */
-  changes?: { field: string; from: string | null; to: string | null }[];
+  changes?: { field: string; from: string | null; to: string | null; label?: string; type?: import('../types').AuditValueType; currency?: string | null }[];
+  /** Release 5: what was changed when it is not a contract ("User: Mette Kjær"). */
+  subject?: string | null;
 }
 
 export interface OutboxRec {
@@ -161,6 +163,15 @@ export interface OutboxRec {
   body: string;
   channel: 'Mail' | 'Teams';
   contractId: Id | null;
+  // ----- release 5 -----
+  event?: NotificationEvent;
+  status?: import('../types').OutboxStatus;
+  error?: string | null;
+  sentAt?: string | null;
+  resentFromId?: Id | null;
+  /** The HTML and text as sent; rendered once and kept. */
+  html?: string;
+  text?: string;
 }
 
 export interface UploadRec {
@@ -200,6 +211,10 @@ export interface HolidayCoverRec {
   deputyId: Id;
   from: string;
   to: string;
+  // ----- release 5 -----
+  note?: string | null;
+  createdById?: Id | null;
+  createdAt?: string | null;
 }
 
 export interface EntityRec extends NamedRef {
@@ -260,6 +275,7 @@ export interface SyncSourceRec extends Omit<SyncSource, 'lastRun' | 'nextRunAt'>
 export interface Db {
   /** Release 4 state (template categories, branding, links, e-signature); created on first use. */
   r4?: import('./r4').R4State;
+  r5?: import('./r5').R5State;
   entities: EntityRec[];
   departments: NamedRefV3[];
   contractTypes: NamedRefV3[];

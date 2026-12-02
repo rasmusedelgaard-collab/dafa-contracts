@@ -125,7 +125,7 @@ describe('New contract', () => {
     expect(await screen.findByText('Enter a title')).toBeInTheDocument();
     expect(screen.getByText('Choose whether there is a change-of-control clause')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.queryByRole('heading', { name: 'Links and obligations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Links, tasks and obligations' })).not.toBeInTheDocument();
   });
 
   it('turns an upload into suggestions that are accepted one by one or all at once', async () => {

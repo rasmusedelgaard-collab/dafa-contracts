@@ -444,7 +444,7 @@ describe('other QA findings', () => {
     await user.type(screen.getByLabelText('Annual value'), '900000');
     await user.click(within(screen.getByRole('radiogroup', { name: 'Change-of-control clause' })).getByRole('radio', { name: 'No' }));
     await user.click(screen.getAllByRole('button', { name: 'Continue' })[0]!);
-    await screen.findByRole('heading', { name: 'Links and obligations' });
+    await screen.findByRole('heading', { name: 'Links, tasks and obligations' });
     await user.click(screen.getAllByRole('button', { name: 'Continue' })[0]!);
     await screen.findByRole('heading', { name: 'Approval' });
     expect(screen.getAllByRole('button', { name: 'Submit for approval' })).toHaveLength(1);

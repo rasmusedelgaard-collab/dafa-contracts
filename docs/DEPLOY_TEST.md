@@ -103,7 +103,15 @@ time it starts.
 
 | Variable name | Value | Purpose |
 |---|---|---|
-| `MONSTERASP_SITE_URL` | for example `http://yoursite.runasp.net` | Optional but recommended. Lets the deployment check that the site answers afterwards. |
+| `MONSTERASP_SITE_URL` | for example `https://yoursite.runasp.net` | Optional but recommended. Lets the deployment check that the site answers afterwards, and (from release 5) is written to the site's settings as `App:BaseUrl`. |
+
+`App:BaseUrl` is the public address of the app. E-mails use it for the button that opens the
+contract and for the "notification settings" link; without it the e-mails are sent without
+links. The deployment writes it into `appsettings.Production.json` from `MONSTERASP_SITE_URL`
+when that variable is set (an address without `http://` or `https://` gets `https://`; use the
+`https://` address so the links in e-mails are secure). If the variable is not set, the
+deployment still succeeds and shows a notice. To override it on the host instead, set the
+environment variable `App__BaseUrl` in the monsterasp.net Control Panel.
 
 If any of the six secrets is missing, or the access code is shorter than 12 characters, the
 deployment does not fail - it stops early with a "Deploy skipped" message that says what to fix.

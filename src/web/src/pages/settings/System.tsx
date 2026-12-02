@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { qk, useApi, useAppConfig, useLookups } from '../../app/context';
 import { DATA_QUALITY_FIELDS, type AppSettings, type JobInfo, type LogoVariant, type NotificationChannel, type NotificationEventSetting, type NotificationSettings, type RecipientRule, type Role, type Schedule, type TemplatePreview } from '../../api/types';
-import { Button, Card, ErrorState, Field, Modal, Pill, Select, SkeletonRows, Table, Textarea, TextInput, useToast } from '../../components';
+import { Button, Card, EmailFrame, ErrorState, Field, Modal, Segmented, Pill, Select, SkeletonRows, Table, Textarea, TextInput, useToast } from '../../components';
 import { formatDateTime } from '../../lib/dates';
 import { LANDING_OPTIONS } from '../Preferences';
 import { SectionHead } from './common';
@@ -12,7 +12,6 @@ import { ScheduleFields, scheduleText } from './Sync';
 
 const CHANNELS: { value: NotificationChannel; label: string }[] = [
   { value: 'Email', label: 'E-mail' },
-  { value: 'Teams', label: 'Teams' },
   { value: 'InApp', label: 'In the app' },
 ];
 const RECIPIENTS: { value: RecipientRule; label: string }[] = [
@@ -30,8 +29,20 @@ function TemplateDialog({ ev, onSave, onClose }: { ev: NotificationEventSetting;
   const api = useApi();
   const lookups = useLookups();
   const [d, setD] = useState(ev);
-  const [preview, setPreview] = useState<TemplatePreview | null>(null);
-  const show = useMutation({ mutationFn: () => api.admin.previewNotificationTemplate({ event: d.event, subject: d.subject, body: d.body }), onSuccess: setPreview });
+  // The preview follows the text (after a short pause) and shows the e-mail as it will be sent.
+  const [text, setText] = useState({ subject: ev.subject, body: ev.body });
+  useEffect(() => {
+    const t = window.setTimeout(() => setText({ subject: d.subject, body: d.body }), 400);
+    return () => window.clearTimeout(t);
+  }, [d.subject, d.body]);
+  const show = useQuery({
+    queryKey: qk.admin('notification-preview', d.event, text.subject, text.body),
+    queryFn: () => api.admin.previewNotificationTemplate({ event: d.event, subject: text.subject, body: text.body }),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+  const preview: TemplatePreview | undefined = show.data;
+  const [mode, setMode] = useState<'html' | 'text'>('html');
   const insert = (p: string) => setD({ ...d, body: `${d.body}{{${p}}}` });
   return (
     <Modal
@@ -41,10 +52,6 @@ function TemplateDialog({ ev, onSave, onClose }: { ev: NotificationEventSetting;
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" loading={show.isPending} onClick={() => show.mutate()}>
-            Preview
-          </Button>
-          <div className="spacer" />
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -52,7 +59,8 @@ function TemplateDialog({ ev, onSave, onClose }: { ev: NotificationEventSetting;
         </>
       }
     >
-      <div className="stack" style={{ gap: 14 }}>
+      <div className="mail-editor">
+      <div className="stack mail-editor__form" style={{ gap: 14 }}>
         <label className="check">
           <input type="checkbox" checked={d.enabled} onChange={(e) => setD({ ...d, enabled: e.target.checked })} />
           Send this notification
@@ -100,13 +108,32 @@ function TemplateDialog({ ev, onSave, onClose }: { ev: NotificationEventSetting;
             </button>
           ))}
         </div>
-        {preview ? (
-          <div className="mail-preview" aria-label="Preview">
-            <strong>{preview.subject}</strong>
-            <p style={{ whiteSpace: 'pre-wrap' }}>{preview.body}</p>
-            {preview.unknown.length ? <p className="field__error">Unknown placeholder: {preview.unknown.join(', ')}</p> : null}
-          </div>
-        ) : null}
+      </div>
+      <section className="mail-editor__preview" aria-label="Preview of the e-mail">
+        <div className="mail-editor__bar">
+          <h3 className="card-title">Preview</h3>
+          <Segmented size="sm" mode="radio" ariaLabel="Preview format" options={[{ value: 'html', label: 'HTML e-mail' }, { value: 'text', label: 'Plain text' }]} value={mode} onChange={(v) => setMode(v as 'html' | 'text')} />
+        </div>
+        {show.isError ? (
+          <ErrorState text="The preview could not be made." onRetry={() => void show.refetch()} />
+        ) : !preview ? (
+          <SkeletonRows rows={5} label="Making the preview" />
+        ) : (
+          <>
+            <p className="mail-editor__subject">
+              <span className="caption">Subject</span>
+              <strong>{preview.subject}</strong>
+            </p>
+            {preview.unknown.length ? (
+              <p className="field__error" role="alert">
+                Unknown placeholder: {preview.unknown.join(', ')}
+              </p>
+            ) : null}
+            {mode === 'html' && preview.html ? <EmailFrame html={preview.html} title={`Preview of the e-mail: ${preview.subject}`} /> : <pre className="mail-text">{preview.text ?? preview.body}</pre>}
+            <p className="caption">Sample values. The layout, logo and footer are added by the app; you edit the subject and text.</p>
+          </>
+        )}
+      </section>
       </div>
     </Modal>
   );

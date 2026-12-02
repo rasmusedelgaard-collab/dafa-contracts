@@ -170,13 +170,19 @@ public sealed class ApproverDirectory
         foreach (var cover in _covers.Where(c => c.UserId == userId && c.FromDate <= today && today <= c.ToDate).OrderBy(c => c.FromDate))
         {
             var deputy = Find(cover.DeputyId);
-            if (deputy is not null && deputy.IsActive && deputy.Id != userId)
+            // Release 5: a deputy who cannot approve (no Approver or Admin role) is not rerouted to;
+            // the step stays with the absent approver.
+            if (deputy is not null && deputy.IsActive && deputy.Id != userId && CanApprove(deputy))
             {
                 return deputy;
             }
         }
         return null;
     }
+
+    /// <summary>Release 5: approvals are only rerouted to someone with the Approver or Admin role.</summary>
+    public static bool CanApprove(AppUser user) =>
+        (user.Roles & AppRole.Approver) == AppRole.Approver || (user.Roles & AppRole.Admin) == AppRole.Admin;
 
     public static string Label(ApproverKind kind) => kind switch
     {

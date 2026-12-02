@@ -97,6 +97,13 @@
   --logo-preview-light-text: #5b6672;
   --scrollbar: #c3ccd6;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231d2733' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  /* Release 5: heading bands (Settings, My settings) and code chips. */
+  --band: #e4eef6;
+  --band-soft: #f1f6fa;
+  --band-line: #c9dbe9;
+  --band-eyebrow: #00456c;
+  --code-bg: #eef2f6;
+  --code-fg: #233242;
 }
 
 
@@ -185,6 +192,12 @@
   --logo-preview-light-text: #5b6672;
   --scrollbar: #364556;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e8edf3' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --band: #1c2f41;
+  --band-soft: #1a2633;
+  --band-line: #2f4760;
+  --band-eyebrow: #7dbde2;
+  --code-bg: #232f3d;
+  --code-fg: #d5dee8;
 }
 
 html {

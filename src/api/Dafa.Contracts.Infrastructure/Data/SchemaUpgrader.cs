@@ -32,7 +32,8 @@ public sealed class SchemaUpgradeResult
 ///   an existence check, so a step can run any number of times; nothing is ever dropped or rewritten.
 /// - Column types, nullability, keys and indexes are read from the EF Core relational model for the
 ///   current provider, so the DDL is exactly what EnsureCreated would have produced.
-/// - Step 1 = phase 2 baseline, step 2 = release 3, step 3 = release 4, step 4 = SharePoint hardening.
+/// - Step 1 = phase 2 baseline, step 2 = release 3, step 3 = release 4, step 4 = SharePoint hardening,
+///   step 5 = release 5 (outbox HTML and status, holiday cover bookkeeping).
 /// - A failed table or column statement stops startup (better than running on a half schema); a
 ///   failed index (for example duplicates already in the data) is logged as a warning and tried
 ///   again on the next start.
@@ -170,7 +171,29 @@ public sealed class SchemaUpgrader
                 new ColumnRef("DocumentTexts", "Attempts"),
                 new ColumnRef("DocumentTexts", "NextAttemptAt")
             },
-            new[] { "StorageReconciliationReports" })
+            new[] { "StorageReconciliationReports" }),
+        new Step(5,
+            "Release 5: HTML and text part, event, status, error, attempts and resend link on outbox messages; area and subject on audit events; who registered a holiday cover, when, and a note",
+            Array.Empty<string>(),
+            new[]
+            {
+                new ColumnRef("OutboxMessages", "Html"),
+                new ColumnRef("OutboxMessages", "TextBody"),
+                new ColumnRef("OutboxMessages", "Event"),
+                // NOT NULL: existing rows get 'Stored' (recorded; whether they were delivered is in DeliveredAt).
+                new ColumnRef("OutboxMessages", "Status"),
+                new ColumnRef("OutboxMessages", "Error"),
+                // NOT NULL, default 0.
+                new ColumnRef("OutboxMessages", "Attempts"),
+                new ColumnRef("OutboxMessages", "ResentFromId"),
+                new ColumnRef("AuditEvents", "Area"),
+                new ColumnRef("AuditEvents", "Subject"),
+                new ColumnRef("HolidayCovers", "CreatedById"),
+                new ColumnRef("HolidayCovers", "CreatedAt"),
+                new ColumnRef("HolidayCovers", "UpdatedAt"),
+                new ColumnRef("HolidayCovers", "Note")
+            },
+            new[] { "OutboxMessages", "HolidayCovers", "AuditEvents" })
     };
 
     /// <summary>Defaults for NOT NULL columns added to tables that already have rows, where 0/''/empty is wrong.</summary>
@@ -179,7 +202,10 @@ public sealed class SchemaUpgrader
         ["LegalEntities.IsActive"] = "1",
         // Release 4. Stated explicitly although 0 is also the generic default: the permission must be off.
         ["Users.CanSendForSignature"] = "0",
-        ["UserPreferences.Theme"] = "'light'"
+        ["UserPreferences.Theme"] = "'light'",
+        // Release 5.
+        ["OutboxMessages.Status"] = "'Stored'",
+        ["OutboxMessages.Attempts"] = "0"
     };
 
     private bool IsSqlServer => (_db.Database.ProviderName ?? "").IndexOf("SqlServer", StringComparison.OrdinalIgnoreCase) >= 0;

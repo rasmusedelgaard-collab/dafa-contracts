@@ -259,11 +259,12 @@ describe('Settings', () => {
     const api = createMockApi({ today: TODAY, userId: USER.pet });
     const id = api.db.contracts.find((c) => c.title === ERP)!.id;
     renderWith(api, `/settings/audit?contractId=${id}`);
-    expect(await screen.findByText(`Contract: ${ERP}`)).toBeInTheDocument();
-    const table = screen.getByRole('table', { name: 'Audit log' });
+    // Release 5: the contract filter is a type-ahead that shows the chosen contract.
+    const table = await screen.findByRole('table', { name: 'Audit log' });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Contract' })).toHaveValue(ERP));
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) expect(within(r).getByRole('link', { name: ERP })).toBeInTheDocument();
+    for (const r of rows) expect(within(r).getAllByRole('link', { name: ERP }).length).toBeGreaterThan(0);
   });
 });
 
