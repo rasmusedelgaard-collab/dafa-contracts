@@ -95,9 +95,33 @@ public class AppDbContext : DbContext, IAppDbContext
         StampVersions();
         // Release 5: administration and settings audit events get their structured from/to changes
         // here, read from the change tracker just before the save (one place for every service).
-        await Dafa.Contracts.Core.Services.AuditChangeCollector.AttachAsync(this, this, cancellationToken);
+        // The collector only reads (no-tracking queries) and never saves, so it cannot re-enter this
+        // method; the flag makes that a guarantee. Whatever goes wrong while the changes are being
+        // formatted, the business save below still runs: the event then has no structured changes.
+        if (!_collectingAuditChanges)
+        {
+            _collectingAuditChanges = true;
+            try
+            {
+                await Dafa.Contracts.Core.Services.AuditChangeCollector.AttachAsync(this, this, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // Swallowed on purpose (see above).
+            }
+            finally
+            {
+                _collectingAuditChanges = false;
+            }
+        }
         return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
+
+    private bool _collectingAuditChanges;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -74,6 +74,9 @@ public class DatabaseInitializer
     /// 2. Contracts.CreatedById where it is empty: the user of the contract's create event in the
     ///    audit trail when there is one, otherwise the owner.
     /// </summary>
+    private const int BackfillBatchSize = 500;
+    private const int BackfillBatches = 40;
+
     private async Task BackfillRelease5Async(CancellationToken cancellationToken)
     {
         try
@@ -96,10 +99,30 @@ public class DatabaseInitializer
                 _logger.LogInformation("Release 5: set the area of earlier audit events ({Count} actions)", actions.Count);
             }
 
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Release 5 back-fill of audit areas did not complete; it is tried again at the next start");
+            _db.DiscardChanges();
+        }
+
+        try
+        {
+            // Bounded: at most BackfillBatches batches of BackfillBatchSize contracts per start; what
+            // is left (only on a very large old database) is picked up at the next start.
             var empty = Guid.Empty;
-            var orphans = await _db.Contracts.Where(c => c.CreatedById == empty).ToListAsync(cancellationToken);
-            if (orphans.Count > 0)
+            var done = 0;
+            for (var batch = 0; batch < BackfillBatches; batch++)
             {
+                var orphans = await _db.Contracts
+                    .Where(c => c.CreatedById == empty)
+                    .OrderBy(c => c.Id)
+                    .Take(BackfillBatchSize)
+                    .ToListAsync(cancellationToken);
+                if (orphans.Count == 0)
+                {
+                    break;
+                }
                 var ids = orphans.Select(c => (Guid?)c.Id).ToList();
                 var created = await _db.AuditEvents.AsNoTracking()
                     .Where(e => (e.Action == "contract.created" || e.Action == "import.contract-created") && e.UserId != null && ids.Contains(e.ContractId))
@@ -107,19 +130,41 @@ public class DatabaseInitializer
                     .Select(e => new { e.ContractId, e.UserId })
                     .ToListAsync(cancellationToken);
                 var userIds = (await _db.Users.AsNoTracking().Select(u => u.Id).ToListAsync(cancellationToken)).ToHashSet();
+                var changed = 0;
                 foreach (var contract in orphans)
                 {
                     var creator = created.FirstOrDefault(e => e.ContractId == contract.Id && e.UserId is not null && userIds.Contains(e.UserId.Value));
-                    contract.CreatedById = creator?.UserId ?? contract.OwnerId;
+                    var creatorId = creator?.UserId ?? contract.OwnerId;
+                    if (creatorId != empty)
+                    {
+                        contract.CreatedById = creatorId;
+                        changed++;
+                    }
+                }
+                if (changed == 0)
+                {
+                    // Nothing in this batch can be resolved (no create event, no owner): stop instead of reading it again.
+                    _db.DiscardChanges();
+                    break;
                 }
                 // Not an edit of the contract: the concurrency token is still stamped, which is harmless at start-up.
                 await _db.SaveChangesAsync(cancellationToken);
-                _logger.LogInformation("Release 5: set the creator of {Count} contracts from the audit trail or the owner", orphans.Count);
+                _db.DiscardChanges();
+                done += changed;
+                if (changed < orphans.Count)
+                {
+                    // The unresolved rows would come back first in the next batch.
+                    break;
+                }
+            }
+            if (done > 0)
+            {
+                _logger.LogInformation("Release 5: set the creator of {Count} contracts from the audit trail or the owner", done);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Release 5 back-fill (audit areas, contract creators) did not complete; it is tried again at the next start");
+            _logger.LogWarning(ex, "Release 5 back-fill of contract creators did not complete; it is tried again at the next start");
             _db.DiscardChanges();
         }
     }

@@ -657,6 +657,13 @@ public static class AuditChangeCollector
                 }
                 rule.Properties.TryGetValue(propertyName, out var propertyRule);
                 var kind = propertyRule?.Kind ?? ValueKind.Plain;
+                if (kind != ValueKind.Json && kind != ValueKind.File && LooksSecret(propertyName))
+                {
+                    // A column that holds a credential or a rendered message body is never written
+                    // to the audit trail, whatever rule (or no rule) it has: the value is masked, and a
+                    // change from one masked value to another is left out.
+                    kind = ValueKind.Secret;
+                }
                 var label = propertyRule?.Label ?? TemplateCatalog.LabelFor(propertyName);
                 var field = propertyRule?.Key ?? FieldKey(propertyName);
                 object? before = entry.State == EntityState.Added ? null : property.OriginalValue;
@@ -1116,10 +1123,33 @@ public static class AuditChangeCollector
         }
     }
 
+    private static readonly string[] SecretMarkers =
+    {
+        "secret", "password", "passwd", "pwd", "apikey", "api_key", "accesscode", "access_code", "token",
+        "connectionstring", "connection_string", "credential", "privatekey", "private_key", "signingkey",
+        "clientkey", "sharedkey", "accesskey", "certificate", "html"
+    };
+
+    /// <summary>
+    /// Whether a property name or a path inside a settings document names a credential (access code,
+    /// secret, token, password, key, connection string) or a raw HTML body. Such values are replaced
+    /// by a mask; an unchanged mask on both sides means no change is recorded at all.
+    /// </summary>
     private static bool LooksSecret(string path)
     {
+        if (string.IsNullOrEmpty(path))
+        {
+            return false;
+        }
         var lower = path.ToLowerInvariant();
-        return lower.Contains("secret") || lower.Contains("password") || lower.Contains("apikey") || lower.EndsWith("token", StringComparison.Ordinal);
+        foreach (var marker in SecretMarkers)
+        {
+            if (lower.Contains(marker, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static string? Leaf(JsonElement element, Names names, string path = "")
