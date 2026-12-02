@@ -52,7 +52,6 @@ const STANDARD: Record<Exclude<TemplateFieldGroup, 'Custom'>, Row[]> = {
   Entity: [
     ['entity.name', 'Legal entity', 'Choice', 'DAFA A/S', 'The DAFA company that is party to the contract.', ['entity']],
     ['entity.country', 'Legal entity – country', 'Text', 'DK', 'Country code of the legal entity.'],
-    ['entity.currency', 'Legal entity – currency', 'Text', 'DKK', 'Home currency of the legal entity.'],
   ],
   Counterparty: [
     ['counterparty.name', 'Counterparty – name', 'Text', 'Nordpolymer Compounds ApS', 'Name from the counterparty master record.', ['counterparty']],
@@ -141,4 +140,78 @@ export function buildTemplateFields(customFields: CustomFieldDef[], contractType
     }
   }
   return { groups: TEMPLATE_FIELD_GROUPS.map((g) => ({ ...g })), fields, generatedAt: now };
+}
+
+// ----- Filling a template (intake/from-template) -----
+
+/** "title" -> "contract.title", "cf.costCentre" -> "custom.costCentre"; unknown names stay as they are. */
+export function canonicalFieldKey(name: string): string {
+  const n = name.trim().toLowerCase();
+  for (const rows of Object.values(STANDARD)) {
+    for (const row of rows) {
+      if (row[0].toLowerCase() === n || row[5]?.some((a) => a.toLowerCase() === n)) return row[0];
+    }
+  }
+  if (n.startsWith('cf.') && n.length > 3) return `custom.${name.trim().slice(3)}`;
+  return name.trim();
+}
+
+type Named = { name: string } | undefined;
+type Person = { name: string; email: string; title?: string | null } | undefined;
+export interface TemplateSources {
+  entity?: { name: string; country?: string | null };
+  department?: Named;
+  type?: Named;
+  counterparty?: { name: string; vatNo?: string | null; country?: string | null; city?: string | null; email?: string | null; phone?: string | null };
+  owner?: Person;
+  delegate?: Person;
+  responsible?: Person;
+  appName: string;
+  userName: string;
+  today: string;
+}
+export const TEMPLATE_ID_KEYS = ['entityId', 'departmentId', 'typeId', 'supplierId', 'counterpartyId', 'ownerId', 'delegateId', 'responsibleId'];
+
+/**
+ * As the API: the form's values under their dotted keys (whichever name they were sent by; a
+ * filled value wins over an empty one), completed from the rows behind the ids the form sent.
+ * The ids themselves are never values.
+ */
+export function templateValues(fields: Record<string, string>, src: TemplateSources): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [name, value] of Object.entries(fields)) {
+    if (TEMPLATE_ID_KEYS.some((k) => k.toLowerCase() === name.trim().toLowerCase())) continue;
+    const key = canonicalFieldKey(name);
+    if (!values[key]) values[key] = (value ?? '').trim();
+  }
+  const derived: Record<string, string | null | undefined> = {
+    'contract.type': src.type?.name,
+    'contract.status': 'Draft',
+    today: src.today,
+    'owner.name': src.owner?.name,
+    'owner.email': src.owner?.email,
+    'owner.title': src.owner?.title,
+    'delegate.name': src.delegate?.name,
+    'delegate.email': src.delegate?.email,
+    'responsible.name': src.responsible?.name,
+    'responsible.email': src.responsible?.email,
+    'department.name': src.department?.name,
+    'entity.name': src.entity?.name,
+    'entity.country': src.entity?.country,
+    'counterparty.name': src.counterparty?.name,
+    'counterparty.vatNo': src.counterparty?.vatNo,
+    'counterparty.country': src.counterparty?.country,
+    'counterparty.city': src.counterparty?.city,
+    'counterparty.email': src.counterparty?.email,
+    'counterparty.phone': src.counterparty?.phone,
+    'app.name': src.appName,
+    'user.name': src.userName,
+  };
+  for (const [key, value] of Object.entries(derived)) if (!values[key] && value) values[key] = value;
+  return values;
+}
+
+/** Replaces `{{name}}` (dotted keys and older names alike); a placeholder without a value stays visible as `[name]`. */
+export function fillTemplate(body: string, values: Record<string, string>): string {
+  return body.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_m, name: string) => values[canonicalFieldKey(name)] || `[${name}]`);
 }

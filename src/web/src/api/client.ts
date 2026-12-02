@@ -8,7 +8,6 @@ import type {
   TemplateInput,
   DocumentKind,
   FileDownload,
-  HolidayCoverInput,
   Id,
   ProblemDetails,
 } from './types';
@@ -274,7 +273,6 @@ export function createHttpApi(): Api {
       getOutbox: () => get('admin/outbox'),
       runJobs: () => post('admin/jobs/run'),
       getHolidayCover: () => get('admin/holiday-cover'),
-      updateHolidayCover: (input: HolidayCoverInput[]) => put('admin/holiday-cover', input),
 
       updateDepartmentV3: departments.update,
       updateContractTypeV3: types.update,

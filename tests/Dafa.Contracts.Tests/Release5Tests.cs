@@ -296,13 +296,13 @@ public class Release5DraftTests
     }
 
     [Fact]
-    public void TheAccessFilter_AndTheRule_AgreeOnTheDraftCreator()
+    public async Task TheAccessFilter_AndTheRule_AgreeOnTheDraftCreator()
     {
         using var world = new TestWorld();
         var draft = DraftElsewhere(world, world.Outsider);
         var other = DraftElsewhere(world, world.Owner);
         using var db = world.NewDb();
-        var profile = AccessProfileLoader.LoadAsync(db, world.Outsider).GetAwaiter().GetResult()!;
+        var profile = (await AccessProfileLoader.LoadAsync(db, world.Outsider))!;
         var visible = ContractAccessService.ApplyFilter(db.Contracts.AsNoTracking(), profile, new List<Guid>()).Select(c => c.Id).ToList();
         Assert.Contains(draft.Id, visible);
         Assert.DoesNotContain(other.Id, visible);
@@ -457,6 +457,53 @@ public class Release5ViewTests
 
 public class Release5AuditTests
 {
+    [Fact]
+    public async Task TheTextSearch_FindsDanishLettersInChangedValues_AndDoesNotMatchTheJsonAroundThem()
+    {
+        using var world = new TestWorld();
+        // A settings change whose values are only in the stored change data (not in the text or the subject).
+        var renamed = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        using (var db = world.NewDb())
+        {
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = renamed, At = world.Clock.UtcNow, UserName = "Admin User", Action = "settings.departments", Text = "Department changed",
+                DataJson = JsonDefaults.Write(new List<FieldChangeDto> { new() { Field = "name", Label = "Name", Old = "Indk\u00f8b", New = "Indk\u00f8b & Logistik", Type = "text" } })
+            });
+            db.AuditEvents.Add(new AuditEvent
+            {
+                Id = other, At = world.Clock.UtcNow, UserName = "Admin User", Action = "settings.departments", Text = "Department changed",
+                DataJson = JsonDefaults.Write(new List<FieldChangeDto> { new() { Field = "isActive", Label = "Active", Old = "true", New = "false", Type = "bool" } })
+            });
+            db.SaveChanges();
+        }
+        var log = world.As(world.Admin).AuditLog;
+
+        async Task<List<Guid>> FoundAsync(string text) =>
+            (await log.QueryAsync(new AuditQuery { Q = text })).Items.Select(e => e.Id).Where(id => id == renamed || id == other).ToList();
+
+        // The value is stored JSON-escaped ("Indk\u00F8b \u0026 Logistik"); the search finds it as the user types it.
+        var danish = await log.QueryAsync(new AuditQuery { Q = "Indk\u00f8b & Logistik" });
+        var hit = Assert.Single(danish.Items);
+        Assert.Equal(renamed, hit.Id);
+        Assert.Equal("Indk\u00f8b & Logistik", Assert.Single(hit.Changes).To);
+        Assert.Equal(new List<Guid> { renamed }, await FoundAsync("Logistik"));
+
+        // Words that are part of the stored JSON (keys, type names) match labels and values only.
+        Assert.Empty(await FoundAsync("label"));
+        Assert.Empty(await FoundAsync("currency"));
+        Assert.Empty(await FoundAsync("bool"));
+        Assert.Equal(new List<Guid> { other }, await FoundAsync("Active"));
+        Assert.Equal(new List<Guid> { renamed }, await FoundAsync("Name"));
+        Assert.Equal(new List<Guid> { other }, await FoundAsync("false"));
+
+        Assert.True(AuditLogService.IsStructural("new"));
+        Assert.True(AuditLogService.IsStructural("Date"));
+        Assert.False(AuditLogService.IsStructural("Logistik"));
+        Assert.Equal("Indk\\u00F8b", AuditLogService.StoredForm("Indk\u00f8b"));
+    }
+
     [Fact]
     public async Task AContractEdit_CarriesItsChanges_AndCanBeFoundByFieldUserActionTextAndDate()
     {

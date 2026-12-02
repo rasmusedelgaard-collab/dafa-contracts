@@ -137,7 +137,7 @@ declare function _legacyAdminKeys(): Pick<
   | 'getDepartments' | 'createDepartment' | 'updateDepartment' | 'deleteDepartment'
   | 'getContractTypes' | 'createContractType' | 'updateContractType' | 'deleteContractType'
   | 'getTemplates' | 'createTemplate' | 'getTemplateContent' | 'updateTemplate' | 'deleteTemplate'
-  | 'getReminderSettings' | 'updateReminderSettings' | 'getAudit' | 'getOutbox' | 'runJobs' | 'getHolidayCover' | 'updateHolidayCover'
+  | 'getReminderSettings' | 'updateReminderSettings' | 'getAudit' | 'getOutbox' | 'runJobs' | 'getHolidayCover'
 >;
 
 const SYNCED_FIELDS = ['name', 'email', 'title', 'isActive'];
@@ -295,11 +295,12 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   function toView(v: ViewRec, u: UserRec): SavedView {
     return { ...structuredClone(v), ownerName: ctx.userName(v.ownerId), canEdit: v.ownerId === u.id || (v.scope === 'Shared' && isAdmin(u)) };
   }
-  function checkView(input: SavedViewInput, u: UserRec, selfId?: Id): void {
+  function checkView(input: SavedViewInput, u: UserRec, selfId?: Id, currentScope?: string): void {
     const name = input.name?.trim();
     if (!name || name.length > 80) throw invalid('Enter a name of at most 80 characters.', { name: ['Required'] });
     if (input.scope !== 'Personal' && input.scope !== 'Shared') throw invalid('Choose personal or shared.', { scope: ['Required'] });
-    if (input.scope === 'Shared' && !isAdmin(u) && !u.roles.includes('ContractOwner')) throw forbidden('Only contract owners and administrators can share views.');
+    // As the API: creating a shared view, or making a view shared, needs the ContractOwner role or Admin (a view that is already shared stays editable by its creator).
+    if (input.scope === 'Shared' && currentScope !== 'Shared' && !isAdmin(u) && !u.roles.includes('ContractOwner')) throw forbidden('Shared views can be created by contract owners and administrators.');
     if (input.isDefault && input.scope !== 'Personal') throw invalid('Only a personal view can be your default.', { isDefault: ['Personal views only'] });
     const cfKeys = new Set(db.customFields.map((d) => `cf.${d.key}`));
     const bad = (input.columns ?? []).filter((c) => !(REGISTER_COLUMNS as readonly string[]).includes(c) && !cfKeys.has(c));
@@ -1072,7 +1073,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         if (input.isDefault) for (const v of db.views) if (v.ownerId === u.id) v.isDefault = false;
         const rec: ViewRec = { id: newId(), name: input.name.trim(), scope: input.scope, ownerId: u.id, columns: [...input.columns], query: structuredClone(input.query ?? {}), isDefault: !!input.isDefault, updatedAt: ctx.now() };
         db.views.push(rec);
-        if (rec.scope === 'Shared') ctx.audit('view.shared-changed', null, `Shared view "${rec.name}" created`, u.id);
+        if (rec.scope === 'Shared') ctx.audit('view.created', null, `Shared view "${rec.name}" created`, u.id);
         return toView(rec, u);
       }),
     updateView: (id, input) =>
@@ -1081,8 +1082,10 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         const rec = byId(db.views, id);
         if (!rec || (rec.ownerId !== u.id && rec.scope !== 'Shared')) throw notFound('View');
         if (!toView(rec, u).canEdit) throw problem(403, 'Forbidden', `Only ${ctx.userName(rec.ownerId)} or an administrator can change this shared view.`, undefined, 'urn:dafa:problem:not-permitted');
-        checkView(input, u, id);
+        checkView(input, u, id, rec.scope);
         if (input.isDefault) for (const v of db.views) if (v.ownerId === u.id) v.isDefault = false;
+        // As the API: shared views are audited (created, updated, deleted); personal views are not.
+        if (input.scope === 'Shared' || rec.scope === 'Shared') ctx.audit('view.updated', null, rec.scope !== input.scope ? `View "${input.name.trim()}" is now ${input.scope.toLowerCase()}` : `Shared view "${input.name.trim()}" updated`, u.id);
         Object.assign(rec, { name: input.name.trim(), scope: input.scope, columns: [...input.columns], query: structuredClone(input.query ?? {}), isDefault: !!input.isDefault, updatedAt: ctx.now() });
         return toView(rec, u);
       }),
@@ -1092,6 +1095,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         const rec = byId(db.views, id);
         if (!rec || (rec.ownerId !== u.id && rec.scope !== 'Shared')) throw notFound('View');
         if (!toView(rec, u).canEdit) throw problem(403, 'Forbidden', `Only ${ctx.userName(rec.ownerId)} or an administrator can delete this shared view.`, undefined, 'urn:dafa:problem:not-permitted');
+        if (rec.scope === 'Shared') ctx.audit('view.deleted', null, `Shared view "${rec.name}" deleted`, u.id);
         db.views = db.views.filter((v) => v.id !== id);
       }),
 

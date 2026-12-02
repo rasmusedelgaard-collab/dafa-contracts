@@ -12,6 +12,7 @@ import { INTAKE_ACCEPT, intakeUploadError } from '../../lib/uploads';
 import { formatDate, formatDayMonth, noticeDeadline, reminderSchedule } from '../../lib/dates';
 import { fileExtension, formatFileSize, formatMoney, plural } from '../../lib/format';
 import { applySuggestions } from '../../lib/suggestions';
+import { templateFieldValues } from '../../lib/templateValues';
 import { draftToInput, emptyDraft, hasErrors, parseAmount, parseWhole, routeValue, validateDraft, type ContractDraft, type DraftErrors } from '../../lib/validation';
 import { LINK_KINDS } from '../record/dialogs';
 import { PersonPicker } from '../../features/Pickers';
@@ -419,17 +420,8 @@ export function NewContract() {
       if (source?.kind === 'template') {
         const made = await api.fromTemplate({
           templateId: source.template.id,
-          fields: {
-            title: draft.title,
-            entity: entityName ?? '',
-            counterparty: draft.counterpartyName,
-            startDate: formatDate(draft.startDate, ''),
-            endDate: draft.openEnded ? 'further notice' : formatDate(draft.endDate, ''),
-            noticePeriodDays: draft.noticePeriodDays,
-            currency: draft.currency,
-            paymentTerms: draft.paymentTerms,
-            governingLaw: draft.governingLaw,
-          },
+          // Every field of the form plus the ids, so the server can fill all the placeholders it lists.
+          fields: templateFieldValues(draft, { entityName, customFields: config.customFields, userName: (id) => lookups.users.find((u) => u.id === id)?.name }),
         });
         uploadId = made.uploadId;
       }

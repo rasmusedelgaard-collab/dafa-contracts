@@ -20,7 +20,7 @@ import type {
   UserPreferences,
 } from '../types';
 import { auditCsvBlob } from '../../lib/audit';
-import { canApprove, canManageCoverFor, coverState, validateCover, type CoverManager } from '../../lib/cover';
+import { canApprove, canManageCoverFor, coverCycle, coverState, validateCover, type CoverManager } from '../../lib/cover';
 import { newId, type AuditRec, type HolidayCoverRec, type OutboxRec, type UserRec } from './db';
 import { renderEmailHtml, renderEmailText } from './emailHtml';
 import { forbidden, invalidFields, notFound, problem, conflict } from './problems';
@@ -77,7 +77,7 @@ const ACTION_LABELS: Record<string, string> = {
   JobsRun: 'Jobs run', ObligationCreated: 'Task or obligation added', ObligationUpdated: 'Task or obligation changed', ObligationCompleted: 'Task or obligation done',
   ObligationDeleted: 'Task or obligation deleted', 'cover.created': 'Cover set', 'cover.updated': 'Cover changed', 'cover.deleted': 'Cover cancelled',
   'contract.deleted': 'Draft deleted', 'outbox.resent': 'Message resent', 'user.updated': 'User changed', 'user.created': 'User created',
-  'contract.reassigned': 'Contract reassigned', 'contract.bulk': 'Bulk change', 'view.shared-changed': 'Shared view changed',
+  'contract.reassigned': 'Contract reassigned', 'contract.bulk': 'Bulk change', 'view.created': 'Shared view created', 'view.updated': 'Shared view changed', 'view.deleted': 'Shared view deleted',
 };
 function actionLabel(action: string): string {
   if (ACTION_LABELS[action]) return ACTION_LABELS[action] as string;
@@ -136,6 +136,18 @@ export function createR5(ctx: MockCtx) {
     return !!t && canManageCoverFor(manager(u), person(t));
   };
   const manageable = (u: UserRec) => db.users.filter((x) => x.isActive && x.id !== u.id && canManage(u, x.id));
+  /** As the API: holds a function that covers other people (administrator, department head, entity manager); not whether anyone falls under it. */
+  const managesOthers = (u: UserRec): boolean => isAdmin(u) || headOf(u).length > 0 || u.managedEntityIds.length > 0;
+  /**
+   * As the API: a cover the caller neither manages nor is the deputy of is reported as missing
+   * (404), so its existence is not revealed; the deputy sees it but may not change it (403).
+   */
+  const editableCover = (id: Id, u: UserRec, verb: string): HolidayCoverRec => {
+    const rec = db.holidayCover.find((h) => h.id === id);
+    if (!rec || (!canManage(u, rec.userId) && rec.deputyId !== u.id)) throw notFound('Cover');
+    if (!canManage(u, rec.userId)) throw problem(403, 'Forbidden', `You can only ${verb} cover for yourself or for people in your own department.`, undefined, NOT_PERMITTED);
+    return rec;
+  };
 
   /** Resolves ids in audit values to names, so the log never shows a GUID. */
   const refName = (v: unknown): string | null => {
@@ -255,6 +267,12 @@ export function createR5(ctx: MockCtx) {
     }
     const errors = Object.fromEntries(Object.entries(check.errors).map(([k, v]) => [k, [v as string]]));
     if (Object.keys(errors).length) throw invalidFields(errors);
+    // As the API: a deputy chain that leads back to the person in the same period is refused.
+    const loop = coverCycle({ userId: input.userId, deputyId: input.deputyId, from: input.from, to: input.to }, db.holidayCover.filter((h) => h.id !== existing?.id));
+    if (loop) {
+      const name = ctx.userName(input.userId);
+      throw invalidFields({ deputyId: [`${ctx.userName(loop)} is away in that period with ${name} as deputy (directly or through others). Choose a deputy who does not lead back to ${name}`] });
+    }
   }
   const coverTerms = (h: Pick<HolidayCoverRec, 'userId' | 'deputyId' | 'from' | 'to' | 'note'>) => ({ userId: h.userId, deputyId: h.deputyId, from: h.from, to: h.to, note: h.note ?? null });
   const coverSubject = (h: Pick<HolidayCoverRec, 'userId'>) => `Cover: ${ctx.userName(h.userId)}`;
@@ -299,7 +317,8 @@ export function createR5(ctx: MockCtx) {
       createdAt: m.createdAt,
       sentAt: status === 'Sent' ? (m.sentAt ?? m.createdAt) : null,
       recipientId: to?.id ?? null,
-      recipientName: to?.name ?? 'Unknown recipient',
+      // As the API: an empty name when the recipient is not a user (the UI shows the address).
+      recipientName: to?.name ?? '',
       recipientEmail: to?.email ?? '',
       subject: m.subject,
       event: m.event ?? 'Other',
@@ -365,7 +384,7 @@ export function createR5(ctx: MockCtx) {
       run((): TeamCover => {
         const u = ctx.me();
         const people = manageable(u);
-        if (people.length === 0 && !isAdmin(u)) throw problem(403, 'Forbidden', 'Team cover is for department heads, entity managers and administrators.', undefined, NOT_PERMITTED);
+        if (!managesOthers(u)) throw problem(403, 'Forbidden', 'Team cover is for department heads, entity managers and administrators.', undefined, NOT_PERMITTED);
         return {
           departments: headOf(u).map((id) => ({ id, name: ctx.nameOf(db.departments, id) })),
           entities: u.managedEntityIds.map((id) => ({ id, name: ctx.nameOf(db.entities, id) })),
@@ -403,9 +422,7 @@ export function createR5(ctx: MockCtx) {
     updateCover: (id, input) =>
       run(() => {
         const u = ctx.me();
-        const rec = db.holidayCover.find((h) => h.id === id);
-        if (!rec) throw notFound('Cover');
-        if (!canManage(u, rec.userId)) throw problem(403, 'Forbidden', 'You can only change cover for yourself or for people in your own department.', undefined, NOT_PERMITTED);
+        const rec = editableCover(id, u, 'change');
         checkCover(input, u, rec);
         const before = coverTerms(rec);
         Object.assign(rec, { deputyId: input.deputyId, from: input.from, to: input.to, note: input.note?.trim() || null });
@@ -416,9 +433,7 @@ export function createR5(ctx: MockCtx) {
     deleteCover: (id) =>
       run(() => {
         const u = ctx.me();
-        const rec = db.holidayCover.find((h) => h.id === id);
-        if (!rec) throw notFound('Cover');
-        if (!canManage(u, rec.userId)) throw problem(403, 'Forbidden', 'You can only cancel cover for yourself or for people in your own department.', undefined, NOT_PERMITTED);
+        const rec = editableCover(id, u, 'cancel');
         db.holidayCover = db.holidayCover.filter((h) => h.id !== id);
         ctx.audit('cover.deleted', null, `Cover for ${ctx.userName(rec.userId)} (${rec.from} to ${rec.to}) cancelled`, u.id, ctx.now(), diff(coverTerms(rec), {}));
         (db.audit[db.audit.length - 1] as AuditRec).subject = coverSubject(rec);
@@ -509,7 +524,8 @@ export function createR5(ctx: MockCtx) {
         const m = db.outbox.find((x) => x.id === id && x.channel !== 'Teams');
         if (!m) throw notFound('Message');
         const to = ctx.userOf(m.toUserId);
-        if (!to || !to.isActive || !to.email) throw conflict(`${to?.name ?? 'The recipient'} is no longer active.`);
+        if (to && !to.isActive) throw conflict(`${to.name} is no longer active.`);
+        if (!to?.email) throw conflict(`${to?.name ?? 'The recipient'} has no e-mail address.`);
         const { html, text } = stored(m);
         const copy: OutboxRec = { ...m, id: newId(), createdAt: ctx.now(), status: 'Stored', error: null, sentAt: null, resentFromId: m.id, html, text };
         db.outbox.push(copy);
@@ -543,13 +559,13 @@ export function createR5(ctx: MockCtx) {
       getMe: async () => {
         const me = await api.getMe();
         const u = ctx.me();
-        return { ...me, headOfDepartmentIds: headOf(u), canManageTeamCover: isAdmin(u) || manageable(u).length > 0 };
+        return { ...me, headOfDepartmentIds: headOf(u), canManageTeamCover: managesOthers(u) };
       },
       // As the API: `dev/login` answers with the same `Me` as `GET me` (the app uses it as `me`).
       devLogin: async (userId, accessCode) => {
         const me = await api.devLogin(userId, accessCode);
         const u = ctx.me();
-        return { ...me, ...(db.r4?.users[u.id] ?? {}), headOfDepartmentIds: headOf(u), canManageTeamCover: isAdmin(u) || manageable(u).length > 0 };
+        return { ...me, ...(db.r4?.users[u.id] ?? {}), headOfDepartmentIds: headOf(u), canManageTeamCover: managesOthers(u) };
       },
       getPreferences: async () => prefs(await api.getPreferences()),
       updatePreferences: async (input) => prefs(await api.updatePreferences({ ...input, events: input.events.map((e) => ({ ...e, teams: false })) })),

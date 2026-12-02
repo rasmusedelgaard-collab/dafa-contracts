@@ -183,8 +183,8 @@ public class AuditLogService
         return date;
     }
 
-    /// <summary>The start of a business-time-zone day as UTC.</summary>
-    private static DateTime StartOfDayUtc(DateOnly date)
+    /// <summary>The start of a business-time-zone day as UTC (also used by the outbox filters).</summary>
+    public static DateTime StartOfDayUtc(DateOnly date)
     {
         var local = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         try
@@ -259,13 +259,66 @@ public class AuditLogService
                 .Take(500)
                 .ToListAsync(cancellationToken);
             var nullableIds = contractIds.Select(id => (Guid?)id).ToList();
-            events = events.Where(e =>
-                e.Text.Contains(term)
-                || (e.Subject != null && e.Subject.Contains(term))
-                || (e.DataJson != null && e.DataJson.Contains(term))
-                || nullableIds.Contains(e.ContractId));
+            // The change data is stored as JSON, so it is searched in the form it was written in:
+            // "Kjær" is stored as "Kj\u00E6r". A word that is also part of the JSON itself (a key
+            // such as "new" or "label", a type such as "date") is searched with those parts removed,
+            // so it only matches labels and values, not every event that has changes.
+            var stored = StoredForm(term);
+            if (IsStructural(term))
+            {
+                events = events.Where(e =>
+                    e.Text.Contains(term)
+                    || (e.Subject != null && e.Subject.Contains(term))
+                    || (e.DataJson != null && e.DataJson
+                        .Replace("\"type\":\"datetime\"", "")
+                        .Replace("\"type\":\"date\"", "")
+                        .Replace("\"type\":\"text\"", "")
+                        .Replace("\"type\":\"number\"", "")
+                        .Replace("\"type\":\"money\"", "")
+                        .Replace("\"type\":\"bool\"", "")
+                        .Replace("\"type\":\"ref\"", "")
+                        .Replace("\"type\":\"list\"", "")
+                        .Replace("\"field\":", "")
+                        .Replace("\"label\":", "")
+                        .Replace("\"old\":", "")
+                        .Replace("\"new\":", "")
+                        .Replace("\"currency\":", "")
+                        .Contains(stored))
+                    || nullableIds.Contains(e.ContractId));
+            }
+            else
+            {
+                events = events.Where(e =>
+                    e.Text.Contains(term)
+                    || (e.Subject != null && e.Subject.Contains(term))
+                    || (e.DataJson != null && e.DataJson.Contains(stored))
+                    || nullableIds.Contains(e.ContractId));
+            }
         }
         return events;
+    }
+
+    /// <summary>The parts of the stored change data that are JSON, not content: keys and type names.</summary>
+    private static readonly string[] StructuralWords =
+    {
+        "field", "label", "old", "new", "type", "currency",
+        AuditFormat.TypeText, AuditFormat.TypeDate, AuditFormat.TypeDateTime, AuditFormat.TypeNumber,
+        AuditFormat.TypeMoney, AuditFormat.TypeBool, AuditFormat.TypeRef, AuditFormat.TypeList
+    };
+
+    /// <summary>True when a search term could match the JSON around the values instead of a value ("new", "date", "abel").</summary>
+    public static bool IsStructural(string term) =>
+        StructuralWords.Any(word => word.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A search term as it appears inside the stored change data: escaped exactly as JsonDefaults
+    /// writes a string (non-ASCII letters as \uXXXX, quotes and backslashes escaped), without the
+    /// surrounding quotes.
+    /// </summary>
+    public static string StoredForm(string term)
+    {
+        var json = JsonDefaults.Write(term);
+        return json.Length >= 2 ? json.Substring(1, json.Length - 2) : term;
     }
 
     private async Task<List<AuditEventDto>> ToDtosAsync(List<AuditEvent> events, CancellationToken cancellationToken)

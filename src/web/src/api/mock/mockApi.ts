@@ -56,6 +56,7 @@ import { createSeed } from './seed';
 import { createR3, type MockCtx } from './r3';
 import { createR4 } from './r4';
 import { createR5 } from './r5';
+import { fillTemplate, templateValues } from './templateFields';
 import { validateCustomFields, rulesForType, validateStandardRules, enforcesRequired, displayValue } from '../../lib/customFields';
 import { matchesAll, terms as searchTerms } from '../../lib/search';
 import { localStore } from '../../lib/storage';
@@ -1565,9 +1566,25 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (!db.appSettings.features.templates) throw problem(400, 'Feature off', 'Templates are turned off in Settings.', undefined, 'urn:dafa:problem:feature-off');
         const t = byId(db.templates, input.templateId);
         if (!t) throw notFound('Template');
-        const text = t.body.replace(/\{\{(\w+)\}\}/g, (_m, key: string) => input.fields[key]?.trim() || `[${key}]`);
+        // As the API: values by dotted key or older name, completed from the rows behind the ids among the fields.
+        const fields = input.fields ?? {};
+        const idOf = (...names: string[]) => names.map((n) => fields[n]).find(Boolean);
+        const person = (id: string | undefined) => (id ? userOf(id) : undefined);
+        const values = templateValues(fields, {
+          entity: byId(db.entities, idOf('entityId') ?? ''),
+          department: byId(db.departments, idOf('departmentId') ?? ''),
+          type: byId(db.contractTypes, idOf('typeId') ?? ''),
+          counterparty: byId(db.suppliers, idOf('supplierId', 'counterpartyId') ?? ''),
+          owner: person(idOf('ownerId')),
+          delegate: person(idOf('delegateId')),
+          responsible: person(idOf('responsibleId')),
+          appName: db.appSettings.appName,
+          userName: u.name,
+          today: today(),
+        });
+        const text = fillTemplate(t.body, values);
         const blob = makeRtf(text);
-        const party = input.fields.counterparty?.trim();
+        const party = values['counterparty.name'];
         const fileName = `${t.name}${party ? ` – ${party}` : ''} – draft.rtf`.replace(/[\\/:*?"<>|]/g, '');
         const uploadId = newId();
         db.uploads.push({ id: uploadId, fileName, size: blob.size, blob, kind: 'Main', deviations: [{ severity: 'None', text: 'Drafted from the DAFA template', standard: 'DAFA standard terms' }], summary: null });
@@ -1882,18 +1899,6 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       ...r4.admin,
       ...r5.admin,
       getHolidayCover: () => run(() => (admin(), db.holidayCover.map(toCover))),
-      updateHolidayCover: (input) =>
-        run(() => {
-          admin();
-          for (const h of input) {
-            if (!userOf(h.userId) || !userOf(h.deputyId)) throw invalid('Choose a user and a deputy.', { userId: ['Required'] });
-            if (h.userId === h.deputyId) throw invalid('The deputy must be someone else.', { deputyId: ['Same user'] });
-            if (!h.from || !h.to || h.to < h.from) throw invalid('The end date must be on or after the start date.', { to: ['Before the start date'] });
-          }
-          db.holidayCover = input.map((h) => ({ id: newId(), userId: h.userId, deputyId: h.deputyId, from: h.from, to: h.to }));
-          audit('SettingsChanged', null, 'Holiday cover changed');
-          return db.holidayCover.map(toCover);
-        }),
     },
 
     getDevConfig: () => run(() => ({ authMode: 'Dev' as const, accessCodeRequired: !!options.accessCode })),

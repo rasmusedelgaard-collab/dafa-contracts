@@ -47,6 +47,26 @@ export function canManageCoverFor(manager: CoverManager, person: Pick<CoverPerso
   return !!person.entityId && manager.managedEntityIds.includes(person.entityId);
 }
 
+/**
+ * The API refuses a deputy chain that leads back to the person in the same period (A is covered
+ * by B while B is covered by A, directly or through others). Returns the id of the person in the
+ * chain whose cover closes the loop, or null. `others` are the other covers (not the one edited).
+ */
+export function coverCycle(cover: CoverPeriod & { userId: Id; deputyId: Id }, others: (CoverPeriod & { userId: Id; deputyId: Id })[]): Id | null {
+  const visited = new Set<Id>([cover.userId]);
+  let current = cover.deputyId;
+  for (let hop = 0; hop < 20; hop++) {
+    if (visited.has(current)) return null;
+    visited.add(current);
+    const at = current;
+    const next = others.filter((c) => c.userId === at && coversOverlap(c, cover)).sort((a, b) => a.from.localeCompare(b.from))[0];
+    if (!next) return null;
+    if (next.deputyId === cover.userId) return current;
+    current = next.deputyId;
+  }
+  return null;
+}
+
 export interface CoverDraft {
   userId: Id | null;
   deputyId: Id | null;

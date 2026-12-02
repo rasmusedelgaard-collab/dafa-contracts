@@ -9,6 +9,7 @@ import { Combobox, PersonPicker, type PickOption } from '../../features/Pickers'
 import { summarizeChanges } from '../../lib/audit';
 import { formatDateTime } from '../../lib/dates';
 import { plural, saveBlob, type Tone } from '../../lib/format';
+import { outboxEventOptions, recipientOf } from '../../lib/outbox';
 import { SectionHead } from './common';
 
 /** "ApprovalDecision" -> "Approval decision" (older APIs without `actionLabel`). */
@@ -286,7 +287,7 @@ function MessageDialog({ id, onClose }: { id: string; onClose: () => void }) {
     mutationFn: () => api.admin.resendOutboxMessage(id),
     onSuccess: async (m) => {
       await client.invalidateQueries({ queryKey: qk.admin('outbox-messages') });
-      toast.show(`Sent again to ${m.recipientName}`);
+      toast.show(`Sent again to ${recipientOf(m)}`);
       onClose();
     },
     onError: (e) => toast.error(e, 'The message could not be sent again.'),
@@ -296,7 +297,7 @@ function MessageDialog({ id, onClose }: { id: string; onClose: () => void }) {
     <Modal
       wide
       title={m?.subject ?? 'Message'}
-      subtitle={m ? `To ${m.recipientName} · ${formatDateTime(m.createdAt)} · ${m.eventLabel}` : undefined}
+      subtitle={m ? `To ${recipientOf(m)} · ${formatDateTime(m.createdAt)} · ${m.eventLabel}` : undefined}
       onClose={onClose}
       footer={
         <>
@@ -439,7 +440,7 @@ export function Outbox() {
           <Field label="Search">{(p) => <TextInput {...p} type="search" placeholder="Subject or recipient" value={text} onChange={(e) => setText(e.target.value)} />}</Field>
           <Field label="Recipient">{(p) => <TextInput {...p} type="search" placeholder="Name or e-mail" value={recipient} onChange={(e) => setRecipient(e.target.value)} />}</Field>
           <Field label="Event">
-            {(p) => <Select {...p} value={get('event')} placeholder="Any event" options={(settings.data?.events ?? []).map((e) => ({ value: e.event, label: e.label }))} onChange={(e) => set({ event: e.target.value || null })} />}
+            {(p) => <Select {...p} value={get('event')} placeholder="Any event" options={outboxEventOptions(settings.data?.events ?? [])} onChange={(e) => set({ event: e.target.value || null })} />}
           </Field>
           <Field label="Status">
             {(p) => <Select {...p} value={get('status')} placeholder="Any status" options={(Object.keys(STATUS_TEXT) as OutboxStatus[]).map((s) => ({ value: s, label: STATUS_TEXT[s] }))} onChange={(e) => set({ status: e.target.value || null })} />}
@@ -524,8 +525,8 @@ function OutboxRow({ message: m, onOpen }: { message: OutboxItem; onOpen: () => 
       <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(m.createdAt)}</td>
       <td>
         <span className="kv">
-          <span className="kv__v">{m.recipientName}</span>
-          <span className="kv__k outbox-table__mail">{m.recipientEmail}</span>
+          <span className="kv__v">{recipientOf(m)}</span>
+          {m.recipientName ? <span className="kv__k outbox-table__mail">{m.recipientEmail}</span> : null}
         </span>
       </td>
       <td>

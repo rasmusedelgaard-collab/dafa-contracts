@@ -19,7 +19,6 @@ import type {
   FromTemplateResult,
   GetContractOptions,
   HolidayCover,
-  HolidayCoverInput,
   HomeData,
   Id,
   JobRunResult,
@@ -351,9 +350,8 @@ export interface Api {
     getOutbox(): Promise<OutboxMessage[]>;
     runJobs(): Promise<JobRunResult>;
 
+    /** Legacy read-only list. Cover is changed through `createCover` / `updateCover` / `deleteCover` (release 5); the API no longer has `PUT admin/holiday-cover`. */
     getHolidayCover(): Promise<HolidayCover[]>;
-    /** Replaces the whole list. */
-    updateHolidayCover(input: HolidayCoverInput[]): Promise<HolidayCover[]>;
 
     // ----- Release 3 -----
     /** Release 3: `isActive` in the body deactivates instead of deleting. */

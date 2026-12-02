@@ -316,7 +316,7 @@ describe('contract lifecycle', () => {
 
   it('active holiday cover reroutes a new step to the deputy', async () => {
     const api = as(USER.pet);
-    await api.admin.updateHolidayCover([{ userId: USER.met, deputyId: USER.hen, from: '2026-11-20', to: '2026-11-30' }]);
+    await api.createCover({ userId: USER.met, deputyId: USER.hen, from: '2026-11-20', to: '2026-11-30' });
     await api.devLogin(USER.jon);
     const draft = await api.createContract(newContract());
     const submitted = await api.submitContract(draft.id);

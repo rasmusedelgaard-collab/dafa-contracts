@@ -158,12 +158,13 @@ public class OutboxService
         var to = ParseDate(query.To, "to");
         if (from is not null)
         {
-            var start = DateTime.SpecifyKind(from.Value.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            // Days are business-time-zone days, as in the audit log (the UI shows local times).
+            var start = AuditLogService.StartOfDayUtc(from.Value);
             messages = messages.Where(m => m.CreatedAt >= start);
         }
         if (to is not null)
         {
-            var end = DateTime.SpecifyKind(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc);
+            var end = AuditLogService.StartOfDayUtc(to.Value.AddDays(1));
             messages = messages.Where(m => m.CreatedAt < end);
         }
         if (!string.IsNullOrWhiteSpace(query.Recipient))

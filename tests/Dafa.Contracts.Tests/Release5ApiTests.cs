@@ -120,6 +120,45 @@ public class Release5ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task DevLogin_AnswersWithTheSameMe_AsGetMe_IncludingTheCoverFields()
+    {
+        // The app uses the answer of dev/login as "me" after a user switch, so the two must not differ.
+        foreach (var key in new[] { "mette", "thomas", "nina" })
+        {
+            var client = _factory.CreateApiClient();
+            var login = await client.PostAsJsonAsync("/api/dev/login", new { userId = SeedIds.User(key) });
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            var fromLogin = await login.Content.ReadFromJsonAsync<JsonElement>();
+            var me = await client.GetFromJsonAsync<JsonElement>("/api/me");
+            Assert.Equal(JsonValueKind.Array, fromLogin.GetProperty("headOfDepartmentIds").ValueKind);
+            Assert.True(fromLogin.GetProperty("canManageTeamCover").ValueKind is JsonValueKind.True or JsonValueKind.False);
+            var names = me.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+            Assert.Equal(names, fromLogin.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToList());
+            foreach (var name in names)
+            {
+                Assert.True(me.GetProperty(name).GetRawText() == fromLogin.GetProperty(name).GetRawText(), key + ": dev/login and me differ on " + name);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TheLegacyHolidayCoverList_CanBeRead_ButNoLongerReplaced()
+    {
+        // PUT admin/holiday-cover replaced every cover without the checks of api/cover; the route is gone.
+        var admin = await _factory.LoginAsync("mette");
+        var before = (await admin.GetFromJsonAsync<JsonElement>("/api/admin/holiday-cover")).GetRawText();
+        var put = await admin.PutAsync("/api/admin/holiday-cover", Json(new[]
+        {
+            // The same person as deputy and nothing else: the self-service route refuses this.
+            new Dictionary<string, object?> { ["userId"] = SeedIds.User("thomas"), ["deputyId"] = SeedIds.User("thomas"), ["from"] = "2030-01-01", ["to"] = "2030-01-02" }
+        }));
+        Assert.True(put.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed, "PUT answered " + (int)put.StatusCode);
+        var emptied = await admin.PutAsync("/api/admin/holiday-cover", Json(Array.Empty<object>()));
+        Assert.True(emptied.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed, "PUT answered " + (int)emptied.StatusCode);
+        Assert.Equal(before, (await admin.GetFromJsonAsync<JsonElement>("/api/admin/holiday-cover")).GetRawText());
+    }
+
+    [Fact]
     public async Task Cover_SelfService_OverHttp()
     {
         var thomas = await _factory.LoginAsync("thomas");

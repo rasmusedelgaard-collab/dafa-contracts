@@ -209,6 +209,25 @@
 - FE: The SVG logo is only ever used in `<img>`; a dark-theme logo is optional.
 - FE: The mock enforces the release 4 rules (counterparty required, signing rights, storage reports) so the demo behaves like the API.
 
+## Backend release 5 (2026-12-02)
+- BE: Field changes of audit events are collected in ONE place, the DbContext's save (`AuditChangeCollector`), from the change tracker, and stored in `AuditEvent.DataJson` in the format contract updates already used (`{field,label,old,new}` plus `type`, `currency`). No admin service writes its own diff. Events that already carry data (contract updates) are left alone.
+- BE: Audit values are canonical (dates `yyyy-MM-dd`, invariant numbers, `true`/`false`, names for ids, lists joined with `; `) as CONTRACT_V5 says, not pre-formatted text as the owner brief said; the frontend formats them with the General settings. Release 3 contract changes are mapped on read.
+- BE: The version comparison (release 3) ignores the automatically collected (typed) changes and keeps reading only what the contract diff wrote, so its results do not change.
+- BE: `AuditEvents` gets `Area` and `Subject` columns (filterable in SQL); `Area` of old rows is back-filled at start, `Subject` exists only from release 5 on.
+- BE: Imports, sync runs, directory sync and jobs keep one event per run without field changes (too many rows per event).
+- BE: Rule 6 of the access model: the creator of a draft reads it while it is a Draft; editing still needs the ContractOwner role. Creating a contract still requires a lasting rule (1 to 5), so nobody loses their own contract at submit.
+- BE: A draft can be deleted by creator, owner or Admin when it has no signed date, no approval other than rejected ones and no sent or completed signature request (CONTRACT_V5; the owner brief said "never submitted"). Files are removed after the rows, best effort. Audit events of the contract are kept.
+- BE: Holiday cover: cancel = delete the row (history is in the audit log). Besides the contract's rules a deputy chain that leads back to the person in the same period is refused (owner brief). A deputy without the Approver or Admin role is saved and never rerouted to.
+- BE: Shared views: change and delete by creator or Admin only (403 `not-permitted`). Creating a shared view still needs the ContractOwner role or Admin (release 3 rule kept, stricter than CONTRACT_V5).
+- BE: E-mails are rendered once, where the outbox row is written (`OutboxNotifier`), so every message has the layout whichever service produced it. Admin templates stay plain text; nothing an admin or a contract contains is ever treated as markup. No formatting subset.
+- BE: The logo travels as an inline part (`cid:dafa-logo`) of the message, not as an absolute URL (owner brief) and not as a `data:` address in the stored HTML (CONTRACT_V5): an inline part needs no request to the server, is shown by mail programs, and does not store up to 1 MB per outbox row. The outbox detail and the preview inline the current logo as `data:` for the sandboxed frame. Only PNG and JPEG logos are used in mail.
+- BE: Graph mail is sent as a MIME message (multipart/alternative, optionally in multipart/related), the only way to send a real text alternative through Graph. Consequence: sent messages are saved in the sender's Sent Items.
+- BE: Teams is retired as a channel: never returned, accepted and dropped on input, nothing produced for stored settings that still name it. The stored preference flag is kept and ignored.
+- BE: One placeholder table (`TemplateFieldRegistry`) is used by the template engine (name resolution, starter template), by the document generator (values) and by `GET template-fields`. Dotted keys are canonical; the older flat names are aliases. No CSV export route (the frontend exports the list, CONTRACT_V5 section 7).
+- BE: `intake/from-template` accepts optional ids among `fields` (`entityId`, `departmentId`, `typeId`, `supplierId`, `ownerId`, `delegateId`, `responsibleId`) and fills names, e-mail, title, VAT number and the like from them; ids are never written into a document.
+- BE: Schema step 5 is additive like the earlier ones; the two data fixes (audit area, contract creator) are idempotent start-up code, not part of the schema step.
+
+
 ## Frontend release 5 (2026-12-02)
 - FE: Cover rights: self, department head for the members of that department, entity manager for people whose home legal entity they manage, Admin for everyone. Group management alone gives none.
 - FE: A deputy who cannot approve is a warning, not an error: the cover is saved and approvals stay with the absent person.
