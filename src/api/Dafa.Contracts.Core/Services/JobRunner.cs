@@ -63,7 +63,7 @@ public class JobRunner
                     + result.AnnualReviewReminders + " annual reviews, " + result.StepsRerouted + " steps rerouted");
             case JobKeys.Obligations:
                 await _jobs.SendObligationRemindersAsync(result, cancellationToken);
-                return Outcome(result, result.ObligationReminders + " obligation reminders");
+                return Outcome(result, result.ObligationReminders + " task and obligation reminders");
             case JobKeys.ContractEnd:
                 await _jobs.RollContractTermsAsync(result, cancellationToken);
                 return Outcome(result, result.ContractsRenewed + " renewed, " + result.ContractsEnded + " ended");

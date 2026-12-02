@@ -45,7 +45,7 @@ public class ObligationService
             || (obligation is not null && obligation.ResponsibleId == profile.UserId);
         if (!allowed)
         {
-            throw new ForbiddenException("Only the people on the contract or an administrator can change its obligations.");
+            throw new ForbiddenException("Only the people on the contract or an administrator can change its tasks and obligations.");
         }
         return contract;
     }
@@ -58,7 +58,7 @@ public class ObligationService
         if (input.FrequencyMonths is not null && (input.FrequencyMonths.Value < 1 || input.FrequencyMonths.Value > 120))
             ContractValidator.Add(errors, "frequencyMonths", "Frequency must be between 1 and 120 months.");
         if (input.FrequencyMonths is not null && input.DueDate is null)
-            ContractValidator.Add(errors, "dueDate", "A recurring obligation needs a first due date.");
+            ContractValidator.Add(errors, "dueDate", "A recurring task or obligation needs a first due date.");
 
         if (input.Status is not null && !Enum.IsDefined(typeof(ObligationStatus), input.Status.Value))
             ContractValidator.Add(errors, "status", "Unknown status.");
@@ -69,7 +69,7 @@ public class ObligationService
             ContractValidator.Add(errors, "responsibleId", "Unknown or inactive user.");
         else if (!ContractAccessRules.CanRead(responsible, contract))
             ContractValidator.Add(errors, "responsibleId",
-                "This user cannot see the contract, so they could not complete the obligation. Choose someone with access, or make them responsible on the contract first.");
+                "This user cannot see the contract, so they could not complete the task or obligation. Choose someone with access, or make them responsible on the contract first.");
 
         if (errors.Count > 0)
         {
@@ -93,7 +93,7 @@ public class ObligationService
             Status = ObligationStatus.Open
         };
         _db.Obligations.Add(obligation);
-        _audit.Record("obligation.created", "Added obligation: " + obligation.Description, contract.Id);
+        _audit.Record("obligation.created", "Added task or obligation: " + obligation.Description, contract.Id);
         await _db.SaveChangesAsync(cancellationToken);
         var reference = await ReferenceData.LoadAsync(_db, cancellationToken);
         return ContractQueryService.ToObligationDto(obligation, reference);
@@ -104,7 +104,7 @@ public class ObligationService
         var obligation = await _db.Obligations.FirstOrDefaultAsync(o => o.Id == obligationId, cancellationToken);
         if (obligation is null)
         {
-            throw new NotFoundException("Obligation not found.");
+            throw new NotFoundException("Task or obligation not found.");
         }
         return obligation;
     }
@@ -122,7 +122,7 @@ public class ObligationService
         {
             obligation.Status = input.Status.Value;
         }
-        _audit.Record("obligation.updated", "Updated obligation: " + obligation.Description, contract.Id);
+        _audit.Record("obligation.updated", "Updated task or obligation: " + obligation.Description, contract.Id);
         await _db.SaveChangesAsync(cancellationToken);
         var reference = await ReferenceData.LoadAsync(_db, cancellationToken);
         return ContractQueryService.ToObligationDto(obligation, reference);
@@ -135,7 +135,7 @@ public class ObligationService
         var reminders = await _db.Reminders.Where(r => r.ObligationId == obligationId).ToListAsync(cancellationToken);
         _db.Reminders.RemoveRange(reminders);
         _db.Obligations.Remove(obligation);
-        _audit.Record("obligation.deleted", "Deleted obligation: " + obligation.Description, contract.Id);
+        _audit.Record("obligation.deleted", "Deleted task or obligation: " + obligation.Description, contract.Id);
         await _db.SaveChangesAsync(cancellationToken);
     }
 
@@ -145,7 +145,7 @@ public class ObligationService
         var obligation = await FindAsync(obligationId, cancellationToken);
         var contract = await RequireManageAsync(obligation.ContractId, obligation, cancellationToken);
         ObligationRules.Complete(obligation, _clock.UtcNow);
-        _audit.Record("obligation.completed", "Completed obligation: " + obligation.Description, contract.Id);
+        _audit.Record("obligation.completed", "Completed task or obligation: " + obligation.Description, contract.Id);
         await _db.SaveChangesAsync(cancellationToken);
         var reference = await ReferenceData.LoadAsync(_db, cancellationToken);
         return ContractQueryService.ToObligationDto(obligation, reference);
@@ -564,7 +564,10 @@ public class IntakeService
                 fields[pair.Key] = pair.Value ?? "";
             }
         }
-        var filled = _templates.Fill(template.Content, fields);
+        // Release 5: the values come from the placeholder registry (form values, the rows behind
+        // the ids the form sent, calculated fields); the engine fills dotted keys and old aliases alike.
+        var values = await new TemplateFieldService(_db, _currentUser, _clock).BuildValuesAsync(fields, cancellationToken);
+        var filled = _templates.Fill(template.Content, values);
 
         var title = fields.TryGetValue("title", out var value) && !string.IsNullOrWhiteSpace(value) ? value : template.Name;
         var fileName = DocumentWriter.SafeFileName(title + " (draft).docx");

@@ -372,6 +372,105 @@ Removing an entity: deactivate it in the app (contracts and files stay). Do not 
 writes pending approval logs and retries text extraction. `DirectorySync` reads memberships from
 the mapped groups.
 
+## 4d. Release 5 operations
+
+### Schema step 5 and the start-up back-fill
+
+The app upgrades the database by itself at start (section 4a). Release 5 is **step 5**: it only
+adds columns, each behind an existence check, so it can run any number of times.
+
+| Table | New columns | Existing rows get |
+|---|---|---|
+| `OutboxMessages` | `Html`, `TextBody`, `Event`, `Error`, `ResentFromId` (nullable), `Status` (NOT NULL), `Attempts` (NOT NULL) | `Status = 'Stored'`, `Attempts = 0`, the rest NULL |
+| `AuditEvents` | `Area`, `Subject` (nullable) | NULL, then `Area` is filled by the back-fill below |
+| `HolidayCovers` | `CreatedById`, `CreatedAt`, `UpdatedAt`, `Note` (nullable) | NULL |
+
+New indexes: `IX_AuditEvents_UserId`, `IX_OutboxMessages_Status`. `Contracts.CreatedById` and
+`CreatedAt` already existed, so there is no schema change for drafts.
+
+Right after the upgrade the app runs a small data fix (`DatabaseInitializer.BackfillRelease5Async`):
+it sets `AuditEvents.Area` on rows written before the column existed (one `UPDATE` per distinct
+action) and sets `Contracts.CreatedById` where it is empty (from the contract's create event in
+the audit trail, otherwise the owner). Both only touch rows that still lack the value. A failure
+is logged as a warning ("Release 5 back-fill ... did not complete") and tried again at the next
+start; the app runs without it, but the audit filter by area then misses the old rows.
+
+Check after the first start of release 5:
+
+```sql
+SELECT Version, AppliedAt FROM SchemaVersion ORDER BY Version;      -- 1..5
+SELECT COUNT(*) FROM AuditEvents WHERE Area IS NULL;                -- 0
+SELECT Status, COUNT(*) FROM OutboxMessages GROUP BY Status;        -- old rows: Stored
+```
+
+### E-mail
+
+- Every notification e-mail is one branded HTML message with a plain-text alternative. The text an
+  administrator writes in Settings > Notifications is plain text with `{{placeholders}}`; it is
+  HTML-encoded into a fixed layout. No formatting codes are supported, by design.
+- The outbox row keeps exactly what was produced: recipient, subject, event, status, error, sent
+  time, the HTML part and the text part. Settings > Outbox shows it (administrators only); the
+  HTML is only returned inside JSON and shown in a sandboxed frame.
+- `App:BaseUrl` must be the public address of the app (for example `https://dafacontracts.runasp.net`).
+  Without it the e-mails have no button and no link to the notification settings.
+- The logo in e-mails is the "full" logo from Settings > Branding **when it is a PNG or JPEG**
+  (mail programs do not show SVG or WebP reliably); otherwise the app name is shown as text. It
+  travels inside the message as an inline part, never as a link, so nothing is fetched from the
+  server when a mail is opened.
+- Status values: `Stored` (test mode, `Notifications:Provider=Outbox`: nothing leaves the app),
+  `Sent`, `Failed` (with the error; reminders are tried again by the job as before), `Queued`
+  (recorded, delivery not attempted yet).
+- "Send again" makes a new row that points at the original and, in Graph mode, sends it. It is
+  refused when the recipient is no longer active or has no address. It is audited (`outbox.resent`).
+- Production mode (`Notifications:Provider=Graph`) now sends MIME messages through
+  `POST /users/{sender}/sendMail` with `Content-Type: text/plain` (base64). **Never run against a
+  tenant.** Differences from release 4 to check on the first run: the message is saved in the
+  sender mailbox's Sent Items (the MIME form of the call has no switch for that), and the app
+  needs the same `Mail.Send` application permission as before.
+- Teams is no longer a channel. Stored settings that still name it produce nothing; outbox rows
+  with channel `Teams` from earlier releases stay in the table and are left out of the new list.
+
+### Holiday cover
+
+- Everyone sets their own cover (My settings). A department head (the "head" flag of the
+  department membership) sets it for the members of that department, an entity manager for people
+  whose **home legal entity** they manage, an administrator for everyone. If a manager cannot find
+  a person, check the person's department membership or home legal entity in Settings > Users.
+- Approvals are rerouted only to a deputy who is active and has the Approver or Admin role. A
+  cover with another deputy is saved with a warning and changes nothing for approvals.
+- Rerouting never goes to the contract's owner or submitter, and follows one hop only.
+- The old admin list (`GET|PUT admin/holiday-cover`) still works; the PUT replaces the whole list
+  and skips the self-service checks, so prefer the new page.
+
+### Audit log
+
+- Every change event carries the changed fields with old and new value. They are collected in one
+  place, when the unit of work is saved (`AuditChangeCollector`, called by the DbContext), from the
+  rows that are about to be written, so a new admin page gets them without extra code. If a new
+  table should be covered, add a rule for it there.
+- Events from before release 5 show no changes (contract edits since release 3 do). Imports,
+  sync runs and directory sync write one event per run without field changes.
+- The export is limited to 50 000 rows. For a longer period, export in several date ranges.
+- Secrets are never part of settings documents; a settings key whose name contains "secret",
+  "password", "apikey" or ends in "token" would be masked as a precaution.
+
+### Drafts
+
+- A draft is visible to (and editable by) the person who created it until it is submitted, even
+  when they are not owner, delegate or responsible and not in the department.
+- "Delete draft" removes the contract with its tasks, links, comments, reminders, approval history
+  (of a rejected approval) and document rows, then the files. If the store is down the files stay
+  and show up in the storage reconciliation as orphans; delete them there by hand.
+- The audit trail of a deleted draft is kept; the deletion is an event of its own without a
+  contract (`contract.deleted`, with the number and the title in the text).
+
+### Template fields
+
+Settings > Templates lists every placeholder the generator can fill (`GET template-fields`). The
+list and the generator read the same table (`TemplateFieldRegistry`); to add a field, add it there
+and it appears in both. Older templates with flat names (`{{title}}`, `{{counterpartyName}}`)
+keep working: they are aliases of the dotted names.
+
 ## 5. Moving from test to production
 
 Do these in order. Items 5.1-5.4 need a DAFA Entra administrator.

@@ -76,7 +76,7 @@ public class JobService
         {
             await SendNoticeRemindersAsync(result, cancellationToken);
         });
-        await RunPartAsync("obligation reminders", result, async () =>
+        await RunPartAsync("task and obligation reminders", result, async () =>
         {
             await SendObligationRemindersAsync(result, cancellationToken);
         });
@@ -390,8 +390,8 @@ public class JobService
                 new Notification(
                     obligation.ResponsibleId,
                     ContractCalculations.ObligationKind,
-                    "Obligation due: " + obligation.Description,
-                    "Obligation \"" + obligation.Description + "\" on contract " + contract.ContractNo + " (" + contract.Title
+                    "Task or obligation due: " + obligation.Description,
+                    "The task or obligation \"" + obligation.Description + "\" on contract " + contract.ContractNo + " (" + contract.Title
                         + ") is due on " + due.ToString("d MMM yyyy", culture) + ".",
                     contract.Id),
                 result, cancellationToken);

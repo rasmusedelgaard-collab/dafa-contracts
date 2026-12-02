@@ -590,7 +590,7 @@ public class AdminService
         if (input.EscalationDays < 0 || input.EscalationDays > 365)
             ContractValidator.Add(errors, "escalationDays", "Escalation days must be between 0 and 365.");
         if (input.ObligationDays < 0 || input.ObligationDays > 365)
-            ContractValidator.Add(errors, "obligationDays", "Obligation reminder days must be between 0 and 365.");
+            ContractValidator.Add(errors, "obligationDays", "Task and obligation reminder days must be between 0 and 365.");
         if (errors.Count > 0)
         {
             throw new InputValidationException(errors);
@@ -612,43 +612,9 @@ public class AdminService
 
     // ---------- audit and outbox ----------
 
-    public async Task<PagedDto<AuditEventDto>> GetAuditAsync(Guid? contractId, int? page, CancellationToken cancellationToken = default)
-    {
-        const int pageSize = 50;
-        var pageNumber = Math.Max(1, page ?? 1);
-        IQueryable<AuditEvent> query = _db.AuditEvents.AsNoTracking();
-        if (contractId is not null)
-        {
-            var id = contractId.Value;
-            query = query.Where(e => e.ContractId == id);
-        }
-        var total = await query.CountAsync(cancellationToken);
-        var events = await query
-            .OrderByDescending(e => e.At)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken);
-        var contracts = (await _db.Contracts.AsNoTracking().Select(c => new { c.Id, c.ContractNo, c.Title }).ToListAsync(cancellationToken))
-            .ToDictionary(c => c.Id, c => c);
-
-        return new PagedDto<AuditEventDto>
-        {
-            Items = events.Select(e => new AuditEventDto
-            {
-                Id = e.Id,
-                At = e.At,
-                Who = e.UserName,
-                Action = e.Action,
-                ContractId = e.ContractId,
-                ContractNo = e.ContractId is not null && contracts.TryGetValue(e.ContractId.Value, out var numbered) ? numbered.ContractNo : null,
-                ContractTitle = e.ContractId is not null && contracts.TryGetValue(e.ContractId.Value, out var titled) ? titled.Title : null,
-                Text = e.Text
-            }).ToList(),
-            Total = total,
-            Page = pageNumber,
-            PageSize = pageSize
-        };
-    }
+    /// <summary>Kept for callers of the release 1 signature; the audit log itself is AuditLogService (release 5).</summary>
+    public Task<PagedDto<AuditEventDto>> GetAuditAsync(Guid? contractId, int? page, CancellationToken cancellationToken = default) =>
+        new AuditLogService(_db, _clock).QueryAsync(new AuditQuery { ContractId = contractId, Page = page }, cancellationToken);
 
     public async Task<List<OutboxMessageDto>> GetOutboxAsync(CancellationToken cancellationToken = default)
     {

@@ -210,12 +210,9 @@ public class AdminController : ApiControllerBase
 
     // ---------- audit, outbox, jobs ----------
 
-    [HttpGet("audit")]
-    public async Task<ActionResult<PagedDto<AuditEventDto>>> GetAudit([FromQuery] Guid? contractId, [FromQuery] int? page, CancellationToken cancellationToken)
-    {
-        return await _admin.GetAuditAsync(contractId, page, cancellationToken);
-    }
+    // GET admin/audit moved to AdminRelease5Controller (filters, changes, facets, export).
 
+    /// <summary>The legacy list (latest 200 rows), kept as it was. Release 5: admin/outbox/messages.</summary>
     [HttpGet("outbox")]
     public async Task<ActionResult<List<OutboxMessageDto>>> GetOutbox(CancellationToken cancellationToken)
     {

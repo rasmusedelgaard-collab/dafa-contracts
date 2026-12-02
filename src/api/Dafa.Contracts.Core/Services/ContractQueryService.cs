@@ -112,6 +112,9 @@ public class ContractQueryService
         item.DepartmentId = contract.DepartmentId;
         item.TypeId = contract.TypeId;
         item.OwnerId = contract.OwnerId;
+        item.CreatedById = contract.CreatedById == Guid.Empty ? null : contract.CreatedById;
+var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName(contract.CreatedById);
+        item.CreatedByName = createdByName.Length == 0 ? null : createdByName;
         item.DelegateName = contract.DelegateId is null ? null : reference.UserName(contract.DelegateId);
         item.ResponsibleName = contract.ResponsibleId is null ? null : reference.UserName(contract.ResponsibleId);
         item.CounterpartyId = contract.SupplierId;
@@ -492,7 +495,10 @@ public class ContractQueryService
             .OrderByDescending(e => e.At)
             .Take(40)
             .ToListAsync(cancellationToken);
-        detail.Activity = events.Select(e => new ActivityDto { At = e.At, Who = e.UserName, Text = e.Text }).ToList();
+        detail.Activity = events.Select(e => new ActivityDto
+        {
+            At = e.At, Who = e.UserName, Text = e.Text, Id = e.Id, Action = e.Action, Changes = AuditFormat.Read(e.DataJson)
+        }).ToList();
 
         // Who can see this contract
         detail.Access.Add(reference.Department(contract.DepartmentId) + " department");
@@ -506,7 +512,9 @@ public class ContractQueryService
         }
 
         detail.Deviations = JsonDefaults.ReadList<Deviation>(contract.DeviationsJson);
-        detail.CanEdit = ContractAccessRules.CanEdit(profile, contract) && contract.Status != ContractStatus.InApproval;
+detail.CanEdit = ContractAccessRules.CanEdit(profile, contract) && contract.Status != ContractStatus.InApproval;
+        detail.CanDelete = ContractAccessRules.CanDeleteDraft(profile, contract)
+            && await DraftRules.DeleteBlockerAsync(_db, contract, cancellationToken) is null;
         // Release 3
         detail.WatcherCount = await _db.ContractWatchers.AsNoTracking().CountAsync(w => w.ContractId == id, cancellationToken);
         detail.CommentCount = await _db.ContractComments.AsNoTracking().CountAsync(c => c.ContractId == id, cancellationToken);
@@ -829,8 +837,13 @@ public class ContractQueryService
             }));
         }
 
+        // Release 5: my drafts (one row per draft; they get no separate "missing data" row).
+        var myDrafts = contracts.Where(c => ContractFilterEngine.IsMyDraft(profile, c)).OrderByDescending(c => c.UpdatedAt).ToList();
+        home.DraftsToFinish = myDrafts.Count;
+        var draftIds = myDrafts.Select(c => c.Id).ToHashSet();
+
         // Missing data on my contracts
-        foreach (var contract in mine.Where(c => c.Status != ContractStatus.Expired && c.Status != ContractStatus.Terminated))
+        foreach (var contract in mine.Where(c => c.Status != ContractStatus.Expired && c.Status != ContractStatus.Terminated && !draftIds.Contains(c.Id)))
         {
             var missing = homeReference.Missing(contract);
             if (missing.Count == 0)
@@ -848,7 +861,26 @@ public class ContractQueryService
             }));
         }
 
-        home.Tasks = tasks.OrderBy(t => t.Rank).ThenBy(t => t.Dto.Title, StringComparer.OrdinalIgnoreCase).Select(t => t.Dto).Take(50).ToList();
+home.Tasks = tasks.OrderBy(t => t.Rank).ThenBy(t => t.Dto.Title, StringComparer.OrdinalIgnoreCase).Select(t => t.Dto).Take(50).ToList();
+        // Drafts come after the other kinds, newest change first.
+        foreach (var draft in myDrafts.Take(50))
+        {
+            var creator = draft.CreatedById == Guid.Empty ? "" : homeReference.UserName(draft.CreatedById);
+            var meta = (string.IsNullOrWhiteSpace(draft.CounterpartyName) ? "No counterparty" : draft.CounterpartyName)
+                + " \u00b7 started " + draft.CreatedAt.ToString("d MMM yyyy", culture) + (creator.Length == 0 ? "" : " by " + creator);
+            home.Tasks.Add(new HomeTaskDto
+            {
+                Kind = "Draft",
+                Title = string.IsNullOrWhiteSpace(draft.Title) ? "Untitled draft" : draft.Title,
+                Meta = meta,
+                Pill = "Draft",
+                Urgency = "info",
+                ContractId = draft.Id,
+                CanDelete = ContractAccessRules.CanDeleteDraft(profile, draft) && await DraftRules.DeleteBlockerAsync(_db, draft, cancellationToken) is null,
+                CreatedByName = creator.Length == 0 ? null : creator,
+                UpdatedAt = draft.UpdatedAt
+            });
+        }
 
         // Notice deadlines per month, twelve months from the current one
         var firstMonth = new DateOnly(today.Year, today.Month, 1);
@@ -1023,7 +1055,9 @@ public class ContractQueryService
         AuthMode = authMode,
         EntityId = profile.HomeEntityId,
         CanSendForSignature = profile.CanSendForSignature,
-        SignatureEntityIds = profile.SignatureEntityIds.ToList()
+        SignatureEntityIds = profile.SignatureEntityIds.ToList(),
+        HeadOfDepartmentIds = profile.HeadOfDepartmentIds.ToList(),
+        CanManageTeamCover = CoverRules.ManagesOthers(profile)
     };
 }
 

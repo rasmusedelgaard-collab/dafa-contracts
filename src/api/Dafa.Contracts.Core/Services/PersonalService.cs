@@ -101,13 +101,19 @@ public class PersonalService
             var row = settings.FirstOrDefault(s => s.EventType == info.Event);
             var adminChannels = row is null ? info.Channels.ToList() : NotificationRouting.SplitList(row.Channels);
             var item = switches.FirstOrDefault(s => s.Event == info.Event);
+            // Release 5: a channel is allowed when the administrator has the event enabled and that channel on.
+            var enabled = row?.Enabled ?? true;
+            var emailAllowed = enabled && adminChannels.Contains("Email");
+            var inAppAllowed = enabled && adminChannels.Contains("InApp");
             result.Events.Add(new PreferenceEventDto
             {
                 Event = info.Event,
                 Label = info.Label,
-                Email = adminChannels.Contains("Email") && (item?.Email ?? true),
-                Teams = adminChannels.Contains("Teams") && (item?.Teams ?? true),
-                InApp = adminChannels.Contains("InApp") && (item?.InApp ?? true)
+                Email = emailAllowed && (item?.Email ?? true),
+                Teams = false,
+                InApp = inAppAllowed && (item?.InApp ?? true),
+                EmailAllowed = emailAllowed,
+                InAppAllowed = inAppAllowed
             });
         }
         return result;
@@ -159,12 +165,14 @@ public class PersonalService
             var info = NotificationCatalog.Find(item.Event)!;
             var row = settings.FirstOrDefault(s => s.EventType == info.Event);
             var adminChannels = row is null ? info.Channels.ToList() : NotificationRouting.SplitList(row.Channels);
+            var enabled = row?.Enabled ?? true;
+            // Release 5: "teams" in the input is ignored; a channel that is not allowed is stored as false.
             switches.Add(new PreferenceSwitch
             {
                 Event = info.Event,
-                Email = item.Email && adminChannels.Contains("Email"),
-                Teams = item.Teams && adminChannels.Contains("Teams"),
-                InApp = item.InApp && adminChannels.Contains("InApp")
+                Email = item.Email && enabled && adminChannels.Contains("Email"),
+                Teams = false,
+                InApp = item.InApp && enabled && adminChannels.Contains("InApp")
             });
         }
 

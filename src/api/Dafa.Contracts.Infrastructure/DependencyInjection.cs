@@ -1,4 +1,5 @@
 using Dafa.Contracts.Core.Abstractions;
+using Dafa.Contracts.Core.Services;
 using Dafa.Contracts.Infrastructure.Data;
 using Dafa.Contracts.Infrastructure.Providers;
 using Dafa.Contracts.Infrastructure.Seed;
@@ -118,6 +119,16 @@ public static class DependencyInjection
         {
             services.AddScoped<IMailChannel, OutboxNotifier>();
         }
+
+        // Release 5: "send again" goes through the same channel; the outbox service shows the sender mailbox.
+        services.AddScoped<IMailResender>(serviceProvider => (IMailResender)serviceProvider.GetRequiredService<IMailChannel>());
+        services.AddScoped<OutboxService>(serviceProvider => new OutboxService(
+            serviceProvider.GetRequiredService<IAppDbContext>(),
+            serviceProvider.GetRequiredService<IClock>(),
+            serviceProvider.GetRequiredService<AuditService>(),
+            serviceProvider.GetRequiredService<IMailResender>(),
+            serviceProvider.GetService<AppLinks>(),
+            serviceProvider.GetRequiredService<IConfiguration>()["Notifications:Sender"]));
 
         // Release 3 providers.
         services.AddSingleton<ITabularFileReader, TabularFileReader>();

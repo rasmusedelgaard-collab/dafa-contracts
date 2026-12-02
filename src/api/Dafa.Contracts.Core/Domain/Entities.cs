@@ -111,6 +111,14 @@ public class HolidayCover
     public Guid DeputyId { get; set; }
     public DateOnly FromDate { get; set; }
     public DateOnly ToDate { get; set; }
+
+    // Release 5 (schema step 5): self-service cover. All nullable: rows from before have none of these.
+    /// <summary>Who registered the cover (the person themselves, a department head, an entity manager or an administrator).</summary>
+    public Guid? CreatedById { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    /// <summary>Optional note shown with the cover, e.g. "Summer holiday".</summary>
+    public string? Note { get; set; }
 }
 
 public class Supplier
@@ -363,8 +371,15 @@ public class AuditEvent
     public string Action { get; set; } = "";
     public Guid? ContractId { get; set; }
     public string Text { get; set; } = "";
-    /// <summary>Release 3: structured details (for contract updates: JSON array of field changes).</summary>
+    /// <summary>
+    /// Structured details: a JSON array of field changes { field, label, old, new, type?, currency? }.
+    /// Release 3 wrote it for contract updates; from release 5 every change event has it.
+    /// </summary>
     public string? DataJson { get; set; }
+    /// <summary>Release 5 (schema step 5): AuditCatalog area (Contract, Approval, Settings, ...). Null on older rows until the start-up backfill.</summary>
+    public string? Area { get; set; }
+    /// <summary>Release 5 (schema step 5): what was changed when it is not a contract, e.g. "User: Mette Holm".</summary>
+    public string? Subject { get; set; }
 }
 
 public class OutboxMessage
@@ -379,8 +394,37 @@ public class OutboxMessage
     public Guid? ContractId { get; set; }
     /// <summary>Set by providers that really deliver (Graph mail). Null in Outbox mode.</summary>
     public DateTime? DeliveredAt { get; set; }
-    /// <summary>Release 3: Mail (null on older rows) or Teams (stub: Teams messages are only recorded here).</summary>
+    /// <summary>Release 3: Mail (null on older rows) or Teams (rows from before release 5 only; Teams is no longer offered).</summary>
     public string? Channel { get; set; }
+
+    // Release 5 (schema step 5). Body stays the rendered body text (what the template produced).
+    /// <summary>The final plain-text part exactly as sent (body, facts, link, footer). Null on rows from before release 5.</summary>
+    public string? TextBody { get; set; }
+    /// <summary>The final HTML part exactly as sent (branded layout, every value HTML-encoded). Null on rows from before release 5.</summary>
+    public string? Html { get; set; }
+    /// <summary>The notification event (NotificationCatalog) the message belongs to; null on older rows (Kind then tells).</summary>
+    public string? Event { get; set; }
+    /// <summary>OutboxStatus: Stored (test mode: recorded, nothing sent), Queued, Sent, Failed. NOT NULL; existing rows get 'Stored' from schema step 5.</summary>
+    public string Status { get; set; } = OutboxStatus.Stored;
+    /// <summary>Why the last delivery attempt failed (shortened); null otherwise.</summary>
+    public string? Error { get; set; }
+    /// <summary>Delivery attempts so far. NOT NULL, default 0.</summary>
+    public int Attempts { get; set; }
+    /// <summary>Set on a copy made by "resend": the message it was copied from.</summary>
+    public Guid? ResentFromId { get; set; }
+}
+
+/// <summary>Values of OutboxMessage.Status.</summary>
+public static class OutboxStatus
+{
+    /// <summary>Test mode (Notifications:Provider=Outbox): the message is recorded and shown in admin; nothing leaves the app.</summary>
+    public const string Stored = "Stored";
+    /// <summary>Recorded, delivery not attempted yet.</summary>
+    public const string Queued = "Queued";
+    public const string Sent = "Sent";
+    public const string Failed = "Failed";
+
+    public static readonly string[] All = { Queued, Sent, Failed, Stored };
 }
 
 public class ReminderSettings

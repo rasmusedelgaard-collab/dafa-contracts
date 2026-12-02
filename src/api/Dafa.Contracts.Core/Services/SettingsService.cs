@@ -177,7 +177,14 @@ public static class NotificationCatalog
     public const string SignatureCompleted = "SignatureCompleted";
     public const string SignatureDeclined = "SignatureDeclined";
 
-    public static readonly string[] ChannelNames = { "Email", "Teams", "InApp" };
+    /// <summary>Release 5: the channels on offer. Teams is no longer one of them.</summary>
+    public static readonly string[] ChannelNames = { "Email", "InApp" };
+    /// <summary>A channel name of earlier releases: accepted on input and dropped, never returned, never sent.</summary>
+    public const string RetiredTeams = "Teams";
+
+    /// <summary>The offered channels in a stored or submitted list (Teams and unknown names dropped).</summary>
+    public static List<string> OfferedChannels(IEnumerable<string>? channels) =>
+        (channels ?? Array.Empty<string>()).Where(c => ChannelNames.Contains(c)).Distinct().ToList();
     public static readonly string[] RecipientRules = { "ReminderRecipient", "Owner", "Delegate", "Responsible", "Watchers", "Approver", "Mentioned", "Admins" };
 
     private static readonly string[] Common = { "contract.title", "contract.no", "contract.url", "contract.entity", "contract.counterparty", "recipient.name", "actor.name", "app.name" };
@@ -196,9 +203,9 @@ public static class NotificationCatalog
             "Escalation: no renewal decision for {{contract.title}}",
             "Contract {{contract.no}} ({{contract.title}}) has its notice deadline on {{deadline}} and no renewal decision has been recorded. {{contract.url}}",
             With("deadline", "days")),
-        new(ObligationDue, "Obligation due", "Responsible", EmailInApp, new[] { "Responsible" },
-            "Obligation due on {{contract.title}}",
-            "An obligation on contract {{contract.no}} ({{contract.title}}) is due on {{deadline}}. {{contract.url}}",
+        new(ObligationDue, "Task or obligation due", "Responsible", EmailInApp, new[] { "Responsible" },
+            "Task or obligation due on {{contract.title}}",
+            "A task or obligation on contract {{contract.no}} ({{contract.title}}) is due on {{deadline}}. {{contract.url}}",
             With("deadline", "days")),
         new(AnnualReview, "Annual review (open-ended contracts)", "ReminderRecipient", EmailInApp, new[] { "ReminderRecipient" },
             "Annual review: {{contract.title}}",
@@ -349,7 +356,7 @@ public static class JobKeys
     public static readonly (string Key, string Label, string Description, ScheduleFrequency Frequency, string Time, int? Day)[] All =
     {
         (Reminders, "Notice reminders", "Notice reminders, escalations, annual reviews and holiday cover rerouting.", ScheduleFrequency.Hourly, "06:00", null),
-        (Obligations, "Obligation reminders", "Reminds the responsible person before an obligation is due.", ScheduleFrequency.Hourly, "06:00", null),
+        (Obligations, "Task and obligation reminders", "Reminds the responsible person before a task or obligation is due.", ScheduleFrequency.Hourly, "06:00", null),
         (ContractEnd, "Contract end", "Ends expired contracts and rolls auto-renewing contracts into the next term.", ScheduleFrequency.Daily, "01:00", null),
         (Digest, "Digest", "Daily and weekly digest e-mails.", ScheduleFrequency.Daily, "07:00", null),
         (CounterpartySync, "Counterparty sync", "Runs the sync sources that are due and the supplier master source.", ScheduleFrequency.Hourly, "06:00", null),
@@ -367,12 +374,14 @@ public class SettingsService
     private readonly IAppDbContext _db;
     private readonly IClock _clock;
     private readonly AuditService _audit;
+    private readonly AppLinks _links;
 
-    public SettingsService(IAppDbContext db, IClock clock, AuditService audit)
+    public SettingsService(IAppDbContext db, IClock clock, AuditService audit, AppLinks? links = null)
     {
         _db = db;
         _clock = clock;
         _audit = audit;
+        _links = links ?? new AppLinks();
     }
 
     // ---------- general settings ----------
@@ -468,7 +477,7 @@ public class SettingsService
             Event = info.Event,
             Label = info.Label,
             Enabled = row?.Enabled ?? true,
-            Channels = row is null ? info.Channels.ToList() : NotificationRouting.SplitList(row.Channels),
+            Channels = row is null ? info.Channels.ToList() : NotificationCatalog.OfferedChannels(NotificationRouting.SplitList(row.Channels)),
             Recipients = row is null ? info.Recipients.ToList() : NotificationRouting.SplitList(row.Recipients),
             ExtraRecipientIds = row is null ? new List<Guid>() : NotificationRouting.SplitIds(row.ExtraRecipientIds),
             Subject = row?.SubjectTemplate ?? info.Subject,
@@ -537,7 +546,7 @@ public class SettingsService
             }
             foreach (var channel in item.Channels ?? new List<string>())
             {
-                if (!NotificationCatalog.ChannelNames.Contains(channel))
+                if (channel != NotificationCatalog.RetiredTeams && !NotificationCatalog.ChannelNames.Contains(channel))
                     ContractValidator.Add(errors, prefix + "channels", "Unknown channel: " + channel + ".");
             }
             foreach (var rule in item.Recipients ?? new List<string>())
@@ -584,7 +593,8 @@ public class SettingsService
                 rows.Add(row);
             }
             row.Enabled = item.Enabled;
-            row.Channels = string.Join(",", (item.Channels ?? new List<string>()).Distinct());
+            // Release 5: a Teams entry is accepted and dropped; an empty list means the event sends nothing.
+            row.Channels = string.Join(",", NotificationCatalog.OfferedChannels(item.Channels));
             row.Recipients = string.Join(",", (item.Recipients ?? new List<string>()).Distinct());
             row.ExtraRecipientIds = string.Join(",", (item.ExtraRecipientIds ?? new List<Guid>()).Distinct());
             row.SubjectTemplate = item.Subject.Trim();
@@ -608,6 +618,20 @@ public class SettingsService
         _audit.Record("settings.notifications", "Updated notification settings and reminder schedules");
         await _db.SaveChangesAsync(cancellationToken);
         return await GetNotificationSettingsAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Release 5: the preview with the complete HTML e-mail and its plain-text part, rendered from
+    /// the template text and sample values exactly as a real message is (same layout, same encoding).
+    /// </summary>
+    public async Task<TemplatePreviewDto> PreviewAsync(TemplatePreviewInput input, CancellationToken cancellationToken = default)
+    {
+        var result = Preview(input);
+        var renderer = new EmailRenderer(_db, _links);
+        var rendered = await renderer.RenderSampleAsync(input!.Event ?? "", result.Subject, result.Body, NotificationCatalog.SampleValues(), cancellationToken);
+        result.Html = EmailLayout.InlineLogo(rendered.Html, rendered.LogoContent, rendered.LogoContentType);
+        result.Text = rendered.Text;
+        return result;
     }
 
     public TemplatePreviewDto Preview(TemplatePreviewInput input)

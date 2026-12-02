@@ -80,7 +80,9 @@ public class VersionService
     {
         if (!string.IsNullOrWhiteSpace(auditEvent.DataJson))
         {
-            return JsonDefaults.ReadList<FieldChangeDto>(auditEvent.DataJson);
+            // Release 5: changes with a type were collected automatically for the audit log (canonical
+            // values); the version comparison keeps reading only the changes the contract diff wrote.
+            return JsonDefaults.ReadList<FieldChangeDto>(auditEvent.DataJson).Where(c => c is not null && string.IsNullOrEmpty(c.Type)).ToList();
         }
         var result = new List<FieldChangeDto>();
         if (auditEvent.Action != "contract.updated")

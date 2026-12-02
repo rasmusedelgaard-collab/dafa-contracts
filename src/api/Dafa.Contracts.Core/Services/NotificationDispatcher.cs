@@ -49,7 +49,8 @@ public sealed class PreferenceSwitch
 {
     public string Event { get; set; } = "";
     public bool Email { get; set; } = true;
-    public bool Teams { get; set; } = true;
+    /// <summary>Stored by earlier releases; not read any more (release 5 has no Teams channel).</summary>
+    public bool Teams { get; set; }
     public bool InApp { get; set; } = true;
 }
 
@@ -69,7 +70,6 @@ public static class PreferenceReader
         return channel switch
         {
             "Email" => item.Email,
-            "Teams" => item.Teams,
             "InApp" => item.InApp,
             _ => true
         };
@@ -80,7 +80,7 @@ public static class PreferenceReader
 /// The INotifier of the application (release 3). For every notification it applies the admin
 /// notification settings (enabled, channels, recipient rules, extra recipients, subject and body
 /// templates with {{placeholders}}) and each recipient's preferences, then delivers: Email through
-/// the mail channel (Outbox or Graph), Teams as an outbox row (stub), InApp as an in-app
+/// the mail channel (Outbox or Graph) and InApp as an in-app
 /// notification. Contract notifications only go to people who can see the contract (administrators
 /// always can). Like every notifier it only adds rows; the caller saves.
 /// Without a settings row for an event, the text written by the code is sent unchanged, so
@@ -260,21 +260,7 @@ public class NotificationDispatcher : INotifier
                     naturalOk &= ok;
                 }
             }
-            if (channels.Contains("Teams") && PreferenceReader.Allows(preference, eventName, "Teams"))
-            {
-                _db.OutboxMessages.Add(new OutboxMessage
-                {
-                    Id = Guid.NewGuid(),
-                    CreatedAt = _clock.UtcNow,
-                    RecipientId = recipientId,
-                    RecipientEmail = user.Email,
-                    Kind = kind,
-                    Channel = "Teams",
-                    Subject = subject.Length > 400 ? subject.Substring(0, 400) : subject,
-                    Body = body,
-                    ContractId = contractId
-                });
-            }
+            // Release 5: Teams is no longer a channel. A stored setting that still names it produces nothing.
             if (channels.Contains("InApp") && PreferenceReader.Allows(preference, eventName, "InApp") && recipientId != actorId)
             {
                 AddInApp(recipientId, eventName, subject, body, contractId, NotificationRouting.LinkFor(eventName, contractId));

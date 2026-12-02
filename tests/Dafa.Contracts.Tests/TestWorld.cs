@@ -280,7 +280,7 @@ public sealed class Actor
         INotifier notifier = notifierOverride ?? new OutboxNotifier(Db, clock);
         Approvals = new ApprovalService(Db, user, clock, notifier, audit, writer);
         Queries = new ContractQueryService(Db, user, Access, clock, world.Store, writer, audit);
-        Commands = new ContractCommandService(Db, user, Access, clock, audit, Approvals, writer);
+        Commands = new ContractCommandService(Db, user, Access, clock, audit, Approvals, writer, world.Store);
         Documents = new DocumentService(Db, user, Access, world.Store, writer, audit);
         Jobs = new JobService(Db, clock, notifier, new EmptySupplierSource(), new SeededDirectoryService(),
             Approvals, audit, NullLogger<JobService>.Instance);
@@ -313,7 +313,27 @@ public sealed class Actor
         OrgLinks = new OrgLinkService(Db, clock, audit, world.Probe, world.Modes);
         Storage = new StorageService(Db, world.Store, clock, audit, user, world.Modes, world.Health);
         Admin = new AdminService(Db, clock, audit, new OpenXmlTemplateEngine());
+
+        // Release 5 services. The mail channel is the test-mode outbox with a base address, so links are absolute.
+        Mail = new OutboxNotifier(Db, clock, world.Links);
+        MailDispatcher = new NotificationDispatcher(Db, Mail, clock, user, world.Links);
+        Covers = new CoverService(Db, user, clock, audit);
+        AuditLog = new AuditLogService(Db, clock);
+        Outbox = new OutboxService(Db, clock, audit, Mail, world.Links, "contracts@dafa.example");
+        TemplateFields = new TemplateFieldService(Db, user, clock);
+        Intake = new IntakeService(Db, user, clock, new HeuristicContractAnalyzer(), new OpenXmlTemplateEngine(), audit);
+        LinkedSettings = new SettingsService(Db, clock, audit, world.Links);
     }
+
+    public OutboxNotifier Mail { get; }
+    /// <summary>A dispatcher whose e-mails carry absolute links (App:BaseUrl set).</summary>
+    public NotificationDispatcher MailDispatcher { get; }
+    public CoverService Covers { get; }
+    public AuditLogService AuditLog { get; }
+    public OutboxService Outbox { get; }
+    public TemplateFieldService TemplateFields { get; }
+    public IntakeService Intake { get; }
+    public SettingsService LinkedSettings { get; }
 
     public SignatureProviderRegistry Providers { get; }
     public SignatureService Signatures { get; }
@@ -367,6 +387,8 @@ public sealed class TestWorld : IDisposable
     public RuntimeModes Modes { get; } = new();
     public FakeOrgLinkProbe Probe { get; } = new();
     public StorageHealthState Health { get; } = new();
+    /// <summary>Release 5: App:BaseUrl of the test installation.</summary>
+    public AppLinks Links { get; } = new() { BaseUrl = "https://contracts.test" };
     /// <summary>Auth:Mode=Dev, so the Simulated e-signature provider is allowed.</summary>
     public Microsoft.Extensions.Configuration.IConfiguration Configuration { get; } =
         new Microsoft.Extensions.Configuration.ConfigurationBuilder()

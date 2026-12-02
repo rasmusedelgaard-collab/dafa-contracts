@@ -438,6 +438,11 @@ public class ContractFilterEngine
         _ => false
     };
 
+    /// <summary>Release 5 (view=myDrafts): a Draft where the user is owner, delegate, responsible or the creator.</summary>
+    public static bool IsMyDraft(AccessProfile profile, Contract contract) =>
+        contract.Status == ContractStatus.Draft
+        && (ContractAccessRules.IsOnContract(profile, contract) || (contract.CreatedById == profile.UserId && contract.CreatedById != Guid.Empty));
+
     public static List<Contract> ApplyMemory(List<Contract> items, ContractFilter filter, AccessProfile profile, ReferenceData reference, DateOnly today)
     {
         IEnumerable<Contract> result = items;
@@ -459,6 +464,10 @@ public class ContractFilterEngine
                 break;
             case "missing":
                 result = result.Where(c => reference.Missing(c).Count > 0);
+                break;
+            case "mydrafts":
+                // Release 5: my drafts = Draft and (on the contract or created by me), after the access filter.
+                result = result.Where(c => IsMyDraft(profile, c));
                 break;
         }
         if (!string.IsNullOrWhiteSpace(filter.Q))

@@ -63,6 +63,8 @@ public class TemplatePlaceholderDto
     public string Name { get; set; } = "";
     public string Label { get; set; } = "";
     public string Sample { get; set; } = "";
+    /// <summary>Release 5: the dotted key of the field in the placeholder registry; null for a name the registry does not know.</summary>
+    public string? Key { get; set; }
 }
 
 public class TemplatePreviewInfoDto

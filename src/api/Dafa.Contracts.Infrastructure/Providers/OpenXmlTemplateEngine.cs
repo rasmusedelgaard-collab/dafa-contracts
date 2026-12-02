@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Dafa.Contracts.Core.Abstractions;
+using Dafa.Contracts.Core.Services;
 using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using W = DocumentFormat.OpenXml.Wordprocessing;
@@ -10,6 +11,9 @@ namespace Dafa.Contracts.Infrastructure.Providers;
 /// Fills Word templates: {{placeholder}} text and content controls whose tag or title matches a
 /// field name. A paragraph that contains a placeholder is rewritten into its first run, so mixed
 /// formatting inside that paragraph is lost; the rest of the document is untouched.
+/// Release 5: names are resolved through TemplateFieldRegistry (the one table of placeholders, also
+/// behind GET template-fields), so a value reaches its field under the dotted key AND every older
+/// alias: {{contract.title}} and {{title}} are the same field.
 /// </summary>
 public sealed class OpenXmlTemplateEngine : ITemplateEngine
 {
@@ -73,23 +77,25 @@ public sealed class OpenXmlTemplateEngine : ITemplateEngine
     {
         return DocxBuilder.Create(new[]
         {
-            "# {{title}}",
+            "# " + Field("contract.title"),
             title,
-            "This agreement is entered into between {{entityName}} and {{counterpartyName}}.",
-            "1. Term. The agreement takes effect on {{startDate}} and remains in force until {{endDate}}.",
-            "2. Termination. Either party may terminate the agreement with {{noticePeriodDays}} days' written notice.",
-            "3. Governing law. The agreement is governed by {{governingLaw}}.",
-            "Replace this starter text with the real template in Word; keep the {{placeholders}} you need."
+            "This agreement is entered into between " + Field("entity.name") + " and " + Field("counterparty.name") + ".",
+            "1. Term. The agreement takes effect on " + Field("contract.startDate") + " and remains in force until " + Field("contract.endDate") + ".",
+            "2. Termination. Either party may terminate the agreement with " + Field("contract.noticePeriodDays") + " days' written notice.",
+            "3. Governing law. The agreement is governed by " + Field("contract.governingLaw") + ".",
+            Field("signature.block"),
+            "Replace this starter text with the real template in Word; keep the {{placeholders}} you need (Settings > Templates lists them all)."
         });
     }
 
+    /// <summary>The placeholder of a registry field; fails at start-up of a test, not in a customer's document, if the key is wrong.</summary>
+    private static string Field(string key) =>
+        (TemplateFieldRegistry.Find(key) ?? throw new InvalidOperationException("Unknown template field " + key)).Placeholder;
+
     public byte[] Fill(byte[] template, IReadOnlyDictionary<string, string> fields)
     {
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var pair in fields)
-        {
-            values[pair.Key] = pair.Value ?? "";
-        }
+        // Every value under every name of its field (dotted key and aliases), from the one registry.
+        var values = TemplateFieldRegistry.Expand(fields.Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value ?? "")));
 
         using var stream = new MemoryStream();
         stream.Write(template, 0, template.Length);

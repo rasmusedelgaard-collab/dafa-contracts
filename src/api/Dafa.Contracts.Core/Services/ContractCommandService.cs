@@ -339,11 +339,13 @@ public class ContractCommandService
     private readonly AuditService _audit;
     private readonly ApprovalService _approvals;
     private readonly DocumentWriter _documents;
+    private readonly IDocumentStore? _store;
 
     public ContractCommandService(
         IAppDbContext db, ICurrentUser currentUser, IContractAccessService access, IClock clock,
-        AuditService audit, ApprovalService approvals, DocumentWriter documents)
+        AuditService audit, ApprovalService approvals, DocumentWriter documents, IDocumentStore? store = null)
     {
+        _store = store;
         _db = db;
         _currentUser = currentUser;
         _access = access;
@@ -354,6 +356,76 @@ public class ContractCommandService
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// Release 5 (DELETE contracts/{id}): deletes a draft with everything that hangs on it. Allowed
+    /// for the creator, the owner and an administrator; only while the contract is a Draft that was
+    /// never approved or signed (a draft returned by a rejected approval may go; its approval
+    /// history goes with it). The files are removed from the store after the rows are gone, best
+    /// effort: a storage failure does not fail the delete (leftovers show in reconciliation).
+    /// The audit trail of the contract is kept; the deletion itself is audited without a contract id.
+    /// </summary>
+    public async Task DeleteDraftAsync(Guid contractId, CancellationToken cancellationToken = default)
+    {
+        var profile = await _currentUser.GetProfileAsync(cancellationToken);
+        var contract = await _db.Contracts.FirstOrDefaultAsync(c => c.Id == contractId, cancellationToken);
+        if (contract is null)
+        {
+            throw new NotFoundException("Contract not found.");
+        }
+        if (!await _access.CanReadAsync(contract, cancellationToken))
+        {
+            throw new ForbiddenException("You do not have access to this contract.");
+        }
+        if (!ContractAccessRules.CanDeleteDraft(profile, contract))
+        {
+            throw new NotPermittedException("Only the person who created the draft, its owner or an administrator can delete it.");
+        }
+        var blocker = await DraftRules.DeleteBlockerAsync(_db, contract, cancellationToken);
+        if (blocker is not null)
+        {
+            throw new ConflictException(blocker, DraftRules.NotDraft);
+        }
+
+        var id = contract.Id;
+        var documents = await _db.Documents.Where(d => d.ContractId == id).ToListAsync(cancellationToken);
+        var storeKeys = documents.Select(d => d.StoreKey).Where(k => !string.IsNullOrEmpty(k)).Distinct().ToList();
+        _db.DocumentTexts.RemoveRange(await _db.DocumentTexts.Where(t => t.ContractId == id).ToListAsync(cancellationToken));
+        _db.Documents.RemoveRange(documents);
+        _db.Obligations.RemoveRange(await _db.Obligations.Where(o => o.ContractId == id).ToListAsync(cancellationToken));
+        _db.ContractLinks.RemoveRange(await _db.ContractLinks.Where(l => l.FromId == id || l.ToId == id).ToListAsync(cancellationToken));
+        _db.ContractComments.RemoveRange(await _db.ContractComments.Where(c => c.ContractId == id).ToListAsync(cancellationToken));
+        _db.ContractWatchers.RemoveRange(await _db.ContractWatchers.Where(w => w.ContractId == id).ToListAsync(cancellationToken));
+        _db.Reminders.RemoveRange(await _db.Reminders.Where(r => r.ContractId == id).ToListAsync(cancellationToken));
+        _db.ContractTags.RemoveRange(await _db.ContractTags.Where(t => t.ContractId == id).ToListAsync(cancellationToken));
+        _db.CustomFieldValues.RemoveRange(await _db.CustomFieldValues.Where(v => v.ContractId == id).ToListAsync(cancellationToken));
+        _db.ApprovalSteps.RemoveRange(await _db.ApprovalSteps.Where(s => s.ContractId == id).ToListAsync(cancellationToken));
+        _db.ApprovalInstances.RemoveRange(await _db.ApprovalInstances.Where(i => i.ContractId == id).ToListAsync(cancellationToken));
+        _db.Signatories.RemoveRange(await _db.Signatories.Where(s => s.ContractId == id).ToListAsync(cancellationToken));
+        _db.SignatureRequests.RemoveRange(await _db.SignatureRequests.Where(r => r.ContractId == id).ToListAsync(cancellationToken));
+        _db.Notifications.RemoveRange(await _db.Notifications.Where(n => n.ContractId == id).ToListAsync(cancellationToken));
+        _db.Contracts.Remove(contract);
+        var deleted = _audit.Record("contract.deleted",
+            "Deleted draft " + contract.ContractNo + " \"" + contract.Title + "\" (" + contract.CounterpartyName + "), " + documents.Count + " document(s)");
+        deleted.Subject = "Contract: " + contract.ContractNo;
+        await _db.SaveChangesAsync(cancellationToken);
+
+        if (_store is not null)
+        {
+            foreach (var key in storeKeys)
+            {
+                try
+                {
+                    await _store.DeleteAsync(key, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // Best effort: the draft is gone; a file that could not be removed is reported
+                    // by the storage reconciliation as an orphan.
+                }
+            }
+        }
+    }
 
     public static string FormatContractNo(int year, int sequence) =>
         "C-" + year.ToString("0000") + "-" + sequence.ToString("0000");
@@ -548,7 +620,8 @@ public class ContractCommandService
             UpdatedAt = now
         };
         Apply(input, contract, supplierName);
-        if (!ContractAccessRules.CanRead(profile, contract))
+        // Not the draft-creator rule: that one ends when the draft is submitted.
+        if (!ContractAccessRules.CanReadLasting(profile, contract))
         {
             throw new InputValidationException("ownerId",
                 "You would not be able to see this contract after saving. Make yourself owner, delegate or responsible, or use one of your own departments.");

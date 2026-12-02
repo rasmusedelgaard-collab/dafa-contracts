@@ -676,7 +676,7 @@ public class AdminDirectoryService
         foreach (var obligation in plan.Obligations)
         {
             obligation.ResponsibleId = toId;
-            _audit.Record("obligation.updated", "Obligation \"" + obligation.Description + "\" moved to " + reference.UserName(toId) + " (reassignment)", obligation.ContractId);
+            _audit.Record("obligation.updated", "Task or obligation \"" + obligation.Description + "\" moved to " + reference.UserName(toId) + " (reassignment)", obligation.ContractId);
         }
         await _db.SaveChangesAsync(cancellationToken);
         return new ReassignResultDto

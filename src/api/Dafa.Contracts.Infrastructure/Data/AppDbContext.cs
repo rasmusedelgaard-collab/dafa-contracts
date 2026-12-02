@@ -90,10 +90,13 @@ public class AppDbContext : DbContext, IAppDbContext
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         StampVersions();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        // Release 5: administration and settings audit events get their structured from/to changes
+        // here, read from the change tracker just before the save (one place for every service).
+        await Dafa.Contracts.Core.Services.AuditChangeCollector.AttachAsync(this, this, cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -157,6 +160,8 @@ public class AppDbContext : DbContext, IAppDbContext
         {
             e.ToTable("HolidayCovers");
             e.HasIndex(x => x.UserId);
+            // Release 5 (schema step 5)
+            e.Property(x => x.Note).HasMaxLength(300);
         });
         modelBuilder.Entity<Supplier>(e =>
         {
@@ -273,6 +278,10 @@ public class AppDbContext : DbContext, IAppDbContext
             e.HasIndex(x => x.ContractId);
             e.HasIndex(x => x.Action);
             e.HasIndex(x => x.At);
+            // Release 5 (schema step 5)
+            e.Property(x => x.Area).HasMaxLength(20);
+            e.Property(x => x.Subject).HasMaxLength(300);
+            e.HasIndex(x => x.UserId);
         });
         modelBuilder.Entity<OutboxMessage>(e =>
         {
@@ -282,6 +291,11 @@ public class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Subject).HasMaxLength(400);
             e.Property(x => x.Channel).HasMaxLength(20);
             e.HasIndex(x => x.CreatedAt);
+            // Release 5 (schema step 5)
+            e.Property(x => x.Event).HasMaxLength(60);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.Error).HasMaxLength(1000);
+            e.HasIndex(x => x.Status);
         });
         modelBuilder.Entity<ReminderSettings>(e =>
         {
