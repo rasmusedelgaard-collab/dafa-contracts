@@ -22,6 +22,8 @@
 // template categories, e-signature (simulated) for a permitted and a non-permitted user, the logo
 // upload and the dark theme. The alignment fixes add: the owner edits a non-draft contract that has
 // no master counterparty and saves (review finding H2).
+// The register with every column scrolls inside its own frame (never the page), and its quick
+// look opens beneath a clicked row and closes on a second click (desktop).
 //
 // Release 5 adds `journeyR5` (owner feedback round): own vacation cover, cover set by a manager for
 // a team member, a draft on My work, a shared view that its non-creator cannot delete, an audit row
@@ -572,6 +574,27 @@ async function journeyR4(browser, baseUrl, width, height) {
       await chips.getByRole('button', { name: /^Remove Annual value/ }).click();
       await page.waitForFunction(() => !new URL(location.href).searchParams.has('annualValueMin'));
       log(`register: header filter "Annual value from 1,000,000" applied (${before} rows before) and removed with its chip`);
+
+      // 3a. Every column: the table frame scrolls sideways, the page does not. The quick look opens
+      // beneath a clicked row inside the visible part of the frame and closes on a second click.
+      const all = 'contract,contractNo,counterparty,type,entity,department,owner,delegate,responsible,notice,start,end,annualValue,totalValue,status,tags,autoRenew,changeOfControl';
+      await go(`/contracts?cols=${all}`);
+      const frame = page.getByRole('region', { name: 'Contracts (scrolls sideways)' });
+      await frame.waitFor();
+      check((await frame.locator('thead th').count()) === all.split(',').length + 1, 'The register does not show every chosen column.');
+      await frame.evaluate((el) => { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; });
+      const sizes = await frame.evaluate((el) => ({ scrollW: el.scrollWidth, clientW: el.clientWidth, docW: document.documentElement.scrollWidth, vw: window.innerWidth }));
+      check(sizes.scrollW > sizes.clientW && sizes.docW <= sizes.vw, `The register frame does not scroll on its own: ${JSON.stringify(sizes)}`);
+      check((await page.locator('.table__detail').count()) === 0, 'A quick look is open before any click.');
+      const row = frame.locator('tbody tr.table__row--click').nth(1);
+      await row.locator('td').nth(11).click();
+      const detail = frame.locator('.table__detail-inner');
+      await detail.waitFor();
+      const box = await detail.evaluate((el) => { const r = el.getBoundingClientRect(); const f = el.closest('.table-wrap').getBoundingClientRect(); return { left: r.left - f.left, right: r.right - f.right }; });
+      check(Math.abs(box.left) <= 1 && box.right <= 1, `The quick look is not inside the visible part of the frame: ${JSON.stringify(box)}`);
+      await row.locator('td').nth(11).click();
+      await detail.waitFor({ state: 'detached' });
+      log(`register: ${all.split(',').length} columns scroll inside the table (${sizes.scrollW} px in ${sizes.clientW} px); quick look opens beneath the row and closes`);
     }
 
     // 4. Template categories in New contract.

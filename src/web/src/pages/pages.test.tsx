@@ -8,6 +8,8 @@ import { ApiProvider } from '../app/context';
 import { createMockApi, type MockApi } from '../api/mock/mockApi';
 import { USER } from '../api/mock/seed';
 import { ToastProvider } from '../components';
+import { REGISTER_COLUMNS } from '../api/types';
+import { renderApp as renderWithProbe, urlParams } from '../test/renderApp';
 
 function renderApp(path: string, userId = USER.ras): MockApi {
   const api = createMockApi({ today: '2026-11-22', userId });
@@ -80,14 +82,137 @@ describe('Contracts register', () => {
     expect(await screen.findByRole('table', { name: 'Contracts' })).toBeInTheDocument();
   });
 
-  it('reads view and search from the URL and shows the quick look', async () => {
+  it('reads view and search from the URL; the quick look opens beneath a clicked row', async () => {
+    const user = userEvent.setup();
     renderApp('/contracts?view=due90&q=insurance');
     const table = await screen.findByRole('table', { name: 'Contracts' });
     expect(within(table).getAllByRole('row')).toHaveLength(2);
-    const quick = screen.getByRole('complementary', { name: 'Quick look' });
+    expect(screen.queryByRole('region', { name: /^Quick look/ })).not.toBeInTheDocument();
+    await user.click(within(table).getByText('Group insurance programme'));
+    const quick = screen.getByRole('region', { name: 'Quick look: Group insurance programme' });
     expect(within(quick).getByRole('heading', { name: 'Group insurance programme' })).toBeInTheDocument();
     expect(within(quick).getByText('27')).toBeInTheDocument();
     expect(await within(quick).findByText('Auto, 12 months')).toBeInTheDocument();
+    expect(within(quick).getByRole('link', { name: 'Open contract' })).toHaveAttribute('href', expect.stringMatching(/^\/contracts\/.+/));
+  });
+});
+
+describe('Contracts register: quick look beneath the row', () => {
+  const rowOf = (table: HTMLElement, title: string) => within(table).getByText(title, { selector: '.cell-title__btn' }).closest('tr') as HTMLTableRowElement;
+  const quickLooks = () => screen.queryAllByRole('region', { name: /^Quick look/ });
+
+  it('has nothing open at first', async () => {
+    renderWithProbe('/contracts');
+    const table = await screen.findByRole('table', { name: 'Contracts' });
+    expect(within(table).getAllByRole('row').length).toBeGreaterThan(2);
+    expect(quickLooks()).toHaveLength(0);
+    expect(table.querySelector('.table__detail')).toBeNull();
+    for (const b of within(table).getAllByRole('button', { name: /^Preview / })) expect(b).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'Quick look' })).not.toBeInTheDocument();
+  });
+
+  it('opens beneath the clicked row, closes on a second click, and moves to another row', async () => {
+    const user = userEvent.setup();
+    renderWithProbe('/contracts?q=supply');
+    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const titles = within(table).getAllByRole('button', { name: /^Preview / }).map((b) => b.textContent ?? '');
+    expect(titles.length).toBeGreaterThan(1);
+    const [first, second] = titles as [string, string];
+
+    // A click anywhere on the row (here its status cell) opens the quick look directly beneath it.
+    const row1 = rowOf(table, first);
+    await user.click(row1.cells[row1.cells.length - 1] as HTMLElement);
+    const quick = screen.getByRole('region', { name: `Quick look: ${first}` });
+    expect(row1.nextElementSibling).toContainElement(quick);
+    expect(within(row1).getByRole('button', { name: `Preview ${first}` })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(row1).getByRole('button', { name: `Preview ${first}` })).toHaveAttribute('aria-controls', row1.nextElementSibling?.id);
+    expect(urlParams().get('sel')).toBeTruthy();
+
+    // A second click on the same row closes it and removes `sel`.
+    await user.click(row1.cells[row1.cells.length - 1] as HTMLElement);
+    expect(quickLooks()).toHaveLength(0);
+    expect(urlParams().has('sel')).toBe(false);
+
+    // Another row: one open at a time.
+    await user.click(row1.cells[row1.cells.length - 1] as HTMLElement);
+    const row2 = rowOf(table, second);
+    await user.click(within(row2).getByRole('button', { name: `Preview ${second}` }));
+    expect(quickLooks()).toHaveLength(1);
+    expect(row2.nextElementSibling).toContainElement(screen.getByRole('region', { name: `Quick look: ${second}` }));
+    expect(within(row1).getByRole('button', { name: `Preview ${first}` })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('works from the keyboard: Enter opens, Escape closes and keeps focus on the title', async () => {
+    const user = userEvent.setup();
+    renderWithProbe('/contracts?q=supply');
+    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const button = within(table).getAllByRole('button', { name: /^Preview / })[0] as HTMLElement;
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(quickLooks()).toHaveLength(1);
+    // Escape from inside the quick look closes it too.
+    within(quickLooks()[0] as HTMLElement).getByRole('link', { name: 'Open contract' }).focus();
+    await user.keyboard('{Escape}');
+    expect(quickLooks()).toHaveLength(0);
+    expect(button).toHaveFocus();
+    await user.keyboard(' ');
+    expect(quickLooks()).toHaveLength(1);
+    await user.keyboard('{Escape}');
+    expect(quickLooks()).toHaveLength(0);
+  });
+
+  it('a checkbox click selects the row without opening the quick look', async () => {
+    const user = userEvent.setup();
+    renderWithProbe('/contracts');
+    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const box = within(table).getAllByRole('checkbox', { name: /^Select (?!all)/ })[0] as HTMLElement;
+    await user.click(box);
+    expect(box).toBeChecked();
+    expect(quickLooks()).toHaveLength(0);
+    expect(urlParams().has('sel')).toBe(false);
+  });
+
+  it('opens from `sel` in the URL (back and refresh keep it)', async () => {
+    const api = createMockApi({ today: '2026-11-22' });
+    const c = api.db.contracts.find((x) => x.title === 'Group insurance programme')!;
+    renderWithProbe(`/contracts?sel=${c.id}`);
+    expect(await screen.findByRole('region', { name: 'Quick look: Group insurance programme' })).toBeInTheDocument();
+  });
+
+  it('with every column chosen, shows every header inside a frame that scrolls sideways', async () => {
+    // jsdom does no layout: give the table frame a width, as a 1440 px screen would.
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('table-wrap') ? 1170 : 0; } });
+    try {
+      const cols = [...REGISTER_COLUMNS, 'cf.erpVendorNo', 'cf.riskLevel'];
+      renderWithProbe(`/contracts?cols=${cols.join(',')}`);
+      const frame = await screen.findByRole('region', { name: 'Contracts (scrolls sideways)' });
+      expect(frame).toHaveAttribute('tabindex', '0');
+      const table = within(frame).getByRole('table', { name: 'Contracts' });
+      const headers = within(table).getAllByRole('columnheader');
+      // The checkbox column plus every chosen column.
+      expect(headers).toHaveLength(cols.length + 1);
+      expect(headers.map((h) => h.textContent?.trim())).toEqual(expect.arrayContaining(['Contract', 'Contract no.', 'Counterparty', 'Delegate', 'Responsible', 'Change of control', 'ERP vendor no.', 'Risk level']));
+      // Every column keeps its minimum width, so the table is wider than its frame.
+      expect(parseFloat(table.style.width)).toBeGreaterThan(1170);
+      for (const col of table.querySelectorAll('col')) expect(parseFloat((col as HTMLElement).style.width)).toBeGreaterThanOrEqual(44);
+    } finally {
+      if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width);
+    }
+  });
+
+  it('with the default columns the table fits its frame and does not scroll', async () => {
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('table-wrap') ? 1170 : 0; } });
+    try {
+      renderWithProbe('/contracts');
+      const table = await screen.findByRole('table', { name: 'Contracts' });
+      await waitFor(() => expect(table.style.width).toBe('1170px'));
+      expect(screen.queryByRole('region', { name: 'Contracts (scrolls sideways)' })).not.toBeInTheDocument();
+    } finally {
+      if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width);
+    }
   });
 });
 

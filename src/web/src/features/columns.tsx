@@ -87,6 +87,34 @@ export function PersonLink({ id, name, initials, avatar }: { id: string | null |
   );
 }
 
+/**
+ * Sizes for tables with `fit` layout (the register): the narrowest a column may get with its header
+ * (sort arrow and filter button included) still readable, and its share of spare width. Text
+ * columns grow; dates, amounts and pills keep their size. The default columns of a 1024 px screen
+ * (contract, entity, owner, notice, status) fit without scrolling.
+ */
+const FIT: Record<string, { minWidth: number; grow?: number }> = {
+  contract: { minWidth: 190, grow: 3 },
+  contractNo: { minWidth: 150 },
+  counterparty: { minWidth: 160, grow: 1.5 },
+  type: { minWidth: 130, grow: 1 },
+  entity: { minWidth: 130, grow: 1.5 },
+  department: { minWidth: 150, grow: 1 },
+  owner: { minWidth: 140, grow: 1.5 },
+  delegate: { minWidth: 140, grow: 1 },
+  responsible: { minWidth: 150, grow: 1 },
+  notice: { minWidth: 130 },
+  start: { minWidth: 120 },
+  end: { minWidth: 120 },
+  annualValue: { minWidth: 150 },
+  totalValue: { minWidth: 140 },
+  status: { minWidth: 110 },
+  tags: { minWidth: 160, grow: 1.5 },
+  autoRenew: { minWidth: 120 },
+  changeOfControl: { minWidth: 180 },
+};
+const FIT_CUSTOM = { minWidth: 160, grow: 1 };
+
 export interface ColumnOptions {
   /** Renders the title cell (the register uses a preview button). */
   title?: (r: ContractListItem) => React.ReactNode;
@@ -100,7 +128,7 @@ export function contractColumns(keys: RegisterColumn[], opts: ColumnOptions = {}
     if (key.startsWith('cf.')) {
       const def = opts.customFields?.find((d) => `cf.${d.key}` === key);
       if (!def) continue;
-      out.push({ key, header: def.label, width: '140px', render: (r) => <span className="cell-clip">{displayValue(def, r.customFields?.[def.key], opts.lookups, formatDate)}</span> });
+      out.push({ key, header: def.label, width: '140px', ...FIT_CUSTOM, render: (r) => <span className="cell-clip">{displayValue(def, r.customFields?.[def.key], opts.lookups, formatDate)}</span> });
       continue;
     }
     const header = COLUMN_LABELS[key] ?? key;
@@ -182,7 +210,7 @@ export function contractColumns(keys: RegisterColumn[], opts: ColumnOptions = {}
         col = { key, header, width: '96px', render: (r) => (r.changeOfControl === null || r.changeOfControl === undefined ? '–' : r.changeOfControl ? 'Yes' : 'No') };
         break;
     }
-    if (col) out.push(col);
+    if (col) out.push({ ...col, ...FIT[key] });
   }
   return out;
 }

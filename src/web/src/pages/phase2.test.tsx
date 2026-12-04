@@ -340,7 +340,9 @@ describe('phase 1 gaps and backend contract changes', () => {
     const api = createMockApi({ today: TODAY, userId: USER.emm });
     const get = vi.spyOn(api, 'getContract');
     renderWith(api, '/contracts');
-    await screen.findByRole('complementary', { name: 'Quick look' });
+    const table = await screen.findByRole('table', { name: 'Contracts' });
+    await userEvent.setup().click(within(table).getAllByRole('button', { name: /^Preview / })[0] as HTMLElement);
+    await screen.findByRole('region', { name: /^Quick look: / });
     await waitFor(() => expect(get).toHaveBeenCalled());
     for (const call of get.mock.calls) expect(call[1]).toEqual({ peek: true });
   });
