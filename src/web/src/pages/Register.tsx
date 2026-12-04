@@ -36,6 +36,10 @@ const SORTS: { value: ContractSort; label: string }[] = [
 
 const isView = (v: string | null): v is ContractView => VIEWS.some((x) => x.value === v);
 
+/** The id of a contract's detail row (the quick look beneath its row). */
+const peekId = (id: string) => `contract-peek-${id}`;
+
+/** Quick look: opens beneath the clicked row, laid out across the visible width of the table. */
 function QuickLook({ item }: { item: ContractListItem }) {
   const api = useApi();
   const detail = useQuery({ queryKey: qk.contractPeek(item.id), queryFn: () => api.getContract(item.id, { peek: true }) });
@@ -43,18 +47,16 @@ function QuickLook({ item }: { item: ContractListItem }) {
   const tone = noticeTone(item.daysToNotice);
   const pending = <Skeleton width={90} height={16} />;
   return (
-    <Card as="aside" aria-label="Quick look" className="quick split__aside">
-      <div className="stack" style={{ gap: 6 }}>
-        <span className="eyebrow" style={{ color: 'var(--primary)', opacity: 1, letterSpacing: '0.06em' }}>
-          Quick look
-        </span>
-        <h2 style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>{item.title}</h2>
-        <span className="secondary">
+    <section className="peek" aria-label={`Quick look: ${item.title}`}>
+      <div className="peek__head">
+        <span className="eyebrow peek__eyebrow">Quick look</span>
+        <h2 className="peek__title">{item.title}</h2>
+        <span className="secondary peek__sub">
           {item.counterparty} · {item.entityName}
         </span>
       </div>
-      <div className="quick__days">
-        <span className={`quick__n fg-${tone}`}>{item.daysToNotice === null ? '–' : Math.abs(item.daysToNotice)}</span>
+      <div className="peek__days">
+        <span className={`peek__n fg-${tone}`}>{item.daysToNotice === null ? '–' : Math.abs(item.daysToNotice)}</span>
         {item.daysToNotice === null ? (
           <span>{item.missingData.includes('Notice period') ? 'No notice deadline: the notice period is missing' : ['NoticeGiven', 'Expired', 'Terminated'].includes(item.status) ? `No notice deadline: ${statusLabel(item.status).toLowerCase()}` : 'No notice deadline'}</span>
         ) : (
@@ -65,7 +67,7 @@ function QuickLook({ item }: { item: ContractListItem }) {
           </span>
         )}
       </div>
-      <dl className="dl-grid">
+      <dl className="peek__facts">
         <div className="kv">
           <dt className="kv__k">Annual value</dt>
           <dd className="kv__v">{formatMoneyCompact(item.annualValue, item.currency)}</dd>
@@ -91,12 +93,12 @@ function QuickLook({ item }: { item: ContractListItem }) {
           <dd className="kv__v">{item.contractNo}</dd>
         </div>
       </dl>
-      {item.tags?.length ? <TagList tags={item.tags} max={6} /> : null}
-      {item.missingData.length > 0 ? <p className="banner tone-amber">Missing: {item.missingData.join(', ').toLowerCase()}</p> : null}
-      <ButtonLink to={`/contracts/${item.id}`} block>
-        Open contract
-      </ButtonLink>
-    </Card>
+      <div className="peek__actions">
+        {item.tags?.length ? <TagList tags={item.tags} max={6} /> : null}
+        {item.missingData.length > 0 ? <p className="banner tone-amber">Missing: {item.missingData.join(', ').toLowerCase()}</p> : null}
+        <ButtonLink to={`/contracts/${item.id}`}>Open contract</ButtonLink>
+      </div>
+    </section>
   );
 }
 
@@ -120,8 +122,6 @@ export function Register() {
   const budget = useColumnBudget();
   const [choosing, setChoosing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  // With many columns the table needs the full width: the quick look is left out (double-click or the title opens the contract).
-  const wide = false;
 
   const view: ContractView = isView(params.get('view')) ? (params.get('view') as ContractView) : 'all';
   const q = params.get('q') ?? '';
@@ -190,7 +190,8 @@ export function Register() {
     if (pastEnd) update({ page: pages <= 1 ? null : String(pages) }, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pastEnd, pages]);
-  const peek = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
+  // The row whose quick look is open beneath it (`sel` in the URL). None by default; a phone has none.
+  const peek = phone ? null : (items.find((i) => i.id === selectedId) ?? null);
   // Filters without a select of their own in the toolbar get a breadcrumb; its "without" is the whole filter minus that chip.
   const extraChips = chipsOf(parsed, lookups, { tags: Object.fromEntries(config.tags.map((t) => [t.id, t.name])), customFields: Object.fromEntries(config.customFields.map((d) => [d.key, d.label])) }).filter((c) => c.id !== 'q' && !/^(entityId|departmentId|typeId|status):/.test(c.id));
   const hasFilters = !!(q || view !== 'all' || Object.keys(parsed).some((k) => k !== 'q' && k !== 'includeEnded'));
@@ -203,14 +204,15 @@ export function Register() {
   };
 
   const pick = (row: ContractListItem) => {
-    // Under 720px there is no quick look panel: go straight to the contract.
+    // Under 720px there is no quick look: go straight to the contract.
     if (phone) navigate(`/contracts/${row.id}`);
-    else update({ sel: row.id }, true);
+    // One quick look at a time: a click opens it beneath the row, a second click on that row closes it.
+    else update({ sel: peek?.id === row.id ? null : row.id }, true);
   };
 
   const titleCell = (r: ContractListItem) => (
     <div className="cell-title">
-      <button type="button" className="cell-title__btn" title={r.title} aria-label={`${phone ? 'Open' : 'Preview'} ${r.title}`} onClick={(e) => { e.stopPropagation(); pick(r); }} onDoubleClick={() => navigate(`/contracts/${r.id}`)}>
+      <button type="button" className="cell-title__btn" title={r.title} aria-label={`${phone ? 'Open' : 'Preview'} ${r.title}`} aria-expanded={phone ? undefined : peek?.id === r.id} aria-controls={peek?.id === r.id ? peekId(r.id) : undefined} onClick={(e) => { e.stopPropagation(); pick(r); }} onDoubleClick={() => navigate(`/contracts/${r.id}`)}>
         {r.title}
       </button>
       <span className="caption cell-title__meta" title={`${r.counterparty} · ${r.typeName}`}>
@@ -372,41 +374,50 @@ export function Register() {
         />
       ) : null}
 
-      <div className="split">
-        <Card clip className="split__main split__main--wide register-card" style={{ gap: 0 }}>
-          {list.isLoading ? (
-            <SkeletonRows rows={8} label="Loading contracts" />
-          ) : list.isError ? (
-            <ErrorState text="The contracts could not be loaded." onRetry={() => void list.refetch()} />
-          ) : items.length === 0 ? (
-            <EmptyState
-              icon="search"
-              title={hasFilters ? 'No contracts match these filters' : 'No contracts yet'}
-              text={hasFilters ? 'Try another view, or clear the search and filters.' : 'Contracts you have access to show up here.'}
-              action={hasFilters ? <Button variant="secondary" size="md" onClick={clear}>Clear filters</Button> : undefined}
-            />
-          ) : (
-            <>
-              <div style={{ opacity: list.isPlaceholderData ? 0.6 : 1 }} aria-busy={list.isPlaceholderData}>
-                <Table fixed caption="Contracts" columns={columns} rows={items} rowKey={(r) => r.id} sort={sort} onSort={(s) => update({ sort: s === 'notice' ? null : s })} onRowClick={pick} selectedKey={peek?.id} />
-              </div>
-              <div className="pager">
-                <span aria-live="polite">
-                  {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
-                </span>
-                <div className="spacer" />
-                <Button variant="secondary" size="sm" icon="chevronLeft" disabled={page <= 1} onClick={() => update({ page: page - 1 <= 1 ? null : String(page - 1), sel: null }, true)}>
-                  Previous
-                </Button>
-                <Button variant="secondary" size="sm" disabled={page >= pages} onClick={() => update({ page: String(page + 1), sel: null }, true)}>
-                  Next
-                </Button>
-              </div>
-            </>
-          )}
-        </Card>
-        {peek && !wide ? <QuickLook key={peek.id} item={peek} /> : null}
-      </div>
+      <Card clip className="register-card">
+        {list.isLoading ? (
+          <SkeletonRows rows={8} label="Loading contracts" />
+        ) : list.isError ? (
+          <ErrorState text="The contracts could not be loaded." onRetry={() => void list.refetch()} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon="search"
+            title={hasFilters ? 'No contracts match these filters' : 'No contracts yet'}
+            text={hasFilters ? 'Try another view, or clear the search and filters.' : 'Contracts you have access to show up here.'}
+            action={hasFilters ? <Button variant="secondary" size="md" onClick={clear}>Clear filters</Button> : undefined}
+          />
+        ) : (
+          <>
+            <div style={{ opacity: list.isPlaceholderData ? 0.6 : 1 }} aria-busy={list.isPlaceholderData}>
+              <Table
+                fixed
+                fit={!phone}
+                stickyColumns={phone ? 0 : 2}
+                caption="Contracts"
+                columns={columns}
+                rows={items}
+                rowKey={(r) => r.id}
+                sort={sort}
+                onSort={(s) => update({ sort: s === 'notice' ? null : s })}
+                onRowClick={pick}
+                expandable={phone ? undefined : { key: peek?.id ?? null, id: peekId, render: (r) => <QuickLook key={r.id} item={r} />, onClose: () => update({ sel: null }, true) }}
+              />
+            </div>
+            <div className="pager">
+              <span aria-live="polite">
+                {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
+              </span>
+              <div className="spacer" />
+              <Button variant="secondary" size="sm" icon="chevronLeft" disabled={page <= 1} onClick={() => update({ page: page - 1 <= 1 ? null : String(page - 1), sel: null }, true)}>
+                Previous
+              </Button>
+              <Button variant="secondary" size="sm" disabled={page >= pages} onClick={() => update({ page: String(page + 1), sel: null }, true)}>
+                Next
+              </Button>
+            </div>
+          </>
+        )}
+      </Card>
       {apiMode === 'mock' ? <p className="caption">Sample data.<span className="hide-phone"> Select a row to preview it.</span></p> : null}
     </div>
   );

@@ -243,3 +243,7 @@
 - FE: Inline forms align with CSS subgrid where the browser has it, with a top-aligned fallback elsewhere.
 - FE: "Obligations" is "Tasks and obligations" in every text a user reads; one item is "task or obligation". API names are unchanged.
 - FE: The mock's `dev/login` returns the same `Me` as `me` (release 4 and 5 fields), as the app uses the login answer as `me`.
+
+## Frontend fix: register columns and quick look (2026-12-04)
+- FE: The register quick look is a detail row beneath the clicked row, not a side panel, so the table always has the full width. One open at a time, none by default, kept in `sel`. Its content is as wide as the visible part of the table frame and pinned to its left edge when the table scrolls sideways.
+- FE: Register columns have a minimum width and a share of spare width instead of percentages (`fit` layout of `Table`, sized from the measured frame width). The table fills the width while the columns fit at their minimum and scrolls inside its own frame past that; the page never scrolls sideways. The checkbox and Contract columns stay in view while it scrolls. Other tables keep their layout.

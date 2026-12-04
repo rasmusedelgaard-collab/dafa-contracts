@@ -541,6 +541,46 @@
 .table__row--selected:hover {
   background: var(--tint-2);
 }
+/* Fit layout (register): the columns fill the width while they fit at their minimum width; past
+   that the frame scrolls sideways (the page never does). The frame is a focusable region then. */
+.table-wrap--scrolls:focus-visible {
+  outline-offset: -2px;
+}
+/* Detail row (quick look) beneath an open row: one cell across the table, its content kept to the
+   visible width of the frame (--table-view) and pinned to its left edge while the table scrolls. */
+.table__row--open > td {
+  border-bottom-color: transparent;
+}
+.table tr.table__detail > td {
+  padding: 0;
+  overflow: visible;
+  background: var(--tint-2);
+}
+.table__detail-inner {
+  position: sticky;
+  left: 0;
+  width: var(--table-view, 100%);
+  box-sizing: border-box;
+}
+/* Leading columns (checkbox, title) stay in view while the table scrolls sideways. Their cells
+   paint their own background (the tokens are opaque in both themes) so others pass under them. */
+@media (min-width: 721px) {
+  .table__sticky {
+    position: sticky;
+    z-index: 1;
+    background: var(--surface);
+  }
+  .table__row--click:hover > .table__sticky {
+    background: var(--row-hover);
+  }
+  .table__row--selected > .table__sticky,
+  .table__row--selected:hover > .table__sticky {
+    background: var(--tint-2);
+  }
+  .table-wrap--scrolls .table__sticky--edge {
+    box-shadow: inset -1px 0 0 var(--hairline);
+  }
+}
 .table__sort {
   display: inline-flex;
   align-items: center;
