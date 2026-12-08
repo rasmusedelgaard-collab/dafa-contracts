@@ -481,13 +481,13 @@ public class ContractCommandService
             if (input.CustomFields is not null || existing is null)
             {
                 var parsed = await customFields.ValidateAsync(
-                    input.CustomFields ?? new Dictionary<string, System.Text.Json.JsonElement>(), input.TypeId.Value, errors, checkRequired, cancellationToken);
+                    input.CustomFields ?? new Dictionary<string, System.Text.Json.JsonElement>(), input.TypeId.Value, input.DepartmentId ?? existing?.DepartmentId ?? Guid.Empty, errors, checkRequired, cancellationToken);
                 customValues?.AddRange(parsed);
             }
             else if (checkRequired && existing is not null)
             {
                 // customFields omitted on a Draft update: the stored values must satisfy the required fields.
-                var probe = new Contract { Id = existing.Id, TypeId = input.TypeId.Value };
+                var probe = new Contract { Id = existing.Id, TypeId = input.TypeId.Value, DepartmentId = input.DepartmentId ?? existing.DepartmentId };
                 await customFields.CheckStoredRequiredAsync(probe, errors, cancellationToken);
             }
         }

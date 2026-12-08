@@ -133,6 +133,8 @@ import type {
   SyncSource,
   SyncSourceInput,
   SyncTestResult,
+  PaymentTerm,
+  PaymentTermInput,
   Tag,
   TagInput,
   TagRef,
@@ -405,6 +407,12 @@ export interface Api {
     createTag(input: TagInput): Promise<Tag>;
     updateTag(id: Id, input: TagInput): Promise<Tag>;
     deleteTag(id: Id): Promise<void>;
+
+    /** Payment terms master data (December 2026). Contracts keep the chosen name as text. */
+    getPaymentTerms(): Promise<PaymentTerm[]>;
+    createPaymentTerm(input: PaymentTermInput): Promise<PaymentTerm>;
+    updatePaymentTerm(id: Id, input: PaymentTermInput): Promise<PaymentTerm>;
+    deletePaymentTerm(id: Id): Promise<void>;
 
     getUsers(query?: { q?: string; active?: boolean }): Promise<AdminUser[]>;
     createUser(input: AdminUserInput): Promise<AdminUser>;

@@ -40,6 +40,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<AdminDirectoryService>();
         services.AddScoped<CounterpartyService>();
         services.AddScoped<ImportService>();
+        services.AddScoped<PaymentTermService>();
         services.AddScoped<SyncService>();
         services.AddScoped<DocumentTextIndexer>();
         services.AddScoped<DigestService>();

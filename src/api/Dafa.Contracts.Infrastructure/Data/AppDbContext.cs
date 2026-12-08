@@ -45,6 +45,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<ContractTypeFieldRule> FieldRules => Set<ContractTypeFieldRule>();
     public DbSet<CurrencyDefinition> Currencies => Set<CurrencyDefinition>();
     public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();
     public DbSet<ContractTag> ContractTags => Set<ContractTag>();
     public DbSet<ImportFile> ImportFiles => Set<ImportFile>();
     public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
@@ -372,6 +373,15 @@ public class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Code).HasMaxLength(3);
             e.Property(x => x.Name).HasMaxLength(100);
             e.Property(x => x.RateToDkk).HasPrecision(18, 6);
+        });
+        modelBuilder.Entity<PaymentTerm>(e =>
+        {
+            e.ToTable("PaymentTerms");
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Source).HasMaxLength(20);
+            e.HasIndex(x => x.Name).IsUnique();
+            e.HasIndex(x => x.Code);
         });
         modelBuilder.Entity<Tag>(e =>
         {

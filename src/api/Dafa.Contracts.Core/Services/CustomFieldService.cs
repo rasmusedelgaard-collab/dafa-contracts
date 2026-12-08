@@ -59,6 +59,7 @@ public class CustomFieldService
 
     public static List<string> ReadOptions(CustomFieldDefinition definition) => JsonDefaults.ReadList<string>(definition.OptionsJson);
     public static List<Guid> ReadTypeIds(CustomFieldDefinition definition) => JsonDefaults.ReadList<Guid>(definition.ContractTypeIdsJson);
+    public static List<Guid> ReadDepartmentIds(CustomFieldDefinition definition) => JsonDefaults.ReadList<Guid>(definition.DepartmentIdsJson);
 
     public static CustomFieldDefDto ToDto(CustomFieldDefinition definition) => new()
     {
@@ -67,6 +68,7 @@ public class CustomFieldService
         Label = definition.Label,
         Type = definition.FieldType.ToString(),
         ContractTypeIds = ReadTypeIds(definition),
+        DepartmentIds = ReadDepartmentIds(definition),
         Required = definition.Required,
         HelpText = definition.HelpText,
         Order = definition.SortOrder,
@@ -140,6 +142,12 @@ public class CustomFieldService
             if (!await _db.ContractTypes.AnyAsync(t => t.Id == typeId, cancellationToken))
                 ContractValidator.Add(errors, "contractTypeIds", "Unknown contract type.");
         }
+        var departmentIds = (input.DepartmentIds ?? new List<Guid>()).Distinct().ToList();
+        foreach (var departmentId in departmentIds)
+        {
+            if (!await _db.Departments.AnyAsync(d => d.Id == departmentId, cancellationToken))
+                ContractValidator.Add(errors, "departmentIds", "Unknown department.");
+        }
         if (input.HelpText is not null && input.HelpText.Length > 500)
             ContractValidator.Add(errors, "helpText", "Help text can be at most 500 characters.");
         if (errors.Count > 0)
@@ -179,6 +187,7 @@ public class CustomFieldService
         definition.FieldType = type;
         definition.Label = label;
         definition.ContractTypeIdsJson = JsonDefaults.Write(typeIds);
+        definition.DepartmentIdsJson = JsonDefaults.Write(departmentIds);
         definition.Required = input.Required ?? false;
         definition.HelpText = string.IsNullOrWhiteSpace(input.HelpText) ? null : input.HelpText.Trim();
         if (input.Order is not null)
@@ -439,7 +448,7 @@ public class CustomFieldService
     /// Required fields are only checked when <paramref name="checkRequired"/> (create, Draft update).
     /// </summary>
     public async Task<List<ParsedCustomValue>> ValidateAsync(
-        Dictionary<string, JsonElement> input, Guid typeId, Dictionary<string, string[]> errors, bool checkRequired,
+        Dictionary<string, JsonElement> input, Guid typeId, Guid departmentId, Dictionary<string, string[]> errors, bool checkRequired,
         CancellationToken cancellationToken = default)
     {
         var all = await _db.CustomFieldDefinitions.AsNoTracking().ToListAsync(cancellationToken);
@@ -459,9 +468,9 @@ public class CustomFieldService
                 ContractValidator.Add(errors, field, definition.Label + " is no longer in use.");
                 continue;
             }
-            if (!ReferenceData.Applies(definition, typeId))
+            if (!ReferenceData.Applies(definition, typeId, departmentId))
             {
-                ContractValidator.Add(errors, field, definition.Label + " does not apply to this contract type.");
+                ContractValidator.Add(errors, field, definition.Label + (ReferenceData.Applies(definition, typeId) ? " does not apply to this department." : " does not apply to this contract type."));
                 continue;
             }
             var error = ParseJson(definition, pair.Value, currencies, out var parsed);
@@ -482,7 +491,7 @@ public class CustomFieldService
             result.Add(parsed);
         }
         // Keys not given are cleared: every other applicable field is stored as empty.
-        foreach (var definition in all.Where(d => d.IsActive && ReferenceData.Applies(d, typeId)))
+        foreach (var definition in all.Where(d => d.IsActive && ReferenceData.Applies(d, typeId, departmentId)))
         {
             if (!input.ContainsKey(definition.Key))
             {
@@ -491,7 +500,7 @@ public class CustomFieldService
         }
         if (checkRequired)
         {
-            foreach (var definition in all.Where(d => d.IsActive && d.Required && ReferenceData.Applies(d, typeId)))
+            foreach (var definition in all.Where(d => d.IsActive && d.Required && ReferenceData.Applies(d, typeId, departmentId)))
             {
                 var value = result.FirstOrDefault(r => r.Definition.Id == definition.Id);
                 var sentBad = input.ContainsKey(definition.Key) && value is null;
@@ -508,7 +517,7 @@ public class CustomFieldService
     public async Task CheckStoredRequiredAsync(Contract contract, Dictionary<string, string[]> errors, CancellationToken cancellationToken = default)
     {
         var required = (await _db.CustomFieldDefinitions.AsNoTracking().Where(d => d.IsActive && d.Required).ToListAsync(cancellationToken))
-            .Where(d => ReferenceData.Applies(d, contract.TypeId))
+            .Where(d => ReferenceData.Applies(d, contract.TypeId, contract.DepartmentId))
             .ToList();
         if (required.Count == 0)
         {

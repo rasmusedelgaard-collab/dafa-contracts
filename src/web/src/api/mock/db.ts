@@ -308,6 +308,8 @@ export interface Db {
   // ----- Release 3 -----
   currencyTable: Currency[];
   tags: TagRec[];
+  /** Payment terms master data (December 2026); created on first use by `paymentTermsOf`. */
+  paymentTerms?: import('./paymentTerms').PaymentTermRec[];
   watchers: { contractId: Id; userId: Id }[];
   comments: CommentRec[];
   notifications: NotificationRec[];

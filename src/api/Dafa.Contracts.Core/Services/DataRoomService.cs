@@ -64,7 +64,7 @@ public class DataRoomService
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
         if (!PersonalService.CanExportDataRoom(profile))
         {
-            throw new ForbiddenException("Data room exports are for administrators, group management and entity management.");
+            throw new ForbiddenException("Data room exports are for administrators only.");
         }
         return profile;
     }

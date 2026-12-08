@@ -9,7 +9,7 @@ namespace Dafa.Contracts.Core.Domain;
 public enum CustomFieldType { Text, Number, Money, Date, YesNo, Choice, MultiChoice, Person }
 
 /// <summary>API names: counterparties, users, contracts.</summary>
-public enum ImportKind { Counterparties, Users, Contracts }
+public enum ImportKind { Counterparties, Users, Contracts, PaymentTerms }
 
 /// <summary>
 /// CreateOnly: a row matching an existing record is an error. CreateAndUpdate: matching records are
@@ -58,6 +58,8 @@ public class CustomFieldDefinition
     public CustomFieldType FieldType { get; set; }
     /// <summary>JSON array of contract type ids; empty or null = every type.</summary>
     public string? ContractTypeIdsJson { get; set; }
+    /// <summary>JSON array of department ids; empty or null = every department (December 2026).</summary>
+    public string? DepartmentIdsJson { get; set; }
     public bool Required { get; set; }
     public string? HelpText { get; set; }
     public int SortOrder { get; set; }

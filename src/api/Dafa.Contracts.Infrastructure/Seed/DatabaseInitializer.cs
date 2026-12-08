@@ -397,6 +397,23 @@ public class DatabaseInitializer
                 });
             }
         }
+        if (!await _db.PaymentTerms.AnyAsync(cancellationToken))
+        {
+            // A starter list (December 2026); administrators replace it from Settings, a file or the ERP.
+            var termOrder = 0;
+            foreach (var (code, name, days) in new (string, string, int?)[]
+            {
+                ("N14", "Net 14 days", 14), ("N30", "Net 30 days", 30), ("N45", "Net 45 days", 45), ("N60", "Net 60 days", 60),
+                ("N90", "Net 90 days", 90), ("EOM30", "30 days end of month", 30), ("PRE", "Prepayment", 0)
+            })
+            {
+                _db.PaymentTerms.Add(new PaymentTerm
+                {
+                    Id = SeedIds.For("paymentTerm:" + code), Code = code, Name = name, Days = days, IsActive = true,
+                    SortOrder = termOrder++, Source = "Manual", UpdatedAt = _clock.UtcNow
+                });
+            }
+        }
         if (!await _db.Templates.AnyAsync(cancellationToken))
         {
             AddTemplate("Supply agreement", "Standard DAFA supply agreement for direct materials.", "Supply agreement.docx", SeedNames.TypeDirect, SupplyAgreementLines);

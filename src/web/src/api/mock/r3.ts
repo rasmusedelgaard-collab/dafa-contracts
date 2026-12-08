@@ -10,6 +10,8 @@ import {
   type AdminUser,
   type AppConfig,
   type AppSettings,
+  type PaymentTerm,
+  type PaymentTermInput,
   type BulkResult,
   type Comment,
   type ContractComparison,
@@ -57,6 +59,7 @@ import { filterRows, matchesFilter, pageRows, sortRows, toCsv, type RegisterRow 
 import { EVENT_DEFS } from './seedR3';
 import { makeZip } from './zip';
 import { localStore } from '../../lib/storage';
+import { checkTerm, paymentTermsOf, sortTerms } from './paymentTerms';
 
 export interface MockCtx {
   db: Db;
@@ -160,7 +163,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   ];
   const entityName = (id: Id) => ctx.nameOf(db.entities, id);
   const isLive = (c: ContractRec) => c.status === 'Active' || c.status === 'NoticeGiven';
-  const canExportDataRoom = (u: UserRec) => isAdmin(u) || u.isGroupManagement || u.managedEntityIds.length > 0;
+  const canExportDataRoom = (u: UserRec) => isAdmin(u);
   const activeCustomFields = () => db.customFields.filter((d) => d.isActive).sort((a, b) => a.order - b.order);
 
   function scopeLabel(u: UserRec): string {
@@ -319,6 +322,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       contracts: db.contracts,
       currencies: db.currencyTable.filter((c) => c.isActive).map((c) => c.code),
       tags: db.tags,
+      paymentTerms: paymentTermsOf(db, ctx.now()),
       customFields: db.customFields,
       fieldRules: db.fieldRules,
       today: ctx.today(),
@@ -469,6 +473,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       }
       if (kind === 'counterparties') applyCounterparty(p.data, a === 'Update' ? p.matchId : null, source === 'Sync' ? 'PowerBi' : 'Import');
       else if (kind === 'users') applyUser(p.data, a === 'Update' ? p.matchId : null);
+      else if (kind === 'payment-terms') applyPaymentTerm(p.data, a === 'Update' ? p.matchId : null);
       else applyContract(p.data, a === 'Update' ? p.matchId : null, options, fileName, actor);
       if (a === 'Create') result.created += 1;
       else result.updated += 1;
@@ -509,7 +514,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   function checkSyncInput(input: SyncSourceInput): void {
     const errors: Record<string, string[]> = {};
     if (!input.name?.trim()) errors.name = ['Required'];
-    if (!['counterparties', 'users', 'contracts'].includes(input.target)) errors.target = ['Required'];
+    if (!['counterparties', 'users', 'contracts', 'payment-terms'].includes(input.target)) errors.target = ['Required'];
     if (input.kind === 'PowerBi') {
       const p = input.powerBi;
       if (!p?.workspaceId?.trim()) errors['powerBi.workspaceId'] = ['Required'];
@@ -606,6 +611,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     if (choice && (opts.length === 0 || opts.some((o) => !o || o.length > 80) || new Set(opts.map((o) => o.toLowerCase())).size !== opts.length)) errors.options = ['Add at least one option; options must be unique'];
     if (!choice && opts.length > 0) errors.options = ['Only choice fields have options'];
     for (const t of input.contractTypeIds ?? []) if (!byId(db.contractTypes, t)) errors.contractTypeIds = ['Unknown contract type'];
+    for (const x of input.departmentIds ?? []) if (!byId(db.departments, x)) errors.departmentIds = ['Unknown department'];
     if (Object.keys(errors).length) throw invalidFields(errors);
   }
   const valuesOf = (key: string) => db.contracts.map((c) => c.customFields[key]).filter((v) => !isEmptyValue(v));
@@ -1102,7 +1108,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     createDataRoomExport: (input) =>
       run(() => {
         const u = ctx.me();
-        if (!canExportDataRoom(u)) throw forbidden('Data room exports are for administrators, group management and entity management.');
+        if (!canExportDataRoom(u)) throw forbidden('Data room exports are for administrators only.');
         const name = input?.name?.trim();
         if (!name || name.length > 80) throw invalid('Enter a name of at most 80 characters.', { name: ['Required'] });
         if (!['All', 'MainOnly', 'None'].includes(input.documents) || !['Latest', 'All'].includes(input.versions)) throw invalid('Choose which documents to include.', { documents: ['Required'] });
@@ -1389,7 +1395,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       run(() => {
         const u = ctx.admin();
         checkCustomField(input);
-        const def: CustomFieldDef = { ...structuredClone(input), id: newId(), label: input.label.trim(), options: (input.options ?? []).map((o) => o.trim()), order: Math.max(-1, ...db.customFields.map((d) => d.order)) + 1, helpText: input.helpText?.trim() || null };
+        const def: CustomFieldDef = { ...structuredClone(input), departmentIds: [...(input.departmentIds ?? [])], id: newId(), label: input.label.trim(), options: (input.options ?? []).map((o) => o.trim()), order: Math.max(-1, ...db.customFields.map((d) => d.order)) + 1, helpText: input.helpText?.trim() || null };
         db.customFields.push(def);
         ctx.audit('settings.custom-fields', null, `Custom field "${def.label}" added`, u.id);
         return structuredClone(def);
@@ -1406,7 +1412,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         const removed = def.options.filter((o) => !input.options.includes(o));
         const usedRemoved = removed.filter((o) => used.some((v) => v === o || (Array.isArray(v) && v.includes(o))));
         if (usedRemoved.length) throw conflict(`The option ${usedRemoved.map((o) => `"${o}"`).join(', ')} is used by contracts.`, 'in-use');
-        Object.assign(def, structuredClone(input), { id, order: def.order, label: input.label.trim(), helpText: input.helpText?.trim() || null });
+        Object.assign(def, structuredClone(input), { id, departmentIds: [...(input.departmentIds ?? [])], order: def.order, label: input.label.trim(), helpText: input.helpText?.trim() || null });
         ctx.audit('settings.custom-fields', null, `Custom field "${def.label}" changed`, u.id);
         return structuredClone(def);
       }),
@@ -1488,6 +1494,24 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         db.tags = db.tags.filter((x) => x.id !== id);
         for (const c of db.contracts) c.tagIds = c.tagIds.filter((x) => x !== id);
         ctx.audit('settings.tags', null, `Tag "${t.name}" deleted`, u.id);
+      }),
+
+    getPaymentTerms: () =>
+      run(() => {
+        ctx.admin();
+        const used = (name: string) => db.contracts.filter((c) => (c.paymentTerms ?? '').trim().toLowerCase() === name.toLowerCase()).length;
+        return sortTerms(paymentTermsOf(db, ctx.now())).map(({ updatedAt: _u, ...t }) => ({ ...t, usageCount: used(t.name) }));
+      }),
+    createPaymentTerm: (input) => run(() => savePaymentTerm(input)),
+    updatePaymentTerm: (id, input) => run(() => savePaymentTerm(input, id)),
+    deletePaymentTerm: (id) =>
+      run(() => {
+        const u = ctx.admin();
+        const list = paymentTermsOf(db, ctx.now());
+        const t = byId(list, id);
+        if (!t) throw notFound('Payment term');
+        db.paymentTerms = list.filter((x) => x.id !== id);
+        ctx.audit('settings.payment-terms', null, `Payment term "${t.name}" deleted`, u.id);
       }),
 
     getUsers: (query = {}) =>
@@ -1710,7 +1734,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   };
 
   function checkKind(kind: ImportKind): void {
-    if (!['counterparties', 'users', 'contracts'].includes(kind)) throw notFound('Import');
+    if (!['counterparties', 'users', 'contracts', 'payment-terms'].includes(kind)) throw notFound('Import');
   }
 
   function checkUserInput(input: Parameters<Api['admin']['createUser']>[0]): void {
@@ -1785,6 +1809,43 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     }
     ctx.audit('settings.tags', null, `Tag "${name}" ${id ? 'changed' : 'added'}`, u.id);
     return { ...rec, usageCount: db.contracts.filter((c) => c.tagIds.includes(rec?.id ?? '')).length };
+  }
+
+  function savePaymentTerm(input: PaymentTermInput, id?: Id): PaymentTerm {
+    const u = ctx.admin();
+    const errors = checkTerm(input);
+    if (Object.keys(errors).length) throw invalidFields(errors);
+    const list = paymentTermsOf(db, ctx.now());
+    const name = input.name.trim();
+    const code = input.code?.trim() || null;
+    if (list.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw conflict('A payment term with this name already exists.', 'duplicate');
+    if (code && list.some((t) => t.id !== id && t.code?.toLowerCase() === code.toLowerCase())) throw conflict('Another payment term uses this code.', 'duplicate');
+    let rec = id ? byId(list, id) : undefined;
+    if (id && !rec) throw notFound('Payment term');
+    const values = { code, name, days: input.days ?? null, isActive: input.isActive ?? true, updatedAt: ctx.now() };
+    if (rec) Object.assign(rec, values, input.order === undefined ? {} : { order: input.order });
+    else {
+      rec = { id: newId(), ...values, order: input.order ?? Math.max(-1, ...list.map((t) => t.order)) + 1, source: 'Manual' };
+      list.push(rec);
+    }
+    ctx.audit('settings.payment-terms', null, `Payment term "${name}" ${id ? 'changed' : 'added'}`, u.id);
+    const { updatedAt: _u, ...out } = rec;
+    return { ...out, usageCount: 0 };
+  }
+
+  function applyPaymentTerm(data: Record<string, unknown>, matchId: Id | null): void {
+    const list = paymentTermsOf(db, ctx.now());
+    const values = data as { code: string | null; name: string; days: number | null; isActive: boolean | null };
+    const rec = matchId ? byId(list, matchId) : undefined;
+    if (rec) {
+      rec.name = values.name || rec.name;
+      if (values.code) rec.code = values.code;
+      if (values.days !== null) rec.days = values.days;
+      if (values.isActive !== null) rec.isActive = values.isActive;
+      rec.updatedAt = ctx.now();
+    } else {
+      list.push({ id: newId(), code: values.code, name: values.name, days: values.days, isActive: values.isActive ?? true, order: Math.max(-1, ...list.map((t) => t.order)) + 1, source: 'Import', updatedAt: ctx.now() });
+    }
   }
 
   return { top, admin, watchersChanged };

@@ -575,6 +575,24 @@ async function journeyR4(browser, baseUrl, width, height) {
       await page.waitForFunction(() => !new URL(location.href).searchParams.has('annualValueMin'));
       log(`register: header filter "Annual value from 1,000,000" applied (${before} rows before) and removed with its chip`);
 
+      // December 2026: the From/To date fields of the Notice, Start and End filters stay inside the popover.
+      await go('/contracts?cols=contract,notice,start,end,status');
+      await page.locator('table tbody tr').first().waitFor();
+      for (const name of ['Notice', 'Start', 'End']) {
+        await page.getByRole('button', { name: `Filter ${name}` }).click();
+        const pop = page.locator('.th-popover');
+        await pop.locator('input[type="date"]').first().waitFor();
+        const fit = await pop.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const worst = Math.max(...[...el.querySelectorAll('input, button')].map((i) => i.getBoundingClientRect().right));
+          return { overflow: Math.round(worst - box.right), right: Math.round(box.right), vw: window.innerWidth };
+        });
+        check(fit.overflow <= 0 && fit.right <= fit.vw, `The ${name} date filter runs past its frame: ${JSON.stringify(fit)}`);
+        await page.keyboard.press('Escape');
+        await pop.waitFor({ state: 'detached' });
+      }
+      log('register: Notice, Start and End date filters fit inside their popover');
+
       // 3a. Every column: the table frame scrolls sideways, the page does not. The quick look opens
       // beneath a clicked row inside the visible part of the frame and closes on a second click.
       const all = 'contract,contractNo,counterparty,type,entity,department,owner,delegate,responsible,notice,start,end,annualValue,totalValue,status,tags,autoRenew,changeOfControl';
@@ -634,12 +652,17 @@ async function journeyR4(browser, baseUrl, width, height) {
     await counterparty.waitFor();
     check(await counterparty.isDisabled(), 'The counterparty of an active contract is not locked for its owner.');
     await edit.getByText(/is kept as it is/).waitFor();
-    await edit.getByLabel(/Payment terms/).fill('45 days net, end of month');
+    // December 2026: payment terms come from the master data list; the "?" explains each More terms field.
+    await edit.getByRole('combobox', { name: /^Payment terms/ }).selectOption('30 days end of month');
+    const help = edit.getByRole('button', { name: 'About Payment terms' });
+    await help.click();
+    check((await help.getAttribute('aria-expanded')) === 'true' && (await edit.getByText(/When invoices fall due/).isVisible()), 'The "?" of Payment terms does not show its explanation.');
+    await help.click();
     await edit.getByRole('button', { name: 'Save changes' }).click();
     await page.getByText('Details saved').first().waitFor();
     await edit.waitFor({ state: 'detached' });
     check((await page.getByText('Pick the counterparty from the list').count()) === 0, 'Edit details still asks for a counterparty from the list.');
-    await page.getByText('45 days net, end of month').first().waitFor();
+    await page.getByText('30 days end of month').first().waitFor();
     log('Henrik Madsen (owner) edited an active contract without a master counterparty and saved');
     await switchTo('Rasmus Holm');
     await go(recordUrl);

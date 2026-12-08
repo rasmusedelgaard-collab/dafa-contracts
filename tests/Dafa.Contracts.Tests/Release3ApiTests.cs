@@ -34,7 +34,7 @@ public class Release3ApiTests : IClassFixture<ApiFactory>
         await _factory.WithDbAsync(async db =>
         {
             var versions = await new SchemaUpgrader(db).GetRecordedVersionsAsync();
-            Assert.Equal(new List<int> { 1, 2, 3, 4, 5 }, versions);
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6 }, versions);
         });
     }
 
@@ -118,23 +118,28 @@ public class Release3ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task DataRoom_IsForManagement_AndHoldsOnlyVisibleContracts()
+    public async Task DataRoom_IsForAdmins_AndHoldsOnlyVisibleContracts()
     {
         var planner = await _factory.LoginAsync("thomas");
-        var director = await _factory.LoginAsync("karin");   // manages DAFA Sverige AB only
+        var manager = await _factory.LoginAsync("karin");    // manages DAFA Sverige AB only: no longer allowed
+        var admin = await _factory.LoginAsync("mette");   // administrator
 
         var refused = await planner.PostAsync("/api/data-room/exports", Json(new { name = "Nope", filter = new { }, documents = "All", versions = "Latest" }));
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var refusedManager = await manager.PostAsync("/api/data-room/exports", Json(new { name = "Nope", filter = new { }, documents = "All", versions = "Latest" }));
+        Assert.Equal(HttpStatusCode.Forbidden, refusedManager.StatusCode);
+        var managerConfig = await manager.GetFromJsonAsync<JsonElement>("/api/app-config");
+        Assert.False(managerConfig.GetProperty("canExportDataRoom").GetBoolean());
 
-        var created = await director.PostAsync("/api/data-room/exports", Json(new { name = "Sverige DD", filter = new { includeEnded = true }, documents = "All", versions = "Latest" }));
+        var created = await admin.PostAsync("/api/data-room/exports", Json(new { name = "Group DD", filter = new { includeEnded = true }, documents = "All", versions = "Latest" }));
         Assert.Equal(HttpStatusCode.Accepted, created.StatusCode);
         var export = await created.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Ready", export.GetProperty("status").GetString());
         var id = export.GetProperty("id").GetGuid();
 
-        var zipBytes = await director.GetByteArrayAsync("/api/data-room/exports/" + id + "/content");
+        var zipBytes = await admin.GetByteArrayAsync("/api/data-room/exports/" + id + "/content");
         using var zip = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
-        var visible = await director.GetFromJsonAsync<JsonElement>("/api/contracts?pageSize=200");
+        var visible = await admin.GetFromJsonAsync<JsonElement>("/api/contracts?pageSize=200&includeEnded=true");
         var numbers = visible.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("contractNo").GetString()).ToHashSet();
         using var manifestStream = zip.GetEntry("manifest.json")!.Open();
         using var manifest = await JsonDocument.ParseAsync(manifestStream);

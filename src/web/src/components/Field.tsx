@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
 export interface FieldRenderProps {
   id: string;
@@ -12,6 +12,8 @@ export interface FieldProps {
   optional?: boolean;
   error?: string;
   hint?: string;
+  /** Explanation behind a "?" button next to the label (December 2026). */
+  help?: string;
   /** Shown next to the label, e.g. a "Suggested" pill. */
   tag?: ReactNode;
   /** Shown to the right of the control, e.g. an accept button. */
@@ -20,8 +22,41 @@ export interface FieldProps {
   children: (props: FieldRenderProps) => ReactNode;
 }
 
+/**
+ * A "?" button that shows a short explanation of a field below its label. Click or tap toggles it,
+ * Escape closes it; the text is announced through aria-controls and stays in the page flow, so it is
+ * never clipped by a dialog or the edge of the screen.
+ */
+export function HelpTip({ label, text }: { label: string; text: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={`help-tip${open ? ' help-tip--open' : ''}`}
+        aria-label={`About ${label}`}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+      >
+        ?
+      </button>
+      <span id={id} className="field__help" role="note" hidden={!open}>
+        {text}
+      </span>
+    </>
+  );
+}
+
 /** Label + control + hint/error, wired with ids so screen readers announce the error. */
-export function Field({ label, optional, error, hint, tag, after, className, children }: FieldProps) {
+export function Field({ label, optional, error, hint, help, tag, after, className, children }: FieldProps) {
   const id = useId();
   const errorId = `${id}-error`;
   const hintId = `${id}-hint`;
@@ -33,6 +68,7 @@ export function Field({ label, optional, error, hint, tag, after, className, chi
           {label}
           {optional ? <span className="field__optional"> (optional)</span> : null}
         </label>
+        {help ? <HelpTip label={label} text={help} /> : null}
         {tag}
       </div>
       <div className="field__row">

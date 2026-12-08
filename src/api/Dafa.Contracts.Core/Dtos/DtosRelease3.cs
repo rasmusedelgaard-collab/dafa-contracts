@@ -576,6 +576,8 @@ public class CustomFieldDefDto
     public string Label { get; set; } = "";
     public string Type { get; set; } = "";
     public List<Guid> ContractTypeIds { get; set; } = new();
+    /// <summary>Empty = every department.</summary>
+    public List<Guid> DepartmentIds { get; set; } = new();
     public bool Required { get; set; }
     public string? HelpText { get; set; }
     public int Order { get; set; }
@@ -591,6 +593,7 @@ public class CustomFieldInput
     public string? Label { get; set; }
     public string? Type { get; set; }
     public List<Guid>? ContractTypeIds { get; set; }
+    public List<Guid>? DepartmentIds { get; set; }
     public bool? Required { get; set; }
     public string? HelpText { get; set; }
     public int? Order { get; set; }

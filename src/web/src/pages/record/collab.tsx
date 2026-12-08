@@ -91,7 +91,7 @@ export function TagsCard({ c }: { c: ContractDetail }) {
 
 export function AdditionalDetails({ c, onEdit }: { c: ContractDetail; onEdit?: () => void }) {
   const config = useAppConfig();
-  const defs = fieldsForType(config.customFields, c.typeId);
+  const defs = fieldsForType(config.customFields, c.typeId, c.departmentId);
   if (defs.length === 0) return null;
   return (
     <Card pad className="stack" style={{ gap: 12 }} aria-labelledby="extra-heading">

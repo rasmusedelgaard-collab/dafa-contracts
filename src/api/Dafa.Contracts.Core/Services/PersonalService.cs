@@ -28,9 +28,8 @@ public class PersonalService
         _modes = modes ?? new RuntimeModes();
     }
 
-    /// <summary>Admin, group management or entity management may build data room exports.</summary>
-    public static bool CanExportDataRoom(AccessProfile profile) =>
-        profile.IsAdmin || profile.IsGroupManagement || profile.ManagedEntityIds.Count > 0;
+    /// <summary>Only administrators may build data room exports (owner decision, December 2026).</summary>
+    public static bool CanExportDataRoom(AccessProfile profile) => profile.IsAdmin;
 
     public async Task<AppConfigDto> GetAppConfigAsync(CancellationToken cancellationToken = default)
     {

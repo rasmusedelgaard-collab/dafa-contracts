@@ -36,6 +36,7 @@ public interface IAppDbContext
     DbSet<ContractTypeFieldRule> FieldRules { get; }
     DbSet<CurrencyDefinition> Currencies { get; }
     DbSet<Tag> Tags { get; }
+    DbSet<PaymentTerm> PaymentTerms { get; }
     DbSet<ContractTag> ContractTags { get; }
     DbSet<ImportFile> ImportFiles { get; }
     DbSet<ImportRun> ImportRuns { get; }

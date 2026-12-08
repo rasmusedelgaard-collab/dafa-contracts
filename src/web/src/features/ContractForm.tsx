@@ -11,6 +11,17 @@ import { canonicalAmount } from '../lib/displayFormat';
 const toCanonical = (text: string) => (/^-?\d*(\.\d*)?$/.test(text) ? text : canonicalAmount(text.replace(/,/g, ''), 2, 'en-US'));
 import type { ContractDraft, DraftErrors, DraftField } from '../lib/validation';
 
+/** Explanations behind the "?" of each field under More terms (December 2026). */
+const MORE_TERMS_HELP = {
+  paymentTerms: 'When invoices fall due, as agreed in the contract, for example Net 30 days. The list is the group standard that an administrator keeps in Settings.',
+  governingLaw: 'The law that applies to the contract, for example Danish law. It decides how the contract is read and where disputes are settled.',
+  priceAdjustment: 'How and when prices may change during the term, for example once a year by a consumer price index, or fixed prices.',
+  priceAdjustmentDate: 'The date of the next agreed price change, so it can be planned for and checked against the invoice.',
+  liabilityCap: 'The most either party can be made to pay in damages under the contract, for example 12 months of fees. Leave empty if the contract sets no cap.',
+  exclusivity: 'Whether DAFA or the counterparty may only deal with each other for the products or area covered. Write None if there is no exclusivity.',
+  summary: 'A plain-language overview for colleagues who have not read the contract: what is bought or sold, the main obligations and anything unusual.',
+} as const;
+
 export interface SuggestionState {
   /** Fields holding a suggestion the user has not accepted or changed. */
   pending: ReadonlySet<string>;
@@ -58,7 +69,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
   const typeRules = rulesForType(config.fieldRules, draft.typeId);
   /** A field the contract type makes required (Settings > Field rules) is not marked optional. */
   const ruleRequired = (field: string) => (typeRules?.required as string[] | undefined)?.includes(field) ?? false;
-  const extraFields = fieldsForType(config.customFields, draft.typeId);
+  const extraFields = fieldsForType(config.customFields, draft.typeId, draft.departmentId);
   const groupId = useId();
 
   const refs = (list: { id: string; name: string }[]) => list.map((x) => ({ value: x.id, label: x.name }));
@@ -100,10 +111,10 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
     return { suggested: false };
   };
 
-  const text = (field: 'title' | 'noticePeriodDays' | 'renewalMonths' | 'annualValue' | 'totalValue' | 'paymentTerms' | 'priceAdjustment' | 'governingLaw' | 'liabilityCap' | 'exclusivity', label: string, opts: { optional?: boolean; hint?: string; numeric?: boolean; amount?: boolean; full?: boolean; placeholder?: string } = {}) => {
+  const text = (field: 'title' | 'noticePeriodDays' | 'renewalMonths' | 'annualValue' | 'totalValue' | 'paymentTerms' | 'priceAdjustment' | 'governingLaw' | 'liabilityCap' | 'exclusivity', label: string, opts: { optional?: boolean; hint?: string; help?: string; numeric?: boolean; amount?: boolean; full?: boolean; placeholder?: string } = {}) => {
     const s = ai(field, label);
     return (
-      <Field label={label} optional={opts.optional && !ruleRequired(field)} error={errors[field]} hint={opts.hint} tag={s.tag} after={s.after} className={opts.full ? 'form-grid__full' : undefined}>
+      <Field label={label} optional={opts.optional && !ruleRequired(field)} error={errors[field]} hint={opts.hint} help={opts.help} tag={s.tag} after={s.after} className={opts.full ? 'form-grid__full' : undefined}>
         {(p) =>
           opts.amount ? (
             <NumberInput {...p} suggested={s.suggested} disabled={locked(field)} placeholder={opts.placeholder} value={toCanonical(draft[field])} onValueChange={(v) => onChange(field, v)} />
@@ -124,6 +135,29 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
     );
   };
 
+  /**
+   * Payment terms (December 2026): a choice from the master data an administrator keeps in Settings.
+   * A value that is not in the list (an older contract, an import or a document suggestion) stays
+   * selectable, so editing never loses it. Without a list the field is free text, as before.
+   */
+  const paymentTermsField = () => {
+    const terms = lookups.paymentTerms ?? [];
+    if (terms.length === 0) return text('paymentTerms', 'Payment terms', { optional: true, placeholder: '60 days net', help: MORE_TERMS_HELP.paymentTerms });
+    const s = ai('paymentTerms', 'Payment terms');
+    const current = draft.paymentTerms.trim();
+    const known = terms.some((t) => t.name.toLowerCase() === current.toLowerCase());
+    const options = [
+      ...terms.map((t) => ({ value: t.name, label: t.code ? `${t.name} (${t.code})` : t.name })),
+      ...(current && !known ? [{ value: draft.paymentTerms, label: `${current} (not in the list)` }] : []),
+    ];
+    const value = known ? (terms.find((t) => t.name.toLowerCase() === current.toLowerCase())?.name ?? '') : draft.paymentTerms;
+    return (
+      <Field label="Payment terms" optional={!ruleRequired('paymentTerms')} error={errors.paymentTerms} help={MORE_TERMS_HELP.paymentTerms} tag={s.tag} after={s.after}>
+        {(p) => <Select {...p} suggested={s.suggested} disabled={locked('paymentTerms')} value={value} onChange={(e) => onChange('paymentTerms', e.target.value)} options={options} placeholder="None" />}
+      </Field>
+    );
+  };
+
   /** Person type-ahead (owner item C): type part of a name and click a match. */
   const person = (field: 'ownerId' | 'delegateId' | 'responsibleId', label: string, opts: { optional?: boolean; filter?: (u: LookupUser) => boolean } = {}) => {
     const s = ai(field, label);
@@ -134,13 +168,13 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
     );
   };
 
-  const date = (field: 'startDate' | 'endDate' | 'priceAdjustmentDate', label: string, given: { optional?: boolean; disabled?: boolean; hint?: string } = {}) => {
+  const date = (field: 'startDate' | 'endDate' | 'priceAdjustmentDate', label: string, given: { optional?: boolean; disabled?: boolean; hint?: string; help?: string } = {}) => {
     const s = ai(field, label);
     // A locked date keeps showing its value; an open-ended end date is disabled and empty.
     const isLocked = locked(field);
     const opts = given;
     return (
-      <Field label={label} optional={opts.optional} error={errors[field]} hint={opts.hint} tag={s.tag} after={opts.disabled ? undefined : s.after}>
+      <Field label={label} optional={opts.optional} error={errors[field]} hint={opts.hint} help={opts.help} tag={s.tag} after={opts.disabled ? undefined : s.after}>
         {(p) => <TextInput {...p} type="date" suggested={s.suggested && !opts.disabled} disabled={opts.disabled || isLocked} value={opts.disabled ? '' : draft[field]} onChange={(e) => onChange(field, e.target.value)} />}
       </Field>
     );
@@ -275,13 +309,13 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
       {yesNo('changeOfControl', 'Change-of-control clause', 'Can the counterparty terminate or change terms if DAFA changes owner?')}
 
       <h2 className="form-section">More terms</h2>
-      {text('paymentTerms', 'Payment terms', { optional: true, placeholder: '60 days net' })}
-      {text('governingLaw', 'Governing law', { optional: true, placeholder: 'Danish law' })}
-      {text('priceAdjustment', 'Price adjustment', { optional: true, placeholder: 'Annual, index-linked' })}
-      {date('priceAdjustmentDate', 'Next price adjustment', { optional: true })}
-      {text('liabilityCap', 'Liability cap', { optional: true, placeholder: '12 months of fees' })}
-      {text('exclusivity', 'Exclusivity', { optional: true, placeholder: 'None' })}
-      <Field label="Summary" optional={!ruleRequired('summary')} error={errors.summary} className="form-grid__full" hint="A few sentences on what the contract is about.">
+      {paymentTermsField()}
+      {text('governingLaw', 'Governing law', { optional: true, placeholder: 'Danish law', help: MORE_TERMS_HELP.governingLaw })}
+      {text('priceAdjustment', 'Price adjustment', { optional: true, placeholder: 'Annual, index-linked', help: MORE_TERMS_HELP.priceAdjustment })}
+      {date('priceAdjustmentDate', 'Next price adjustment', { optional: true, help: MORE_TERMS_HELP.priceAdjustmentDate })}
+      {text('liabilityCap', 'Liability cap', { optional: true, placeholder: '12 months of fees', help: MORE_TERMS_HELP.liabilityCap })}
+      {text('exclusivity', 'Exclusivity', { optional: true, placeholder: 'None', help: MORE_TERMS_HELP.exclusivity })}
+      <Field label="Summary" optional={!ruleRequired('summary')} error={errors.summary} className="form-grid__full" hint="A few sentences on what the contract is about." help={MORE_TERMS_HELP.summary}>
         {(p) => <Textarea {...p} rows={3} value={draft.summary} onChange={(e) => onChange('summary', e.target.value)} />}
       </Field>
 

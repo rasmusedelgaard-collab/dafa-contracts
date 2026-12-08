@@ -193,7 +193,15 @@ public sealed class SchemaUpgrader
                 new ColumnRef("HolidayCovers", "UpdatedAt"),
                 new ColumnRef("HolidayCovers", "Note")
             },
-            new[] { "OutboxMessages", "HolidayCovers", "AuditEvents" })
+            new[] { "OutboxMessages", "HolidayCovers", "AuditEvents" }),
+        new Step(6,
+            "December 2026: department scope on custom fields; payment terms master data",
+            new[] { "PaymentTerms" },
+            new[]
+            {
+                new ColumnRef("CustomFieldDefinitions", "DepartmentIdsJson")
+            },
+            new[] { "PaymentTerms" })
     };
 
     /// <summary>Defaults for NOT NULL columns added to tables that already have rows, where 0/''/empty is wrong.</summary>

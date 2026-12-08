@@ -2,7 +2,7 @@ export { Avatar } from './Avatar';
 export { Button, ButtonLink } from './Button';
 export { Card, CardTitle } from './Card';
 export { EmptyState, ErrorState } from './EmptyState';
-export { ChipSelect, Field, Select, Textarea, TextInput } from './Field';
+export { ChipSelect, Field, HelpTip, Select, Textarea, TextInput } from './Field';
 export type { SelectOption } from './Field';
 export { Icon } from './Icon';
 export type { IconName } from './Icon';

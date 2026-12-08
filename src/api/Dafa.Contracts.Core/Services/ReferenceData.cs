@@ -196,10 +196,22 @@ public sealed class ReferenceData
 
     // ---------- data quality ----------
 
+    /// <summary>Whether a custom field applies to a contract type (ignoring its department scope).</summary>
     public static bool Applies(CustomFieldDefinition definition, Guid typeId)
     {
         var types = JsonDefaultsList(definition.ContractTypeIdsJson);
         return types.Count == 0 || types.Contains(typeId);
+    }
+
+    /// <summary>Whether a custom field applies to a contract of this type in this department.</summary>
+    public static bool Applies(CustomFieldDefinition definition, Guid typeId, Guid? departmentId)
+    {
+        if (!Applies(definition, typeId))
+        {
+            return false;
+        }
+        var departments = JsonDefaultsList(definition.DepartmentIdsJson);
+        return departments.Count == 0 || (departmentId is not null && departments.Contains(departmentId.Value));
     }
 
     private static List<Guid> JsonDefaultsList(string? json) => JsonDefaults.ReadList<Guid>(json);
@@ -253,7 +265,7 @@ public sealed class ReferenceData
                     {
                         var fieldKey = key.Substring(3);
                         var definition = CustomFields.FirstOrDefault(d => d.Key == fieldKey);
-                        if (definition is not null && Applies(definition, contract.TypeId) && !_customPresence.Contains((contract.Id, definition.Id)))
+                        if (definition is not null && Applies(definition, contract.TypeId, contract.DepartmentId) && !_customPresence.Contains((contract.Id, definition.Id)))
                         {
                             result.Add((key, definition.Label));
                         }
