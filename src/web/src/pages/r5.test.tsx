@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { USER } from '../api/mock/seed';
 import { renderApp } from '../test/renderApp';
 import { pick } from '../test/pickers';
+import { addDays, todayIso } from '../lib/dates';
 
 afterEach(() => {
   localStorage.clear();
@@ -132,8 +133,9 @@ describe('vacation cover (item 2)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Set vacation cover' });
     expect(within(dialog).getByText('Camilla Frost')).toBeInTheDocument();
     await pick(user, within(dialog).getByRole('combobox', { name: /Deputy/ }), 'Jonas Bak');
-    await user.type(within(dialog).getByLabelText('First day away'), '2026-12-01');
-    await user.type(within(dialog).getByLabelText('Last day away'), '2026-12-05');
+    // The dialog refuses a period that has already ended by the real clock, so the dates follow it.
+    await user.type(within(dialog).getByLabelText('First day away'), addDays(todayIso(), 10));
+    await user.type(within(dialog).getByLabelText('Last day away'), addDays(todayIso(), 14));
     await user.click(within(dialog).getByRole('button', { name: 'Set cover' }));
     const covers = await screen.findByRole('list', { name: 'Cover for Camilla Frost' });
     expect(within(covers).getByText('Covered by Jonas Bak')).toBeInTheDocument();
