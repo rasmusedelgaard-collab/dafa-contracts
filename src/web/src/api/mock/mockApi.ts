@@ -1,6 +1,7 @@
 // Complete in-browser implementation of the Api interface, with state in memory.
 // It enforces the access model for the selected demo user (see access.ts) so screens built
 // on it behave like they will against the real API.
+import { paymentTermsOf, sortTerms } from './paymentTerms';
 import type { Api } from '../api';
 import { conflict, forbidden, invalid, invalidFields, notFound, problem } from './problems';
 import type {
@@ -1001,7 +1002,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     if (input.currency) ref('currency', db.currencies.includes(input.currency));
     // Release 3: custom fields, per-type required fields, tags.
     const enforce = enforcesRequired(status);
-    const cfErrors = validateCustomFields(db.customFields, input.typeId, input.customFields, enforce, (id) => !!userOf(id), db.currencies);
+    const cfErrors = validateCustomFields(db.customFields, input.typeId, input.customFields, enforce, (id) => !!userOf(id), db.currencies, input.departmentId);
     for (const [k, v] of Object.entries(cfErrors)) errors[k] = [v];
     if (enforce) {
       const ruleErrors = validateStandardRules(rulesForType(db.fieldRules, input.typeId), { ...input, openEnded: input.endDate === null });
@@ -1184,6 +1185,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           contractTypes: db.contractTypes.map((x) => ({ ...x })),
           users: db.users.map((u) => ({ id: u.id, name: u.name, initials: u.initials, departmentIds: [...u.departmentIds], roles: [...u.roles], isActive: u.isActive, email: u.email, title: u.title || null })),
           currencies: [...db.currencies],
+          paymentTerms: sortTerms(paymentTermsOf(db).filter((t) => t.isActive)).map(({ updatedAt: _u, ...t }) => ({ ...t, usageCount: 0 })),
         };
       }),
 
@@ -1347,7 +1349,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (c.status !== 'Draft') throw conflict('Only a draft can be submitted for approval.');
         const missing = missingData(c);
         if (missing.length) throw invalid(`Complete the contract before you submit it: ${missing.join(', ').toLowerCase()}.`);
-        const cfErrors = validateCustomFields(db.customFields, c.typeId, c.customFields, true, (id) => !!userOf(id), db.currencies);
+        const cfErrors = validateCustomFields(db.customFields, c.typeId, c.customFields, true, (id) => !!userOf(id), db.currencies, c.departmentId);
         const ruleErrors = validateStandardRules(rulesForType(db.fieldRules, c.typeId), { ...c, openEnded: c.endDate === null });
         const all = [...Object.values(cfErrors), ...Object.values(ruleErrors)];
         if (all.length) throw invalidFields(Object.fromEntries(Object.entries({ ...cfErrors, ...ruleErrors }).map(([k, v]) => [k, [v as string]])));

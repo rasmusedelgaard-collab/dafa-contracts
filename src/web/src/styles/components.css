@@ -360,9 +360,60 @@
 }
 .field__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 20px;
+}
+/* "?" help next to a field label (December 2026). The explanation wraps onto its own line below. */
+.help-tip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: -4px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.help-tip:hover,
+.help-tip--open {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.help-tip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+/* A 44 px touch target without changing the visual size. */
+@media (pointer: coarse) {
+  .help-tip {
+    position: relative;
+  }
+  .help-tip::after {
+    content: '';
+    position: absolute;
+    inset: -13px;
+  }
+}
+.field__help {
+  flex-basis: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--page);
+  border: 1px solid var(--border-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.field__help[hidden] {
+  display: none;
 }
 .field__label {
   font-size: 12px;
@@ -912,4 +963,16 @@
   padding: 12px 14px;
   border-radius: var(--r-control);
   font-size: 13px;
+}
+
+/* Custom field scope: contract types and departments as checkboxes (December 2026). */
+.scope-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 6px 14px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
 }

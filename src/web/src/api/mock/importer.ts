@@ -181,6 +181,14 @@ export function importFields(kind: ImportKind, customFields: CustomFieldDef[] = 
       f('isActive', 'Active', 'bool', { help: 'Default yes.', example: 'yes' }),
     ];
   }
+  if (kind === 'payment-terms') {
+    return [
+      f('name', 'Name', 'text', { required: true, isKey: true, help: 'The text shown on contracts; matched when there is no code.', example: 'Net 30 days' }),
+      f('code', 'Code', 'text', { isKey: true, help: 'Code in the ERP; matched first.', example: 'N30' }),
+      f('days', 'Days', 'number', { help: 'Days until payment.', example: '30' }),
+      f('isActive', 'Active', 'bool', { help: 'Default yes.', example: 'yes' }),
+    ];
+  }
   if (kind === 'users') {
     return [
       f('email', 'E-mail', 'email', { required: true, isKey: true, example: 'anna.berg@dafa.example' }),
@@ -311,6 +319,7 @@ export interface ImportRefs {
   contracts: { id: Id; contractNo: string; title: string }[];
   currencies: string[];
   tags: { id: Id; name: string }[];
+  paymentTerms?: { id: Id; code: string | null; name: string }[];
   customFields: CustomFieldDef[];
   fieldRules: FieldRules;
   today: string;
@@ -397,6 +406,26 @@ export function planImport(kind: ImportKind, columns: string[], rows: string[][]
       const active = parseBool(cell('isActive'));
       if (active === undefined) err('isActive', 'Use yes or no');
       Object.assign(data, { name, externalId: ext || null, vatNo: vat || null, country: country || null, city: cell('city') || null, kind: k ?? 'Supplier', email: email || null, phone: cell('phone') || null, isActive: active ?? true });
+    } else if (kind === 'payment-terms') {
+      const name = cell('name');
+      const code = cell('code');
+      if (!name) err('name', 'Name is required');
+      else if (name.length > 100) err('name', 'At most 100 characters');
+      if (code.length > 40) err('code', 'At most 40 characters');
+      const daysText = cell('days');
+      const days = daysText ? Number(daysText) : null;
+      if (days !== null && (!Number.isInteger(days) || days < 0 || days > 3650)) err('days', 'Enter a whole number of days');
+      const terms = refs.paymentTerms ?? [];
+      const existing = (code && terms.find((t) => t.code?.toLowerCase() === code.toLowerCase())) || terms.find((t) => t.name.toLowerCase() === name.toLowerCase() && !!name);
+      if (existing) {
+        matchId = existing.id;
+        matchLabel = existing.code ? `${existing.name} (${existing.code})` : existing.name;
+      }
+      if (name && terms.some((t) => t !== existing && t.name.toLowerCase() === name.toLowerCase())) err('name', 'Another payment term already has this name');
+      key = (code ? `code:${code}` : `name:${name}`).toLowerCase();
+      const active = cell('isActive') ? parseBool(cell('isActive')) : null;
+      if (active === undefined) err('isActive', 'Use yes or no');
+      Object.assign(data, { name, code: code || null, days: Number.isInteger(days) ? days : null, isActive: active ?? null });
     } else if (kind === 'users') {
       const email = cell('email').toLowerCase();
       const name = cell('name');

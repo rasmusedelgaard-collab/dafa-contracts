@@ -168,7 +168,7 @@ export function validateDraft(d: ContractDraft, pendingSuggestions: Iterable<str
   }
 
   if (rules && d.typeId) {
-    Object.assign(e, validateCustomFields(rules.customFields, d.typeId, d.customFields, rules.enforceRequired));
+    Object.assign(e, validateCustomFields(rules.customFields, d.typeId, d.customFields, rules.enforceRequired, undefined, undefined, d.departmentId));
     if (rules.enforceRequired) {
       const std = validateStandardRules(rulesForType(rules.fieldRules, d.typeId), {
         delegateId: d.delegateId,

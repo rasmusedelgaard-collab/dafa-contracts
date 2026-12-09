@@ -320,6 +320,11 @@ export function createHttpApi(): Api {
       updateTag: (id: Id, input: unknown) => put(`admin/tags/${id}`, input),
       deleteTag: (id: Id) => del(`admin/tags/${id}`),
 
+      getPaymentTerms: () => get('admin/payment-terms'),
+      createPaymentTerm: (input: unknown) => post('admin/payment-terms', input),
+      updatePaymentTerm: (id: Id, input: unknown) => put(`admin/payment-terms/${id}`, input),
+      deletePaymentTerm: (id: Id) => del(`admin/payment-terms/${id}`),
+
       getUsers: (query?: object) => get(`admin/users${qs(query)}`),
       createUser: (input: unknown) => post('admin/users', userBody(input)),
       updateUser: (id: Id, input: unknown) => put(`admin/users/${id}`, userBody(input)),

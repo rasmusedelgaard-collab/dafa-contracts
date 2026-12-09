@@ -131,7 +131,7 @@ public class SyncService
         }
         catch (NotFoundException)
         {
-            ContractValidator.Add(errors, "target", "Use counterparties, users or contracts.");
+            ContractValidator.Add(errors, "target", "Use counterparties, users, contracts or payment-terms.");
         }
         SyncSourceKind kind = SyncSourceKind.Sql;
         if (input.Kind != "PowerBi" && input.Kind != "Sql") ContractValidator.Add(errors, "kind", "Use PowerBi or Sql.");

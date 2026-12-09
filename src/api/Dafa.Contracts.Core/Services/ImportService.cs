@@ -54,13 +54,15 @@ public class ImportService
         "counterparties" => ImportKind.Counterparties,
         "users" => ImportKind.Users,
         "contracts" => ImportKind.Contracts,
-        _ => throw new NotFoundException("Unknown import kind. Use counterparties, users or contracts.")
+        "payment-terms" => ImportKind.PaymentTerms,
+        _ => throw new NotFoundException("Unknown import kind. Use counterparties, users, contracts or payment-terms.")
     };
 
     public static string KindName(ImportKind kind) => kind switch
     {
         ImportKind.Counterparties => "counterparties",
         ImportKind.Users => "users",
+        ImportKind.PaymentTerms => "payment-terms",
         _ => "contracts"
     };
 
@@ -96,6 +98,14 @@ public class ImportService
                     Field("departments", "Departments", false, "department", false, "Purchasing", "Names separated by ';'."),
                     Field("managedEntities", "Managed entities", false, "entity", false, "DAFA A/S", "Names separated by ';'."),
                     Field("groupManagement", "Group management", false, "bool", false, "no"),
+                    Field("isActive", "Active", false, "bool", false, "yes", "Default yes.")
+                };
+            case ImportKind.PaymentTerms:
+                return new List<ImportFieldDefDto>
+                {
+                    Field("name", "Name", true, "text", true, "Net 30 days", "The text shown on contracts; matched when there is no code."),
+                    Field("code", "Code", false, "text", true, "N30", "Code in the ERP; matched first."),
+                    Field("days", "Days", false, "number", false, "30", "Days until payment."),
                     Field("isActive", "Active", false, "bool", false, "yes", "Default yes.")
                 };
         }
@@ -439,6 +449,9 @@ public class ImportService
             case ImportKind.Users:
                 await PlanUsersAsync(plan, rows, columns, mode, parser, cancellationToken);
                 break;
+            case ImportKind.PaymentTerms:
+                await PlanPaymentTermsAsync(plan, rows, columns, mode, parser, cancellationToken);
+                break;
             default:
                 await PlanContractsAsync(plan, rows, columns, mode, parser, options, fileName, cancellationToken);
                 break;
@@ -604,6 +617,99 @@ public class ImportService
                     if (isActive is not null) target.IsActive = isActive.Value;
                     target.UpdatedAt = now;
                     _audit.Record("import.counterparty-updated", "Counterparty " + target.Name + " updated by import");
+                }
+            };
+            plan.Rows.Add(row);
+        }
+    }
+
+    // ---------- payment terms ----------
+
+    private async Task PlanPaymentTermsAsync(Plan plan, List<SourceRow> rows, Dictionary<string, int> columns, ImportMode mode, ValueParser parser, CancellationToken cancellationToken)
+    {
+        var terms = await _db.PaymentTerms.AsNoTracking().ToListAsync(cancellationToken);
+        var nextOrder = terms.Count == 0 ? 0 : terms.Max(t => t.SortOrder) + 1;
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in rows)
+        {
+            var row = NewRow(source);
+            var reader = new RowReader(columns, source.Cells);
+            var name = reader.Get("name");
+            var code = reader.Get("code");
+            int? days = null;
+            var daysText = reader.Get("days");
+            if (daysText is not null)
+            {
+                if (int.TryParse(daysText.Trim(), System.Globalization.NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedDays)) days = parsedDays;
+                else Error(row, "days", "Enter a whole number of days.");
+            }
+            foreach (var pair in PaymentTermService.Check(code, name, days))
+            {
+                foreach (var message in pair.Value) Error(row, pair.Key, message);
+            }
+            var isActive = parser.Bool(reader.Get("isActive"), row.Preview, "isActive");
+
+            // Key order: code, then name.
+            PaymentTerm? existing = null;
+            string? key = null;
+            if (code is not null)
+            {
+                key = "code:" + code;
+                existing = terms.FirstOrDefault(t => string.Equals(t.Code, code, StringComparison.OrdinalIgnoreCase));
+            }
+            if (existing is null && name is not null)
+            {
+                key ??= "name:" + name.ToLowerInvariant();
+                existing = terms.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+            }
+            if (name is not null && terms.Any(t => t != existing && string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                Error(row, "name", "Another payment term already has this name.");
+            }
+            foreach (var field in new[] { "name", "code", "days", "isActive" })
+            {
+                var value = reader.Get(field);
+                if (value is not null) row.Preview.Values[field] = value;
+            }
+            var proceed = Decide(row, mode, existing is null ? null : existing.Name + (existing.Code is null ? "" : " (" + existing.Code + ")"), seen, key);
+            if (!proceed)
+            {
+                plan.Rows.Add(row);
+                continue;
+            }
+            var target = existing;
+            var order = target is null ? nextOrder++ : 0;
+            row.Apply = async cancellation =>
+            {
+                var now = _clock.UtcNow;
+                if (target is null)
+                {
+                    var created = new PaymentTerm
+                    {
+                        Id = Guid.NewGuid(),
+                        Code = code,
+                        Name = name!,
+                        Days = days,
+                        IsActive = isActive ?? true,
+                        SortOrder = order,
+                        Source = "Import",
+                        UpdatedAt = now
+                    };
+                    _db.PaymentTerms.Add(created);
+                    _audit.Record("import.payment-term-created", "Payment term " + created.Name + " imported");
+                }
+                else
+                {
+                    // Only mapped, non-empty cells change.
+                    var targetId = target.Id;
+                    target = await _db.PaymentTerms.FirstOrDefaultAsync(x => x.Id == targetId, cancellation)
+                        ?? throw new InvalidOperationException("The payment term was deleted meanwhile.");
+                    if (name is not null) target.Name = name;
+                    if (code is not null) target.Code = code;
+                    if (days is not null) target.Days = days;
+                    if (isActive is not null) target.IsActive = isActive.Value;
+                    target.UpdatedAt = now;
+                    _audit.Record("import.payment-term-updated", "Payment term " + target.Name + " updated by import");
                 }
             };
             plan.Rows.Add(row);
@@ -893,6 +999,7 @@ public class ImportService
 
             // Defaults from the type's field rules (never the notice period), then the entity's currency.
             var typeId = type?.Id ?? existing?.TypeId;
+            var importDepartmentId = department?.Id ?? existing?.DepartmentId;
             var defaults = typeId is null ? new Dictionary<string, string>() : CustomFieldService.DefaultsFor(rules, typeId.Value);
             if (!isUpdate)
             {
@@ -924,6 +1031,11 @@ public class ImportService
                 if (typeId is not null && !ReferenceData.Applies(definition, typeId.Value))
                 {
                     Error(row, key, definition.Label + " does not apply to this contract type.");
+                    continue;
+                }
+                if (typeId is not null && importDepartmentId is not null && !ReferenceData.Applies(definition, typeId.Value, importDepartmentId))
+                {
+                    Error(row, key, definition.Label + " does not apply to this department.");
                     continue;
                 }
                 if (definition.FieldType == CustomFieldType.Person)
@@ -967,7 +1079,7 @@ public class ImportService
                 if (status == ContractStatus.Active && endDate is not null && endDate.Value < today) row.Preview.Warnings.Add("The end date has passed: imported as Expired.");
                 if (typeId is not null)
                 {
-                    foreach (var definition in definitions.Where(d => d.Required && ReferenceData.Applies(d, typeId.Value)))
+                    foreach (var definition in definitions.Where(d => d.Required && ReferenceData.Applies(d, typeId.Value, importDepartmentId)))
                     {
                         if (customValues.All(v => v.Definition.Id != definition.Id || v.IsEmpty))
                             row.Preview.Warnings.Add(definition.Label + " is missing.");

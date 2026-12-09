@@ -55,11 +55,12 @@ describe('H2: Edit details on a contract without a master counterparty', () => {
     // The counterparty is an approved term: locked, shown, and not asked for again.
     expect(within(dialog).getByRole('combobox', { name: /Counterparty/ })).toBeDisabled();
     expect(within(dialog).getByText(new RegExp(`“${counterparty}” is kept as it is`))).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/Payment terms/), '45 days net');
+    // December 2026: payment terms are chosen from the master data list.
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: /^Payment terms/ }), 'Net 45 days');
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Details saved')).toBeInTheDocument();
     expect(screen.queryByText('Pick the counterparty from the list')).not.toBeInTheDocument();
-    expect(c).toMatchObject({ paymentTerms: '45 days net', supplierId: null, counterpartyName: counterparty });
+    expect(c).toMatchObject({ paymentTerms: 'Net 45 days', supplierId: null, counterpartyName: counterparty });
   });
 
   it('a contract that has a counterparty still cannot lose it', async () => {

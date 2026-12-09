@@ -342,7 +342,7 @@ function RangeFilter({ spec, filter, onApply }: { spec: Extract<FilterSpec, { ki
       }}
     >
       <span className="field__label">{spec.label}</span>
-      <div className="th-popover__range">
+      <div className={`th-popover__range${isNumber ? '' : ' th-popover__range--date'}`}>
         <label className="stack" style={{ gap: 4 }} htmlFor={`${id}-min`}>
           <span className="caption">{spec.input === 'date' ? 'From' : 'Min'}</span>
           {isNumber ? <NumberInput id={`${id}-min`} decimals={spec.input === 'money' ? 0 : 2} value={min} onValueChange={setMin} /> : <TextInput id={`${id}-min`} type="date" value={min} onChange={(e) => setMin(e.target.value)} />}

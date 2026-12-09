@@ -190,7 +190,8 @@ export function permissions(me: Me) {
     canCreate: isAdmin || me.roles.includes('ContractOwner'),
     /** Release 3: every user has Overview, scoped to what they can see. */
     canSeeOverview: true,
-    canExportDataRoom: isAdmin || me.isGroupManagement || me.managedEntityIds.length > 0,
+    /** Data room export is for administrators only (owner decision, December 2026). */
+    canExportDataRoom: isAdmin,
     canSeeSettings: isAdmin,
   };
 }

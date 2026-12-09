@@ -208,3 +208,28 @@ public class TemplateFieldCatalogDto
     public List<TemplateFieldDto> Fields { get; set; } = new();
     public DateTime GeneratedAt { get; set; }
 }
+
+// ---------- December 2026: payment terms master data ----------
+
+public class PaymentTermDto
+{
+    public Guid Id { get; set; }
+    public string? Code { get; set; }
+    public string Name { get; set; } = "";
+    public int? Days { get; set; }
+    public bool IsActive { get; set; }
+    public int Order { get; set; }
+    /// <summary>Manual, Import or Sync.</summary>
+    public string Source { get; set; } = "Manual";
+    /// <summary>Contracts whose payment terms text equals the name (admin list only).</summary>
+    public int UsageCount { get; set; }
+}
+
+public class PaymentTermInput
+{
+    public string? Code { get; set; }
+    public string? Name { get; set; }
+    public int? Days { get; set; }
+    public bool? IsActive { get; set; }
+    public int? Order { get; set; }
+}

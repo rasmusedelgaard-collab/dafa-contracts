@@ -381,9 +381,12 @@ describe('saved views, collaboration and settings', () => {
     expect(cmp.fields.find((f) => f.field === 'title')?.changed).toBe(false);
   });
 
-  it('data room export is limited to management and admins and contains an index', async () => {
-    expect(await status(as(USER.jon).createDataRoomExport({ name: 'DD', filter: {}, documents: 'All', versions: 'Latest' }))).toBe(403);
-    const api = as(USER.ann);
+  it('data room export is limited to admins and contains an index', async () => {
+    for (const user of [USER.jon, USER.ann, USER.ras]) {
+      expect(await status(as(user).createDataRoomExport({ name: 'DD', filter: {}, documents: 'All', versions: 'Latest' }))).toBe(403);
+      expect(await status(as(user).getDataRoomExports())).toBe(403);
+    }
+    const api = as(USER.pet);
     const ex = await api.createDataRoomExport({ name: 'Sverige DD', filter: { changeOfControl: true }, documents: 'MainOnly', versions: 'Latest' });
     await new Promise((r) => setTimeout(r, 20));
     const ready = await api.getDataRoomExport(ex.id);

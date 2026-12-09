@@ -14,11 +14,13 @@ const KINDS: { value: ImportKind; label: string }[] = [
   { value: 'counterparties', label: 'Counterparties' },
   { value: 'contracts', label: 'Contracts' },
   { value: 'users', label: 'Users' },
+  { value: 'payment-terms', label: 'Payment terms' },
 ];
 const KIND_TEXT: Record<ImportKind, string> = {
   counterparties: 'Suppliers and other counterparties. Rows are matched to existing records on external id, VAT number and name.',
   contracts: 'Existing contracts from a spreadsheet, as drafts or as active records that skip approval. Missing notice periods and values are allowed and show up as missing data. Rows are matched on the contract number.',
   users: 'People, their roles, departments and managed legal entities. Rows are matched on e-mail.',
+  'payment-terms': 'The payment terms New contract offers, for example from the ERP. Rows are matched on code, then on name.',
 };
 const ACTION_TONE: Record<ImportRowAction, 'green' | 'blue' | 'gray' | 'red'> = { Create: 'green', Update: 'blue', Skip: 'gray', Error: 'red' };
 const MODES: { value: ImportOptions['mode']; label: string }[] = [

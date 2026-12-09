@@ -171,8 +171,18 @@
 }
 .th-popover__range {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, 1fr): a grid track defaults to its content's minimum width, and a date input's
+     built-in minimum (text plus calendar button) is wider than half the popover, so the From/To
+     fields ran past its right edge. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+.th-popover__range > * {
+  min-width: 0;
+}
+/* Date ranges stack From over To so each date picker gets the full popover width. */
+.th-popover__range--date {
+  grid-template-columns: minmax(0, 1fr);
 }
 .th-popover__foot {
   display: flex;

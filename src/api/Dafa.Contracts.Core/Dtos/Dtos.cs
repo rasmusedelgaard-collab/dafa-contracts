@@ -67,6 +67,8 @@ public class LookupsDto
     public List<NamedRefV3Dto> ContractTypes { get; set; } = new();
     public List<LookupUserDto> Users { get; set; } = new();
     public List<string> Currencies { get; set; } = new();
+    /// <summary>Active payment terms (master data, December 2026), in order.</summary>
+    public List<PaymentTermDto> PaymentTerms { get; set; } = new();
 }
 
 public class SupplierDto

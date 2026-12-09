@@ -177,7 +177,7 @@ public static class AuditChangeCollector
 
     private enum ValueKind
     {
-        Plain, User, Entity, Department, ContractType, Category, UserList, EntityListJson, TypeListJson,
+        Plain, User, Entity, Department, ContractType, Category, UserList, EntityListJson, TypeListJson, DepartmentListJson,
         TextListJson, TextList, Roles, Stages, Json, Channels, File, MoneyDkk, Secret, ContractMoney, ContractRef
     }
 
@@ -316,6 +316,7 @@ public static class AuditChangeCollector
         rules[typeof(CustomFieldDefinition)] = new EntityRule("customField", "Custom field", (row, _) => ((CustomFieldDefinition)row).Label)
             .With("FieldType", "Type")
             .With("ContractTypeIdsJson", "Contract types", ValueKind.TypeListJson)
+            .With("DepartmentIdsJson", "Departments", ValueKind.DepartmentListJson)
             .With("OptionsJson", "Options", ValueKind.TextListJson)
             .With("HelpText", "Help text")
             .With("SortOrder", "Order")
@@ -419,6 +420,10 @@ public static class AuditChangeCollector
             .With("SortOrder", "Order");
 
         rules[typeof(Tag)] = new EntityRule("tag", "Tag", (row, _) => ((Tag)row).Name);
+        rules[typeof(PaymentTerm)] = new EntityRule("paymentTerm", "Payment term", (row, _) => ((PaymentTerm)row).Name)
+            .With("IsActive", "Active")
+            .With("SortOrder", "Order")
+            .Hide("UpdatedAt");
 
         rules[typeof(JobSchedule)] = new EntityRule("job", "Job", (row, _) => ((JobSchedule)row).JobKey)
             .With("DayOfWeek", "Day of week")
@@ -953,6 +958,10 @@ public static class AuditChangeCollector
                 break;
             case ValueKind.TypeListJson:
                 text = AuditFormat.JoinList(JsonDefaults.ReadList<Guid>(value as string).Select(names.Type));
+                type = AuditFormat.TypeList;
+                break;
+            case ValueKind.DepartmentListJson:
+                text = AuditFormat.JoinList(JsonDefaults.ReadList<Guid>(value as string).Select(names.Department));
                 type = AuditFormat.TypeList;
                 break;
             case ValueKind.TextListJson:

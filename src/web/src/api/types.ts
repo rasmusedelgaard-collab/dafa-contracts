@@ -55,6 +55,29 @@ export interface Lookups {
   contractTypes: NamedRefV3[];
   users: LookupUser[];
   currencies: string[];
+  /** Active payment terms (master data, December 2026), in order. */
+  paymentTerms?: PaymentTerm[];
+}
+
+/** Payment terms master data (December 2026). Contracts keep the chosen name as text. */
+export interface PaymentTerm {
+  id: Id;
+  code: string | null;
+  name: string;
+  days: number | null;
+  isActive: boolean;
+  order: number;
+  /** Manual, Import or Sync. */
+  source: string;
+  /** Contracts whose payment terms text equals the name (admin list only). */
+  usageCount: number;
+}
+export interface PaymentTermInput {
+  code: string | null;
+  name: string;
+  days: number | null;
+  isActive: boolean;
+  order?: number;
 }
 
 export interface ContractListItem extends ContractListItemV3, ContractV5 {
@@ -1014,7 +1037,7 @@ export interface CounterpartyQuery {
 
 // ----- Imports (admin) -----
 
-export type ImportKind = 'counterparties' | 'users' | 'contracts';
+export type ImportKind = 'counterparties' | 'users' | 'contracts' | 'payment-terms';
 /** CreateOnly: duplicates are errors. CreateAndUpdate: duplicates are updated. SkipDuplicates: duplicates are skipped. */
 export type ImportMode = 'CreateOnly' | 'CreateAndUpdate' | 'SkipDuplicates';
 export type ImportFieldType = 'text' | 'number' | 'money' | 'date' | 'bool' | 'choice' | 'multi' | 'person' | 'entity' | 'department' | 'type' | 'counterparty' | 'email' | 'role';
@@ -1183,6 +1206,8 @@ export interface CustomFieldDef {
   type: CustomFieldType;
   /** Empty = every contract type. */
   contractTypeIds: Id[];
+  /** Empty or missing = every department (December 2026). */
+  departmentIds?: Id[];
   required: boolean;
   helpText: string | null;
   order: number;

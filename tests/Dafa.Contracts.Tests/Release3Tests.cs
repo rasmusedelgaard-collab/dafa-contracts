@@ -547,11 +547,14 @@ public class Release3Tests
         await world.As(world.Admin).Documents.UploadAsync(visible.Id, "visible.txt", "Main", new MemoryStream(Encoding.UTF8.GetBytes("visible")));
         await world.As(world.Admin).Documents.UploadAsync(hidden.Id, "secret.txt", "Main", new MemoryStream(Encoding.UTF8.GetBytes("secret")));
 
-        // A plain reader may not export at all.
+        // Only administrators may export: a plain reader, an entity manager and group management are refused.
         await Assert.ThrowsAsync<ForbiddenException>(() => world.As(world.PurchasingMember).DataRoom.CreateAsync(new DataRoomInput { Name = "Nope" }));
+        await Assert.ThrowsAsync<ForbiddenException>(() => world.As(world.EntityAManager).DataRoom.CreateAsync(new DataRoomInput { Name = "Nope" }));
+        await Assert.ThrowsAsync<ForbiddenException>(() => world.As(world.Cfo).DataRoom.ListAsync());
 
-        var manager = world.As(world.EntityAManager);
-        var export = await manager.DataRoom.CreateAsync(new DataRoomInput { Name = "Due diligence", Filter = Json("{}"), Documents = "All", Versions = "Latest" });
+        // The export holds only what the filter selects.
+        var manager = world.As(world.Admin);
+        var export = await manager.DataRoom.CreateAsync(new DataRoomInput { Name = "Due diligence", Filter = Json("{\"entityId\":\"" + world.EntityA + "\"}"), Documents = "All", Versions = "Latest" });
         Assert.Equal("Ready", export.Status);
         Assert.Equal(1, export.ContractCount);
         Assert.Equal(1, export.DocumentCount);
@@ -566,8 +569,8 @@ public class Release3Tests
 
         using var db = world.NewDb();
         Assert.Single(db.AuditEvents.Where(e => e.Action == "dataroom.exported"));
-        // Another user cannot see someone else's export.
-        await Assert.ThrowsAsync<NotFoundException>(() => world.As(world.Cfo).DataRoom.GetAsync(export.Id));
+        // A non-administrator cannot open the export.
+        await Assert.ThrowsAsync<ForbiddenException>(() => world.As(world.Cfo).DataRoom.GetAsync(export.Id));
     }
 
     // ---------- collaboration ----------
@@ -679,16 +682,16 @@ public class Release3Tests
         using (var db = new AppDbContext(options))
         {
             var first = await new SchemaUpgrader(db).UpgradeAsync();
-            Assert.Equal(new List<int> { 1, 2, 3, 4, 5 }, first.AppliedVersions);
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6 }, first.AppliedVersions);
             Assert.NotEmpty(first.Statements);
-            Assert.Equal(5, first.CurrentVersion);
+            Assert.Equal(6, first.CurrentVersion);
         }
         using (var db = new AppDbContext(options))
         {
             var second = await new SchemaUpgrader(db).UpgradeAsync();
             Assert.Empty(second.AppliedVersions);
             Assert.Empty(second.Statements);
-            Assert.Equal(new List<int> { 1, 2, 3, 4, 5 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
         }
         using (var db = new AppDbContext(options))
         {
@@ -718,7 +721,7 @@ public class Release3Tests
         using var db = new AppDbContext(options);
         db.Database.EnsureCreated();
         var result = await new SchemaUpgrader(db).UpgradeAsync();
-        Assert.Equal(new List<int> { 1, 2, 3, 4, 5 }, result.AppliedVersions);
+        Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6 }, result.AppliedVersions);
         // Only the SchemaVersion table itself was created.
         Assert.Single(result.Statements);
         Assert.Empty(result.Warnings);

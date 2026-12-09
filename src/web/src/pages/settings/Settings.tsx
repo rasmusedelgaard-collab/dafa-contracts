@@ -13,6 +13,7 @@ import { Counterparties } from './Counterparties';
 import { CustomFields, FieldRulesAdmin } from './Fields';
 import { Imports } from './Imports';
 import { CurrenciesAdmin, LegalEntitiesAdmin, TagsAdmin } from './Reference';
+import { PaymentTermsAdmin } from './PaymentTerms';
 import { SyncSources } from './Sync';
 import { GeneralAdmin, JobsAdmin, NotificationsAdmin } from './System';
 import { UsersAdmin } from './Users';
@@ -37,6 +38,7 @@ const SECTIONS: { id: string; label: string; group: string; render: () => ReactN
   { id: 'users', label: 'Users and access', group: 'Organization', render: () => <UsersAdmin /> },
   { id: 'currencies', label: 'Currencies', group: 'Organization', render: () => <CurrenciesAdmin /> },
   { id: 'tags', label: 'Tags', group: 'Organization', render: () => <TagsAdmin /> },
+  { id: 'payment-terms', label: 'Payment terms', group: 'Data', render: () => <PaymentTermsAdmin /> },
   { id: 'counterparties', label: 'Counterparties', group: 'Data', render: () => <Counterparties /> },
   { id: 'imports', label: 'Imports', group: 'Data', render: () => <Imports /> },
   { id: 'sync', label: 'Sync sources', group: 'Data', render: () => <SyncSources /> },

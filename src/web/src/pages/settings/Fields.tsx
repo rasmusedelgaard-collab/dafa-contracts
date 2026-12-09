@@ -44,13 +44,44 @@ export function validateFieldInput(d: CustomFieldInput, others: CustomFieldDef[]
   return e;
 }
 
+/**
+ * Multiple choice of where a field applies (December 2026): tick any number of contract types or
+ * departments. Nothing ticked, or "All", means every one.
+ */
+function ScopePicker({ legend, allLabel, items, value, error, onChange }: { legend: string; allLabel: string; items: { id: string; name: string }[]; value: string[]; error?: string; onChange: (ids: string[]) => void }) {
+  const toggle = (id: string, on: boolean) => onChange(on ? [...value, id] : value.filter((x) => x !== id));
+  return (
+    <fieldset className="field fieldset-plain">
+      <legend className="field__label">{legend}</legend>
+      <div className="scope-picker">
+        <label className="check">
+          <input type="checkbox" checked={value.length === 0} onChange={(e) => e.target.checked && onChange([])} />
+          {allLabel}
+        </label>
+        {items.map((it) => (
+          <label key={it.id} className="check">
+            <input type="checkbox" checked={value.includes(it.id)} onChange={(e) => toggle(it.id, e.target.checked)} />
+            {it.name}
+          </label>
+        ))}
+      </div>
+      <span className="field__hint">{value.length === 0 ? `Applies to ${allLabel.toLowerCase()}.` : `Applies to ${value.length} of ${items.length}.`}</span>
+      {error ? (
+        <span className="field__error" role="alert">
+          {error}
+        </span>
+      ) : null}
+    </fieldset>
+  );
+}
+
 function FieldDialog({ item, all, onClose }: { item: CustomFieldDef | null; all: CustomFieldDef[]; onClose: () => void }) {
   const api = useApi();
   const lookups = useLookups();
   const toast = useToast();
   const refresh = useRefreshReference();
   const [d, setD] = useState<CustomFieldInput>(
-    item ? (({ id: _id, ...rest }) => rest)(item) : { key: '', label: '', type: 'Text', contractTypeIds: [], required: false, helpText: null, order: all.length, options: [], showInRegister: false, showInFilters: false, isActive: true },
+    item ? (({ id: _id, ...rest }) => rest)(item) : { key: '', label: '', type: 'Text', contractTypeIds: [], departmentIds: [], required: false, helpText: null, order: all.length, options: [], showInRegister: false, showInFilters: false, isActive: true },
   );
   const [keyTouched, setKeyTouched] = useState(!!item);
   const [optionsText, setOptionsText] = useState((item?.options ?? []).join('\n'));
@@ -102,17 +133,22 @@ function FieldDialog({ item, all, onClose }: { item: CustomFieldDef | null; all:
         <Field label="Type" error={errors.type}>
           {(p) => <Select {...p} value={d.type} options={Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }))} onChange={(e) => setD({ ...d, type: e.target.value as CustomFieldType })} />}
         </Field>
-        <Field label="Contract types" hint="Leave empty for every type.">
-          {(p) => (
-            <select {...p} multiple className="select select--multi" value={d.contractTypeIds} onChange={(e) => setD({ ...d, contractTypeIds: [...e.target.selectedOptions].map((o) => o.value) })}>
-              {lookups.contractTypes.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <ScopePicker
+          legend="Contract types"
+          allLabel="All contract types"
+          items={lookups.contractTypes.filter((t) => t.isActive !== false || d.contractTypeIds.includes(t.id))}
+          value={d.contractTypeIds}
+          error={errors.contractTypeIds}
+          onChange={(contractTypeIds) => setD({ ...d, contractTypeIds })}
+        />
+        <ScopePicker
+          legend="Departments"
+          allLabel="All departments"
+          items={lookups.departments.filter((x) => x.isActive !== false || (d.departmentIds ?? []).includes(x.id))}
+          value={d.departmentIds ?? []}
+          error={errors.departmentIds}
+          onChange={(departmentIds) => setD({ ...d, departmentIds })}
+        />
         {choice ? (
           <Field label="Options" error={errors.options} hint="One per line." className="form-grid__full">
             {(p) => <Textarea {...p} rows={4} value={optionsText} onChange={(e) => setOptionsText(e.target.value)} />}
@@ -177,6 +213,7 @@ export function CustomFields() {
     reorder.mutate(ids);
   };
   const typeNames = (ids: string[]) => (ids.length === 0 ? 'All types' : ids.map((id) => lookups.contractTypes.find((t) => t.id === id)?.name ?? '').join(', '));
+  const departmentNames = (ids: string[] = []) => (ids.length === 0 ? 'All departments' : ids.map((id) => lookups.departments.find((x) => x.id === id)?.name ?? '').join(', '));
   return (
     <>
       <SectionHead title="Custom fields" text="Fields DAFA wants on contracts beyond the standard ones, per contract type. A field with values cannot be deleted or change type; make it inactive instead." action={<Button icon="plus" onClick={() => setEditing('new')}>Add field</Button>} />
@@ -201,7 +238,7 @@ export function CustomFields() {
                   </span>
                   <span className="kv__k">
                     {TYPE_LABEL[d.type]}
-                    {d.options.length ? `: ${d.options.join(', ')}` : ''} · {typeNames(d.contractTypeIds)}
+                    {d.options.length ? `: ${d.options.join(', ')}` : ''} · {typeNames(d.contractTypeIds)} · {departmentNames(d.departmentIds)}
                   </span>
                 </div>
                 <span className="row-flex" style={{ gap: 6 }}>

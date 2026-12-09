@@ -995,6 +995,8 @@ home.Tasks = tasks.OrderBy(t => t.Rank).ThenBy(t => t.Dto.Title, StringComparer.
         var userDepartments = await _db.UserDepartments.AsNoTracking().ToListAsync(cancellationToken);
         var departmentsByUser = userDepartments.GroupBy(d => d.UserId).ToDictionary(g => g.Key, g => g.Select(d => d.DepartmentId).ToList());
 
+        var paymentTerms = await _db.PaymentTerms.AsNoTracking().Where(t => t.IsActive).ToListAsync(cancellationToken);
+
         return new LookupsDto
         {
             Entities = entities.OrderBy(e => e.SortOrder).ThenBy(e => e.Name, StringComparer.Ordinal)
@@ -1015,7 +1017,9 @@ home.Tasks = tasks.OrderBy(t => t.Rank).ThenBy(t => t.Dto.Title, StringComparer.
                 Title = u.JobTitle,
                 EntityId = u.HomeEntityId
             }).ToList(),
-            Currencies = await CurrencyTable.ActiveCodesAsync(_db, cancellationToken)
+            Currencies = await CurrencyTable.ActiveCodesAsync(_db, cancellationToken),
+            PaymentTerms = paymentTerms.OrderBy(t => t.SortOrder).ThenBy(t => t.Days ?? int.MaxValue).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(t => PaymentTermService.ToDto(t)).ToList()
         };
     }
 

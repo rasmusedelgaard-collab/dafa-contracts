@@ -2,10 +2,16 @@
 import type { ContractStatus, CustomFieldDef, CustomFieldValue, FieldRules, Id, Lookups, OptionalStandardField, TypeFieldRules } from '../api/types';
 import { formatNumber } from './displayFormat';
 
-/** Active definitions that apply to a contract type, in admin order. */
-export function fieldsForType(defs: CustomFieldDef[], typeId: Id | null | undefined): CustomFieldDef[] {
+/** Whether a definition applies to a department: no department scope means every department. */
+export function appliesToDepartment(def: Pick<CustomFieldDef, 'departmentIds'>, departmentId: Id | null | undefined): boolean {
+  const scope = def.departmentIds ?? [];
+  return scope.length === 0 || (!!departmentId && scope.includes(departmentId));
+}
+
+/** Active definitions that apply to a contract type (and department), in admin order. */
+export function fieldsForType(defs: CustomFieldDef[], typeId: Id | null | undefined, departmentId?: Id | null): CustomFieldDef[] {
   return defs
-    .filter((d) => d.isActive && (d.contractTypeIds.length === 0 || (!!typeId && d.contractTypeIds.includes(typeId))))
+    .filter((d) => d.isActive && (d.contractTypeIds.length === 0 || (!!typeId && d.contractTypeIds.includes(typeId))) && appliesToDepartment(d, departmentId))
     .sort((a, b) => a.order - b.order);
 }
 
@@ -67,23 +73,26 @@ export function validateCustomFields(
   enforceRequired: boolean,
   isUser?: (id: Id) => boolean,
   currencies?: string[],
+  departmentId?: Id | null,
 ): Record<string, string> {
   const errors: Record<string, string> = {};
-  const applicable = fieldsForType(defs, typeId);
+  const applicable = fieldsForType(defs, typeId, departmentId);
   for (const def of applicable) {
     const e = validateCustomValue(def, values?.[def.key], enforceRequired, isUser, currencies);
     if (e) errors[`customFields.${def.key}`] = e;
   }
   for (const [key, v] of Object.entries(values ?? {})) {
     if (isEmptyValue(v)) continue;
-    if (!applicable.some((d) => d.key === key)) errors[`customFields.${key}`] = defs.some((d) => d.key === key) ? 'This field does not apply to the contract type' : 'Unknown field';
+    if (applicable.some((d) => d.key === key)) continue;
+    const def = defs.find((d) => d.key === key);
+    errors[`customFields.${key}`] = !def ? 'Unknown field' : def.isActive && (def.contractTypeIds.length === 0 || def.contractTypeIds.includes(typeId)) && !appliesToDepartment(def, departmentId) ? 'This field does not apply to the department' : 'This field does not apply to the contract type';
   }
   return errors;
 }
 
-/** Drops values of fields that do not apply to the type (used when the user changes the type). */
-export function pruneValues(defs: CustomFieldDef[], typeId: Id, values: Record<string, CustomFieldValue>): Record<string, CustomFieldValue> {
-  const keys = new Set(fieldsForType(defs, typeId).map((d) => d.key));
+/** Drops values of fields that do not apply to the type and department (used when the user changes either). */
+export function pruneValues(defs: CustomFieldDef[], typeId: Id, values: Record<string, CustomFieldValue>, departmentId?: Id | null): Record<string, CustomFieldValue> {
+  const keys = new Set(fieldsForType(defs, typeId, departmentId).map((d) => d.key));
   return Object.fromEntries(Object.entries(values).filter(([k, v]) => keys.has(k) && !isEmptyValue(v)));
 }
 
