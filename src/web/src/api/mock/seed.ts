@@ -1,6 +1,7 @@
 // Seeded demo data for the mock API. Everything is fictional test data. Dates are relative
 // to "today" so the demo always has contracts close to their notice deadline.
 import { addDays, addMonths } from '../../lib/dates';
+import { extendCustomers } from './seedCustomers';
 import type { ApprovalRule, ContractStatus, Deviation, Id, ReminderRecipient, RenewalDecision } from '../types';
 import { extendSeed, type BaseDb } from './seedR3';
 import {
@@ -319,7 +320,7 @@ Signed for DAFA: ____________________    Signed for the other party: ___________
 
 /** Builds the full demo database relative to `today` (ISO date). */
 export function createSeed(today: string): Db {
-  return extendSeed(createBaseSeed(today), today);
+  return extendCustomers(extendSeed(createBaseSeed(today), today), today);
 }
 
 function createBaseSeed(today: string): BaseDb {

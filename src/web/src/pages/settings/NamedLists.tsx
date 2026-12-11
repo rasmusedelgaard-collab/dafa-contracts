@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
-import type { DepartmentAdmin, DepartmentInputV4, NamedRef, NameInput } from '../../api/types';
-import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, SkeletonRows, TextInput, useToast } from '../../components';
+import type { ContractSide, DepartmentAdmin, DepartmentInputV4, NamedRef, NamedRefV3, NameInput } from '../../api/types';
+import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, Select, SkeletonRows, TextInput, useToast } from '../../components';
 import { validateName } from '../../lib/settingsForms';
+import { SIDE_HINT, SIDE_LABEL, SIDE_OPTIONS, SIDE_TONE, sideOf } from '../../lib/sides';
 import { ConfirmDelete, SectionHead } from './common';
 
 interface NamedListProps {
@@ -23,19 +24,38 @@ interface NamedListProps {
    * API: a field that is left out is cleared, so a rename must repeat what it does not change.
    */
   keep?: (item: NamedRef) => object;
+  /** December 2026, contract types: the dialog and the list show the side (buy, sell, neutral). */
+  withSide?: boolean;
 }
 
-function NameDialog({ noun, item, existing, onSave, pending, onClose }: { noun: string; item: NamedRef | null; existing: NamedRef[]; onSave: (name: string) => void; pending: boolean; onClose: () => void }) {
+function NameDialog({
+  noun,
+  item,
+  existing,
+  onSave,
+  pending,
+  onClose,
+  withSide,
+}: {
+  noun: string;
+  item: NamedRef | null;
+  existing: NamedRef[];
+  onSave: (name: string, side?: ContractSide) => void;
+  pending: boolean;
+  onClose: () => void;
+  withSide?: boolean;
+}) {
   const [name, setName] = useState(item?.name ?? '');
+  const [side, setSide] = useState<ContractSide>(sideOf(item as NamedRefV3 | null));
   const [error, setError] = useState<string>();
   const submit = () => {
     const found = validateName(name, existing, item?.id);
     setError(found);
-    if (!found) onSave(name.trim());
+    if (!found) onSave(name.trim(), withSide ? side : undefined);
   };
   return (
     <Modal
-      title={item ? `Rename ${noun}` : `Add ${noun}`}
+      title={item ? (withSide ? `Edit ${noun}` : `Rename ${noun}`) : `Add ${noun}`}
       onClose={onClose}
       onSubmit={submit}
       footer={
@@ -63,11 +83,16 @@ function NameDialog({ noun, item, existing, onSave, pending, onClose }: { noun: 
           />
         )}
       </Field>
+      {withSide ? (
+        <Field label="Side" hint={SIDE_HINT[side]}>
+          {(p) => <Select {...p} value={side} onChange={(e) => setSide(e.target.value as ContractSide)} options={SIDE_OPTIONS} />}
+        </Field>
+      ) : null}
     </Modal>
   );
 }
 
-function NamedList({ resource, title, text, noun, list, create, update, remove, setActive, keep }: NamedListProps) {
+function NamedList({ resource, title, text, noun, list, create, update, remove, setActive, keep, withSide }: NamedListProps) {
   const client = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState<NamedRef | 'new' | null>(null);
@@ -82,8 +107,11 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
     setDeleting(null);
   };
   const save = useMutation({
-    mutationFn: (name: string) => (editing && editing !== 'new' ? update(editing.id, { ...keep?.(editing), name }) : create({ name })),
-    onSuccess: (saved) => changed(editing === 'new' ? `Added ${saved.name}` : `Renamed to ${saved.name}`),
+    mutationFn: ({ name, side }: { name: string; side?: ContractSide }) => {
+      const extra = side ? { side } : {};
+      return editing && editing !== 'new' ? update(editing.id, { ...keep?.(editing), name, ...extra }) : create({ name, ...extra });
+    },
+    onSuccess: (saved) => changed(editing === 'new' ? `Added ${saved.name}` : withSide ? `Saved ${saved.name}` : `Renamed to ${saved.name}`),
     onError: (e) => toast.error(e),
   });
   const activate = useMutation({
@@ -126,13 +154,18 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
                 <span className="kv__v spacer">
                   {item.name} {(item as { isActive?: boolean }).isActive === false ? <Pill tone="gray" small>Inactive</Pill> : null}
                 </span>
+                {withSide ? (
+                  <Pill tone={SIDE_TONE[sideOf(item as NamedRefV3)]} small>
+                    {SIDE_LABEL[sideOf(item as NamedRefV3)]}
+                  </Pill>
+                ) : null}
                 {setActive ? (
                   <Button variant="ghost" size="sm" loading={activate.isPending && activate.variables?.id === item.id} onClick={() => activate.mutate(item)}>
                     {(item as { isActive?: boolean }).isActive === false ? 'Activate' : 'Deactivate'}
                   </Button>
                 ) : null}
-                <Button variant="ghost" size="sm" icon="edit" onClick={() => setEditing(item)} aria-label={`Rename ${item.name}`}>
-                  Rename
+                <Button variant="ghost" size="sm" icon="edit" onClick={() => setEditing(item)} aria-label={`${withSide ? 'Edit' : 'Rename'} ${item.name}`}>
+                  {withSide ? 'Edit' : 'Rename'}
                 </Button>
                 <Button variant="ghost" size="sm" icon="trash" iconOnly onClick={() => setDeleting(item)} aria-label={`Delete ${item.name}`} />
               </li>
@@ -140,7 +173,7 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
           </ul>
         )}
       </Card>
-      {editing ? <NameDialog noun={noun} item={editing === 'new' ? null : editing} existing={items.data ?? []} pending={save.isPending} onSave={(name) => save.mutate(name)} onClose={() => setEditing(null)} /> : null}
+      {editing ? <NameDialog noun={noun} item={editing === 'new' ? null : editing} existing={items.data ?? []} pending={save.isPending} withSide={withSide} onSave={(name, side) => save.mutate({ name, side })} onClose={() => setEditing(null)} /> : null}
       {deleting ? (
         <ConfirmDelete
           title={`Delete ${deleting.name}?`}
@@ -188,12 +221,14 @@ export function ContractTypes() {
       resource="contract-types"
       title="Contract types"
       noun="contract type"
-      text="The type decides which approval rule and which retention rule apply to a contract. Customer and HR contracts are out of scope."
+      text="The type decides which approval rule and which retention rule apply to a contract. Its side keeps supplier contracts (spend) and customer contracts (revenue) apart in the register, the overview, approvals and the data room. HR contracts are out of scope."
       list={api.admin.getContractTypes}
       create={api.admin.createContractType}
       update={api.admin.updateContractType}
       remove={api.admin.deleteContractType}
       setActive={api.admin.updateContractTypeV3}
+      keep={(item) => ({ isActive: (item as NamedRefV3).isActive, side: sideOf(item as NamedRefV3) })}
+      withSide
     />
   );
 }

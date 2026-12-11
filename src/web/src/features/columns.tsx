@@ -3,17 +3,19 @@
 // person and counterparty pages. Wide screens show more columns (see `defaultColumns`).
 import { Link } from 'react-router-dom';
 import type { ContractListItem, CustomFieldDef, Lookups, RegisterColumn, TagRef } from '../api/types';
-import { Avatar, NoticePill, StatusDot, type Column } from '../components';
+import { Avatar, NoticePill, Pill, StatusDot, type Column } from '../components';
 import { displayValue } from '../lib/customFields';
 import { formatDate } from '../lib/dates';
 import { formatMoneyCompact, statusLabel } from '../lib/format';
 import { useMedia } from '../lib/media';
+import { SIDE_LABEL, SIDE_TONE } from '../lib/sides';
 
 export const COLUMN_LABELS: Record<string, string> = {
   contract: 'Contract',
   contractNo: 'Contract no.',
   counterparty: 'Counterparty',
   type: 'Type',
+  side: 'Side',
   entity: 'Entity',
   department: 'Department',
   owner: 'Owner',
@@ -98,6 +100,7 @@ const FIT: Record<string, { minWidth: number; grow?: number }> = {
   contractNo: { minWidth: 150 },
   counterparty: { minWidth: 160, grow: 1.5 },
   type: { minWidth: 130, grow: 1 },
+  side: { minWidth: 110 },
   entity: { minWidth: 130, grow: 1.5 },
   department: { minWidth: 150, grow: 1 },
   owner: { minWidth: 140, grow: 1.5 },
@@ -166,6 +169,9 @@ export function contractColumns(keys: RegisterColumn[], opts: ColumnOptions = {}
         break;
       case 'type':
         col = { key, header, sortKey, width: '13%', render: (r) => clip(r.typeName) };
+        break;
+      case 'side':
+        col = { key, header, sortKey, width: '9%', render: (r) => <Pill tone={SIDE_TONE[r.side ?? 'Buy']} small>{SIDE_LABEL[r.side ?? 'Buy']}</Pill> };
         break;
       case 'entity':
         col = { key, header, sortKey, className: 'col-hide-sm', width: '15%', render: (r) => clip(r.entityName) };

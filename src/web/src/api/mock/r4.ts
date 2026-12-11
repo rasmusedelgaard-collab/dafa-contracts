@@ -35,6 +35,7 @@ import type {
   UserV4,
 } from '../types';
 import { statusLabel } from '../../lib/format';
+import { SIDE_LABEL } from '../../lib/sides';
 import { newId, seedId, type ContractRec, type DocumentRec, type UserRec } from './db';
 import { conflict, forbidden, invalid, invalidFields, notFound, problem } from './problems';
 import { matchesFilter, matchesView } from './query';
@@ -268,7 +269,7 @@ export function createR4(ctx: MockCtx) {
   }
 
   // ----- Distinct values -----
-  const COLUMN_PARAM: Record<string, keyof ContractFilter> = { counterparty: 'counterpartyId', type: 'typeId', entity: 'entityId', department: 'departmentId', owner: 'ownerId', delegate: 'delegateId', responsible: 'responsibleId', status: 'status', currency: 'currency', tags: 'tagId' };
+  const COLUMN_PARAM: Record<string, keyof ContractFilter> = { counterparty: 'counterpartyId', type: 'typeId', side: 'side', entity: 'entityId', department: 'departmentId', owner: 'ownerId', delegate: 'delegateId', responsible: 'responsibleId', status: 'status', currency: 'currency', tags: 'tagId' };
   function distinct(column: DistinctColumn, filter: ContractFilter, q?: string, limit = 50) {
     const u = ctx.me();
     const isCf = column.startsWith('cf.');
@@ -304,6 +305,11 @@ export function createR4(ctx: MockCtx) {
         case 'type':
           add(c.typeId, ctx.nameOf(db.contractTypes, c.typeId));
           break;
+        case 'side': {
+          const side = db.contractTypes.find((t) => t.id === c.typeId)?.side ?? 'Buy';
+          add(side, SIDE_LABEL[side]);
+          break;
+        }
         case 'entity':
           add(c.entityId, ctx.nameOf(db.entities, c.entityId));
           break;

@@ -335,7 +335,7 @@ async function journeyR3(browser, baseUrl, width, height) {
     // 1. Overview as group management, then drill down by department.
     await openOverview();
     const cfoCount = Number(await kpi('Contracts'));
-    const cfoValue = await kpi('Annual value');
+    const cfoValue = await kpi('Annual spend');
     const bars = page.getByRole('list', { name: 'Annual value by department' });
     const firstBar = bars.getByRole('button').first();
     const barLabel = (await firstBar.getAttribute('aria-label')) ?? '';
@@ -384,7 +384,7 @@ async function journeyR3(browser, baseUrl, width, height) {
         await page.waitForFunction(
           ([n, v]) => {
             const val = (label) => [...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.kpi__label')?.textContent === label)?.querySelector('.kpi__value')?.textContent;
-            return Number(val('Contracts')) === n && val('Annual value') === v && !document.querySelector('.overview [aria-busy="true"]');
+            return Number(val('Contracts')) === n && val('Annual spend') === v && !document.querySelector('.overview [aria-busy="true"]');
           },
           [cfoCount, cfoValue],
         );
@@ -393,7 +393,7 @@ async function journeyR3(browser, baseUrl, width, height) {
         check(!new URL(page.url()).searchParams.has('entity'), `The entity came back in the URL after removing it with ${removed} (added with ${added}).`);
         check(!(await crumbs.count()), `The entity breadcrumb came back after removing it with ${removed} (added with ${added}).`);
         check((await entitySelect.inputValue()) === '', `The Entity filter still shows a value after removing it with ${removed}.`);
-        check(Number(await kpi('Contracts')) === cfoCount && (await kpi('Annual value')) === cfoValue, `Totals did not return to ${cfoCount} / ${cfoValue} after removing the entity with ${removed}.`);
+        check(Number(await kpi('Contracts')) === cfoCount && (await kpi('Annual spend')) === cfoValue, `Totals did not return to ${cfoCount} / ${cfoValue} after removing the entity with ${removed}.`);
         if (!phone) check((await visible(page.getByRole('combobox', { name: 'Legal entity scope' })).inputValue()) === '', `The top-bar entity scope still shows an entity after removing it with ${removed}.`);
         log(`entity added with ${added} (${entityCount} contracts), removed with ${removed}: back to ${cfoCount} contracts, ${cfoValue}`);
       }
@@ -404,9 +404,9 @@ async function journeyR3(browser, baseUrl, width, height) {
     await switchTo('Emma Nygaard');
     await openOverview();
     const readerCount = Number(await kpi('Contracts'));
-    const readerValue = await kpi('Annual value');
+    const readerValue = await kpi('Annual spend');
     check(readerCount > 0 && readerCount < cfoCount, `The reader sees ${readerCount} contracts, group management ${cfoCount}; expected fewer but some.`);
-    check(readerValue !== cfoValue, 'The reader sees the same annual value as group management.');
+    check(readerValue !== cfoValue, 'The reader sees the same annual spend as group management.');
     const readerBars = page.getByRole('list', { name: 'Annual value by department' }).getByRole('button');
     check((await readerBars.count()) === 1, `The reader sees ${await readerBars.count()} departments, expected only her own.`);
     await readerBars.first().click();

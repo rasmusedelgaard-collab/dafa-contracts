@@ -112,6 +112,7 @@ export function matchesFilter(row: RegisterRow, f: ContractFilter, ctx: FilterCo
   if (!matchesText(item, f.q)) return false;
   if (f.id && f.id.length > 0 && !f.id.includes(item.id)) return false;
   if (!anyOf(f.entityId, row.entityId) || !anyOf(f.departmentId, row.departmentId) || !anyOf(f.typeId, row.typeId)) return false;
+  if (!anyOf(f.side, item.side ?? 'Buy')) return false;
   if (!anyOf(f.counterpartyId, row.supplierId ?? null)) return false;
   if (!anyOf(f.ownerId, row.ownerId ?? null)) return false;
   if (f.personId && !row.peopleIds.includes(f.personId)) return false;
@@ -286,6 +287,7 @@ const COLUMN_CSV: Record<string, { header: string[]; cells: (i: ContractListItem
   contractNo: { header: ['Contract no'], cells: (i) => [i.contractNo] },
   counterparty: { header: ['Counterparty'], cells: (i) => [i.counterparty] },
   type: { header: ['Type'], cells: (i) => [i.typeName] },
+  side: { header: ['Side'], cells: (i) => [i.side ?? 'Buy'] },
   entity: { header: ['Legal entity'], cells: (i) => [i.entityName] },
   department: { header: ['Department'], cells: (i) => [i.departmentName] },
   owner: { header: ['Owner'], cells: (i) => [i.ownerName] },

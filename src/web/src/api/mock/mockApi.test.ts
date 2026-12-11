@@ -61,11 +61,14 @@ function newContract(overrides: Partial<ContractInput> = {}): ContractInput {
 
 describe('seed data', () => {
   const api = as(USER.ras);
-  it('has the 9 legal entities, 13 departments and 10 contract types from the brief', async () => {
+  it('has the 9 legal entities, 13 departments and 17 contract types (10 from the brief, 7 sell side)', async () => {
     const lookups = await api.getLookups();
     expect(lookups.entities).toHaveLength(9);
     expect(lookups.departments).toHaveLength(13);
-    expect(lookups.contractTypes).toHaveLength(10);
+    expect(lookups.contractTypes).toHaveLength(17);
+    expect(lookups.contractTypes.filter((t) => t.side === 'Sell')).toHaveLength(7);
+    expect(lookups.contractTypes.find((t) => t.name === 'NDA')?.side).toBe('Neutral');
+    expect(lookups.contractTypes.at(-1)?.name).toBe('Other');
     expect(lookups.entities.map((e) => e.name)).toContain('DAFA Sealing Technology (Tianjin) Co., Ltd.');
     expect(lookups.users.length).toBeGreaterThanOrEqual(8);
   });

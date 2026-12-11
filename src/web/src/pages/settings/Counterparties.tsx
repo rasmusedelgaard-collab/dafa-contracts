@@ -6,10 +6,11 @@ import type { Counterparty, CounterpartyInput, CounterpartyKind, DuplicateGroup 
 import { Button, ButtonLink, Card, ChipSelect, EmptyState, ErrorState, Field, Icon, Modal, Pill, Select, SkeletonRows, Table, TextInput, useToast } from '../../components';
 import { formatDate } from '../../lib/dates';
 import { plural } from '../../lib/format';
+import { COUNTERPARTY_KIND_LABEL, COUNTERPARTY_KINDS, isCustomerKind } from '../../lib/sides';
 import { SectionHead } from './common';
 import { problemErrors, useRefreshReference } from './Reference';
 
-const KINDS: CounterpartyKind[] = ['Supplier', 'Customer', 'Partner', 'Authority', 'Other'];
+const KIND_OPTIONS = COUNTERPARTY_KINDS.map((k) => ({ value: k, label: COUNTERPARTY_KIND_LABEL[k] }));
 const SOURCE: Record<string, string> = { Manual: 'Added here', Import: 'File import', PowerBi: 'Power BI sync', Sql: 'SQL sync', Entra: 'Entra ID', Seed: 'Initial data' };
 
 function CounterpartyDialog({ item, onClose }: { item: Counterparty | null; onClose: () => void }) {
@@ -18,12 +19,16 @@ function CounterpartyDialog({ item, onClose }: { item: Counterparty | null; onCl
   const refresh = useRefreshReference();
   const [d, setD] = useState<CounterpartyInput>(
     item
-      ? { name: item.name, country: item.country, vatNo: item.vatNo, kind: item.kind, externalId: item.externalId, city: item.city, email: item.email, phone: item.phone, isActive: item.isActive }
-      : { name: '', country: 'DK', vatNo: null, kind: 'Supplier', externalId: null, city: null, email: null, phone: null, isActive: true },
+      ? { name: item.name, country: item.country, vatNo: item.vatNo, kind: item.kind, externalId: item.externalId, erpCustomerNo: item.erpCustomerNo ?? null, city: item.city, email: item.email, phone: item.phone, isActive: item.isActive }
+      : { name: '', country: 'DK', vatNo: null, kind: 'Supplier', externalId: null, erpCustomerNo: null, city: null, email: null, phone: null, isActive: true },
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: () => (item ? api.admin.updateCounterparty(item.id, d) : api.admin.createCounterparty(d)),
+    // Only customers keep an ERP customer number: changing the kind away from customer clears it.
+    mutationFn: () => {
+      const body = isCustomerKind(d.kind) ? d : { ...d, erpCustomerNo: null };
+      return item ? api.admin.updateCounterparty(item.id, body) : api.admin.createCounterparty(body);
+    },
     onSuccess: async () => {
       await refresh();
       toast.show(item ? 'Counterparty saved' : 'Counterparty added');
@@ -59,10 +64,13 @@ function CounterpartyDialog({ item, onClose }: { item: Counterparty | null; onCl
     >
       <div className="form-grid form-grid--flat">
         <div className="form-grid__full">{text('name', 'Name', false)}</div>
-        <Field label="Kind">{(p) => <Select {...p} value={d.kind} options={KINDS.map((k) => ({ value: k, label: k }))} onChange={(e) => setD({ ...d, kind: e.target.value as CounterpartyKind })} />}</Field>
+        <Field label="Kind" hint="Customer and supplier: one company DAFA both buys from and sells to">
+          {(p) => <Select {...p} value={d.kind} options={KIND_OPTIONS} onChange={(e) => setD({ ...d, kind: e.target.value as CounterpartyKind })} />}
+        </Field>
         {text('country', 'Country', true, 'Two letters, e.g. DK')}
         {text('vatNo', 'VAT number')}
-        {text('externalId', 'External id', true, 'Vendor number in the ERP system')}
+        {text('externalId', 'ERP vendor no.', true, 'Vendor number in the ERP system')}
+        {isCustomerKind(d.kind) ? text('erpCustomerNo', 'ERP customer no.', true, 'Customer number in the ERP. The CRM link opens the customer by it.') : null}
         {text('city', 'City')}
         {text('email', 'E-mail')}
         {text('phone', 'Phone')}
@@ -89,7 +97,7 @@ function MergeDialog({ onClose }: { onClose: () => void }) {
     },
     onError: (e) => toast.error(e),
   });
-  const reason = { VatNo: 'Same VAT number', ExternalId: 'Same external id', Name: 'Similar name' };
+  const reason = { VatNo: 'Same VAT number', ExternalId: 'Same ERP vendor number', ErpCustomerNo: 'Same ERP customer number', Name: 'Similar name' };
   return (
     <Modal wide title="Possible duplicates" subtitle="Choose the record to keep. The contracts of the others move to it, and the others are deactivated." onClose={onClose} footer={<Button onClick={onClose}>Close</Button>}>
       {q.isLoading ? (
@@ -110,7 +118,7 @@ function MergeDialog({ onClose }: { onClose: () => void }) {
                       <strong>{it.name}</strong>
                       <span className="caption">
                         {' '}
-                        · {[it.vatNo, it.externalId, it.country].filter(Boolean).join(' · ') || 'no ids'} · {plural(it.contractCount, 'contract')} · {SOURCE[it.source] ?? it.source}
+                        · {[it.vatNo, it.externalId, it.erpCustomerNo, it.country].filter(Boolean).join(' · ') || 'no ids'} · {plural(it.contractCount, 'contract')} · {SOURCE[it.source] ?? it.source}
                       </span>
                     </span>
                   </label>
@@ -141,8 +149,8 @@ export function Counterparties() {
   return (
     <>
       <SectionHead
-        title="Suppliers and counterparties"
-        text="The master data contracts point to. Keep one record per company: merge duplicates, deactivate instead of deleting. Records can also come from a file import or a sync source."
+        title="Customers, suppliers and counterparties"
+        text="The master data contracts point to. Keep one record per company, also when DAFA both buys from and sells to it: merge duplicates, deactivate instead of deleting. ERP vendor and customer numbers are separate series. Records can also come from a file import or a sync source."
         action={
           <div className="row-flex" style={{ gap: 8 }}>
             <Button variant="secondary" icon="users" onClick={() => setMerging(true)}>
@@ -161,10 +169,10 @@ export function Counterparties() {
         <label className="search-pill">
           <span className="sr-only">Search counterparties</span>
           <Icon name="search" size={15} stroke={2.2} />
-          <input type="search" placeholder="Name, VAT, external id, city" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
+          <input type="search" placeholder="Name, VAT, ERP number, city" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         </label>
         <ChipSelect label="Status" options={[{ value: 'true', label: 'Active' }, { value: 'false', label: 'Inactive' }]} value={active} onChange={(v) => { setActive(v); setPage(1); }} />
-        <ChipSelect label="Kind" options={KINDS.map((k) => ({ value: k, label: k }))} value={kind} onChange={(v) => { setKind(v); setPage(1); }} />
+        <ChipSelect label="Kind" options={KIND_OPTIONS} value={kind} onChange={(v) => { setKind(v); setPage(1); }} />
         <div className="spacer" />
         <Link to="/settings/sync">Sync sources</Link>
       </div>
@@ -184,11 +192,11 @@ export function Counterparties() {
               rowKey={(r) => r.id}
               onRowClick={(r) => setEditing(r)}
               columns={[
-                { key: 'n', header: 'Name', width: '28%', render: (r) => <span className="cell-clip" title={r.name}><strong>{r.name}</strong></span> },
-                { key: 'k', header: 'Kind', width: '10%', render: (r) => r.kind },
-                { key: 'c', header: 'Country', width: '8%', render: (r) => r.country ?? '–' },
-                { key: 'v', header: 'VAT', width: '13%', render: (r) => <span className="mono">{r.vatNo ?? '–'}</span> },
-                { key: 'x', header: 'External id', width: '11%', render: (r) => <span className="mono">{r.externalId ?? '–'}</span> },
+                { key: 'n', header: 'Name', width: '24%', render: (r) => <span className="cell-clip" title={r.name}><strong>{r.name}</strong></span> },
+                { key: 'k', header: 'Kind', width: '11%', render: (r) => COUNTERPARTY_KIND_LABEL[r.kind] ?? r.kind },
+                { key: 'c', header: 'Country', width: '7%', render: (r) => r.country ?? '–' },
+                { key: 'v', header: 'VAT', width: '12%', render: (r) => <span className="mono">{r.vatNo ?? '–'}</span> },
+                { key: 'x', header: 'ERP no.', width: '11%', render: (r) => <span className="mono" title="Vendor no. / customer no.">{[r.externalId, r.erpCustomerNo ? `C ${r.erpCustomerNo}` : null].filter(Boolean).join(' · ') || '–'}</span> },
                 { key: 'cc', header: 'Contracts', width: '9%', className: 'num', render: (r) => (r.contractCount ? <Link to={`/counterparties/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.contractCount}</Link> : '0') },
                 { key: 's', header: 'Source', width: '11%', render: (r) => <span className="caption">{SOURCE[r.source] ?? r.source}</span> },
                 { key: 'u', header: 'Updated', width: '112px', render: (r) => formatDate(r.updatedAt.slice(0, 10)) },

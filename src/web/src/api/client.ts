@@ -186,6 +186,7 @@ export function createHttpApi(): Api {
     getPerson: (id: Id) => get(`people/${id}`),
     getCounterparty: (id: Id) => get(`counterparties/${id}`),
     getCounterpartyByExternalId: (externalId: string) => get(`counterparties/by-external-id/${encodeURIComponent(externalId)}`),
+    getCounterpartyByErpCustomerNo: (customerNo: string) => get(`counterparties/by-erp-customer-no/${encodeURIComponent(customerNo)}`),
     getCounterparties: (q?: string) => get(`counterparties${qs({ q })}`),
     getTags: () => get('tags'),
     setContractTags: (id: Id, tagIds: Id[]) => put(`contracts/${id}/tags`, { tagIds }),

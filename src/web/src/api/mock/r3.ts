@@ -104,6 +104,7 @@ type R3Top = Pick<
   | 'getCounterparty'
   | 'getCounterparties'
   | 'getCounterpartyByExternalId'
+  | 'getCounterpartyByErpCustomerNo'
   | 'getTags'
   | 'setContractTags'
   | 'watchContract'
@@ -641,7 +642,10 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       const c = byId(db.contracts, r.item.id);
       if (!c) continue;
       indexItems.push(r.item);
-      const folder = `documents/${c.contractNo} – ${c.title.replace(/[\\/:*?"<>|]/g, '')}`;
+      // December 2026: buy side, sell side and other in their own folders.
+      const side = db.contractTypes.find((t) => t.id === c.typeId)?.side ?? 'Buy';
+      const sideFolder = side === 'Sell' ? 'Sell side' : side === 'Neutral' ? 'Other' : 'Buy side';
+      const folder = `documents/${sideFolder}/${c.contractNo} – ${c.title.replace(/[\\/:*?"<>|]/g, '')}`;
       const names: string[] = [];
       for (const d of docsFor(c)) {
         const file = rec.input.versions === 'All' ? `v${d.version} – ${d.name}` : d.name;
@@ -769,7 +773,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
           .sort((a, b) => a.name.localeCompare(b.name));
 
         const counterparties = db.suppliers
-          .filter((s) => s.isActive && matchesAll([s.name, s.vatNo, s.externalId], ts))
+          .filter((s) => s.isActive && matchesAll([s.name, s.vatNo, s.externalId, s.erpCustomerNo ?? null], ts))
           .map((s) => ({ id: s.id, name: s.name, country: s.country, contractCount: all.filter((c) => c.supplierId === s.id).length }))
           .sort((a, b) => b.contractCount - a.contractCount || a.name.localeCompare(b.name));
 
@@ -839,7 +843,21 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         let hits = active.filter((s) => s.externalId === key);
         if (hits.length === 0) hits = active.filter((s) => s.externalId!.toUpperCase() === key.toUpperCase());
         if (hits.length === 0) throw notFound('Counterparty');
-        if (hits.length > 1) throw conflict('Several active counterparties have this ERP id. An administrator must merge or correct them.', 'duplicate');
+        if (hits.length > 1) throw conflict('Several active counterparties have this ERP vendor number. An administrator must merge or correct them.', 'duplicate');
+        return { id: hits[0]!.id, name: hits[0]!.name };
+      }),
+
+    getCounterpartyByErpCustomerNo: (customerNo) =>
+      run(() => {
+        ctx.me();
+        const key = customerNo.trim();
+        const active = db.suppliers.filter(
+          (s) => s.isActive && !!key && s.erpCustomerNo != null && (s.kind === 'Customer' || s.kind === 'CustomerAndSupplier'),
+        );
+        let hits = active.filter((s) => s.erpCustomerNo === key);
+        if (hits.length === 0) hits = active.filter((s) => s.erpCustomerNo!.toUpperCase() === key.toUpperCase());
+        if (hits.length === 0) throw notFound('Customer');
+        if (hits.length > 1) throw conflict('Several active customers have this ERP customer number. An administrator must merge or correct them.', 'duplicate');
         return { id: hits[0]!.id, name: hits[0]!.name };
       }),
 
@@ -848,7 +866,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         const u = ctx.me();
         const needle = q?.trim().toLowerCase() ?? '';
         return db.suppliers
-          .filter((s) => s.isActive && (!needle || [s.name, s.vatNo, s.externalId].some((v) => v?.toLowerCase().includes(needle))))
+          .filter((s) => s.isActive && (!needle || [s.name, s.vatNo, s.externalId, s.erpCustomerNo].some((v) => v?.toLowerCase().includes(needle))))
           .slice(0, 20)
           .map((s) => counterpartyOut(s, u));
       }),
@@ -1223,8 +1241,10 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         ctx.admin();
         const needle = query.q?.trim().toLowerCase() ?? '';
         const rows = db.suppliers
-          .filter((s) => (query.active === undefined || String(s.isActive) === String(query.active)) && (!query.kind || s.kind === query.kind))
-          .filter((s) => !needle || [s.name, s.vatNo, s.externalId, s.city, s.country].some((v) => v?.toLowerCase().includes(needle)))
+          .filter((s) => (query.active === undefined || String(s.isActive) === String(query.active)) && (!query.kind || s.kind === query.kind
+            // Customer or Supplier includes the records that are both (December 2026).
+            || (s.kind === 'CustomerAndSupplier' && (query.kind === 'Customer' || query.kind === 'Supplier'))))
+          .filter((s) => !needle || [s.name, s.vatNo, s.externalId, s.erpCustomerNo, s.city, s.country].some((v) => v?.toLowerCase().includes(needle)))
           .sort((a, b) => a.name.localeCompare(b.name))
           .map((s) => counterpartyOut(s));
         return pageRows(rows, query.page ?? 1, query.pageSize ?? 25);
@@ -1254,6 +1274,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         };
         add('VatNo', (s) => s.vatNo?.toLowerCase() ?? null);
         add('ExternalId', (s) => s.externalId?.toLowerCase() ?? null);
+        add('ErpCustomerNo', (s) => s.erpCustomerNo?.toLowerCase() ?? null);
         add('Name', (s) => normName(s.name) || null);
         return groups;
       }),
@@ -1272,7 +1293,16 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
             moved += 1;
           }
         }
-        for (const s of sources) if (s) s.isActive = false;
+        for (const s of sources) {
+          if (!s) continue;
+          // The kept record takes over ERP numbers and the customer role it lacks (December 2026).
+          if (!target.externalId && s.externalId) target.externalId = s.externalId;
+          if (!target.erpCustomerNo && s.erpCustomerNo) {
+            target.erpCustomerNo = s.erpCustomerNo;
+            if (target.kind !== 'Customer' && target.kind !== 'CustomerAndSupplier') target.kind = target.kind === 'Supplier' ? 'CustomerAndSupplier' : 'Customer';
+          }
+          s.isActive = false;
+        }
         target.updatedAt = ctx.now();
         ctx.audit('counterparty.merged', null, `Merged ${sources.map((s) => s?.name).join(', ')} into ${target.name} (${moved} contracts moved)`, u.id);
         return { target: counterpartyOut(target), movedContracts: moved, deactivated: sources.length };
@@ -1767,10 +1797,17 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     if (!name || name.length > 300) errors.name = ['Required, at most 300 characters'];
     if (input.country && !/^[A-Z]{2}$/.test(input.country.trim().toUpperCase())) errors.country = ['Two-letter code'];
     if (input.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email)) errors.email = ['Enter a valid e-mail address'];
+    const kind = input.kind ?? 'Supplier';
+    const erpCustomerNo = input.erpCustomerNo?.trim() || null;
+    if (erpCustomerNo && kind !== 'Customer' && kind !== 'CustomerAndSupplier') {
+      errors.erpCustomerNo = ['Only a customer has an ERP customer number. Set the kind to Customer or Customer and supplier.'];
+    }
     if (Object.keys(errors).length) throw invalidFields(errors);
     const clash = db.suppliers.find((s) => s.id !== id && s.isActive && ((input.vatNo && s.vatNo?.toLowerCase() === input.vatNo.trim().toLowerCase()) || (input.externalId && s.externalId?.toLowerCase() === input.externalId.trim().toLowerCase())));
-    if (clash) throw conflict(`${clash.name} already has this VAT number or external id.`, 'duplicate');
-    const values = { name, country: input.country?.trim().toUpperCase() || null, vatNo: input.vatNo?.trim() || null, kind: input.kind ?? 'Supplier', externalId: input.externalId?.trim() || null, city: input.city?.trim() || null, email: input.email?.trim() || null, phone: input.phone?.trim() || null, isActive: input.isActive ?? true };
+    if (clash) throw conflict(`${clash.name} already has this VAT number or ERP vendor number.`, 'duplicate');
+    const customerClash = erpCustomerNo && db.suppliers.find((s) => s.id !== id && s.isActive && s.erpCustomerNo?.toLowerCase() === erpCustomerNo.toLowerCase());
+    if (customerClash) throw conflict(`${customerClash.name} already has this ERP customer number.`, 'duplicate');
+    const values = { name, country: input.country?.trim().toUpperCase() || null, vatNo: input.vatNo?.trim() || null, kind, externalId: input.externalId?.trim() || null, erpCustomerNo, city: input.city?.trim() || null, email: input.email?.trim() || null, phone: input.phone?.trim() || null, isActive: input.isActive ?? true };
     if (id) {
       const rec = byId(db.suppliers, id);
       if (!rec) throw notFound('Counterparty');
