@@ -65,6 +65,8 @@ public class ContractType
     public string Name { get; set; } = "";
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
+    /// <summary>December 2026 (schema step 7): buy side, sell side or neutral; contracts take it from their type.</summary>
+    public ContractSide Side { get; set; } = ContractSide.Buy;
 }
 
 public class AppUser
@@ -133,6 +135,12 @@ public class Supplier
     public Guid? MergedIntoId { get; set; }
     /// <summary>Release 3 (counterparty master): kind, contact data, where the record came from.</summary>
     public CounterpartyKind Kind { get; set; } = CounterpartyKind.Supplier;
+    /// <summary>
+    /// December 2026 (schema step 7): customer number in the ERP, the key the CRM deep link resolves by.
+    /// Its own number series: unique among active records, ignoring case, independent of ExternalId
+    /// (the ERP vendor number), so customer and vendor numbers may overlap.
+    /// </summary>
+    public string? ErpCustomerNo { get; set; }
     public string? City { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
@@ -258,6 +266,8 @@ public class ApprovalRule
     public decimal? MaxValue { get; set; }
     public int Priority { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>December 2026 (schema step 7): only contracts whose type is on this side. Null = any side.</summary>
+    public ContractSide? Side { get; set; }
     /// <summary>JSON array of <see cref="ApprovalStageDefinition"/>.</summary>
     public string StagesJson { get; set; } = "[]";
 }

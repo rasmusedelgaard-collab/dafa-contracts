@@ -109,7 +109,7 @@ public class AnalyticsService
         result.ByType = Buckets(contracts.GroupBy(c => c.TypeId.ToString()), key => reference.Type(Guid.Parse(key)), reference, annualTotal);
 
         // Counterparties: by master record; contracts without one are grouped by name under key ''.
-        var counterparties = contracts
+        List<BucketDto> TopCounterparties(List<Contract> rows, decimal total) => rows
             .GroupBy(c => c.SupplierId is null ? "name:" + c.CounterpartyName.Trim().ToLowerInvariant() : c.SupplierId.Value.ToString())
             .Select(g =>
             {
@@ -121,7 +121,7 @@ public class AnalyticsService
                     Count = g.Count(),
                     AnnualValueDkk = g.Sum(c => reference.AnnualDkk(c)),
                     TotalValueDkk = g.Sum(c => reference.TotalDkk(c)),
-                    SharePct = Share(g.Sum(c => reference.AnnualDkk(c)), annualTotal)
+                    SharePct = Share(g.Sum(c => reference.AnnualDkk(c)), total)
                 };
             })
             .OrderByDescending(b => b.AnnualValueDkk)
@@ -129,8 +129,26 @@ public class AnalyticsService
             .ThenBy(b => b.Label, StringComparer.OrdinalIgnoreCase)
             .Take(10)
             .ToList();
+        var counterparties = TopCounterparties(contracts, annualTotal);
         result.TopCounterparties = counterparties;
         result.Top10SharePct = Share(counterparties.Sum(b => b.AnnualValueDkk), annualTotal);
+
+        // December 2026, customer contracts: spend (buy side) and revenue (sell side) are never added up.
+        var buy = contracts.Where(c => reference.Side(c) == ContractSide.Buy).ToList();
+        var sell = contracts.Where(c => reference.Side(c) == ContractSide.Sell).ToList();
+        var neutral = contracts.Where(c => reference.Side(c) == ContractSide.Neutral).ToList();
+        result.Kpis.SpendAnnualDkk = buy.Sum(c => reference.AnnualDkk(c));
+        result.Kpis.RevenueAnnualDkk = sell.Sum(c => reference.AnnualDkk(c));
+        result.Kpis.NeutralAnnualDkk = neutral.Sum(c => reference.AnnualDkk(c));
+        result.Kpis.BuyCount = buy.Count;
+        result.Kpis.SellCount = sell.Count;
+        result.Kpis.NeutralCount = neutral.Count;
+        result.BySide = Buckets(contracts.GroupBy(c => reference.Side(c).ToString()),
+                key => key == "Sell" ? "Sell side (customers)" : key == "Neutral" ? "Neutral" : "Buy side (suppliers)", reference, annualTotal);
+        result.TopSuppliers = TopCounterparties(buy, result.Kpis.SpendAnnualDkk);
+        result.TopSuppliersSharePct = Share(result.TopSuppliers.Sum(b => b.AnnualValueDkk), result.Kpis.SpendAnnualDkk);
+        result.TopCustomers = TopCounterparties(sell, result.Kpis.RevenueAnnualDkk);
+        result.TopCustomersSharePct = Share(result.TopCustomers.Sum(b => b.AnnualValueDkk), result.Kpis.RevenueAnnualDkk);
 
         // Notice deadlines: 24 months from the current one.
         var firstMonth = new DateOnly(today.Year, today.Month, 1);

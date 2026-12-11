@@ -33,7 +33,8 @@ public sealed class SchemaUpgradeResult
 /// - Column types, nullability, keys and indexes are read from the EF Core relational model for the
 ///   current provider, so the DDL is exactly what EnsureCreated would have produced.
 /// - Step 1 = phase 2 baseline, step 2 = release 3, step 3 = release 4, step 4 = SharePoint hardening,
-///   step 5 = release 5 (outbox HTML and status, holiday cover bookkeeping).
+///   step 5 = release 5 (outbox HTML and status, holiday cover bookkeeping), step 6 = custom field
+///   department scope and payment terms, step 7 = customer contracts (side, ERP customer number).
 /// - A failed table or column statement stops startup (better than running on a half schema); a
 ///   failed index (for example duplicates already in the data) is logged as a warning and tried
 ///   again on the next start.
@@ -201,7 +202,19 @@ public sealed class SchemaUpgrader
             {
                 new ColumnRef("CustomFieldDefinitions", "DepartmentIdsJson")
             },
-            new[] { "PaymentTerms" })
+            new[] { "PaymentTerms" }),
+        new Step(7,
+            "December 2026: customer contracts: side (buy, sell, neutral) on contract types and approval rules; ERP customer number on counterparties",
+            Array.Empty<string>(),
+            new[]
+            {
+                // NOT NULL, default 0 = Buy: every existing type was supplier side or neutral; the
+                // initializer sets the seeded neutral types to Neutral once, right after this step.
+                new ColumnRef("ContractTypes", "Side"),
+                new ColumnRef("ApprovalRules", "Side"),
+                new ColumnRef("Suppliers", "ErpCustomerNo")
+            },
+            new[] { "Suppliers" })
     };
 
     /// <summary>Defaults for NOT NULL columns added to tables that already have rows, where 0/''/empty is wrong.</summary>

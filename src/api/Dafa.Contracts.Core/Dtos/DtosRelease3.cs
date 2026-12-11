@@ -27,6 +27,8 @@ public class NamedRefV3Dto
     public Guid Id { get; set; }
     public string Name { get; set; } = "";
     public bool IsActive { get; set; }
+    /// <summary>December 2026, contract types only: Buy, Sell or Neutral (null for other lists).</summary>
+    public string? Side { get; set; }
 }
 
 // ---------- shared filter (parsed from the query string or a JSON object) ----------
@@ -39,6 +41,8 @@ public class ContractFilter
     public List<Guid> EntityIds { get; set; } = new();
     public List<Guid> DepartmentIds { get; set; } = new();
     public List<Guid> TypeIds { get; set; } = new();
+    /// <summary>December 2026: Buy, Sell, Neutral (the side of the contract type); any of.</summary>
+    public List<string> Sides { get; set; } = new();
     public List<string> Statuses { get; set; } = new();
     public List<Guid> CounterpartyIds { get; set; } = new();
     public List<Guid> OwnerIds { get; set; } = new();
@@ -170,6 +174,15 @@ public class AnalyticsKpisDto
     public int MissingData { get; set; }
     public int AutoRenewCount { get; set; }
     public decimal AutoRenewSharePct { get; set; }
+    /// <summary>December 2026: annual value of buy-side contracts (spend under contract), DKK.</summary>
+    public decimal SpendAnnualDkk { get; set; }
+    /// <summary>December 2026: annual value of sell-side contracts (revenue under contract, contract value not ERP revenue), DKK.</summary>
+    public decimal RevenueAnnualDkk { get; set; }
+    /// <summary>December 2026: annual value of neutral contracts (NDA, corporate, R&amp;D, other), DKK.</summary>
+    public decimal NeutralAnnualDkk { get; set; }
+    public int BuyCount { get; set; }
+    public int SellCount { get; set; }
+    public int NeutralCount { get; set; }
 }
 
 public class DueDiligenceDto
@@ -189,8 +202,17 @@ public class OverviewAnalyticsDto
     public List<BucketDto> ByEntity { get; set; } = new();
     public List<BucketDto> ByDepartment { get; set; } = new();
     public List<BucketDto> ByType { get; set; } = new();
+    /// <summary>Top 10 counterparties over all sides (kept for compatibility; the Overview uses the two lists below).</summary>
     public List<BucketDto> TopCounterparties { get; set; } = new();
     public decimal Top10SharePct { get; set; }
+    /// <summary>December 2026: by side (Buy, Sell, Neutral); share of the total annual value.</summary>
+    public List<BucketDto> BySide { get; set; } = new();
+    /// <summary>December 2026: top 10 counterparties of buy-side contracts; share = of the buy-side annual value.</summary>
+    public List<BucketDto> TopSuppliers { get; set; } = new();
+    public decimal TopSuppliersSharePct { get; set; }
+    /// <summary>December 2026: top 10 counterparties of sell-side contracts; share = of the sell-side annual value.</summary>
+    public List<BucketDto> TopCustomers { get; set; } = new();
+    public decimal TopCustomersSharePct { get; set; }
     public List<NoticeMonthDto> NoticeByMonth { get; set; } = new();
     public List<ExpiryQuarterDto> ExpiringByQuarter { get; set; } = new();
     public List<BucketDto> StatusFunnel { get; set; } = new();
@@ -329,7 +351,10 @@ public class CounterpartyDto
     public string? Country { get; set; }
     public string? VatNo { get; set; }
     public string Kind { get; set; } = "Supplier";
+    /// <summary>ERP vendor number (match key for imports and the vendor sync).</summary>
     public string? ExternalId { get; set; }
+    /// <summary>December 2026: ERP customer number (CRM deep link key); its own number series.</summary>
+    public string? ErpCustomerNo { get; set; }
     public string? City { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }
@@ -346,6 +371,7 @@ public class CounterpartyInput
     public string? VatNo { get; set; }
     public string? Kind { get; set; }
     public string? ExternalId { get; set; }
+    public string? ErpCustomerNo { get; set; }
     public string? City { get; set; }
     public string? Email { get; set; }
     public string? Phone { get; set; }

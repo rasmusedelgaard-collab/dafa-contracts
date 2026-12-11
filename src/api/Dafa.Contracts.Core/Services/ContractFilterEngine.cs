@@ -161,6 +161,13 @@ public class ContractFilterEngine
             var ids = filter.TypeIds.Distinct().ToList();
             query = query.Where(c => ids.Contains(c.TypeId));
         }
+        if (filter.Sides.Count > 0)
+        {
+            // December 2026: the side is on the contract type.
+            var sides = filter.Sides.Select(Enum.Parse<ContractSide>).ToList();
+            var ids = await _db.ContractTypes.AsNoTracking().Where(t => sides.Contains(t.Side)).Select(t => t.Id).ToListAsync(cancellationToken);
+            query = query.Where(c => ids.Contains(c.TypeId));
+        }
         if (filter.CounterpartyIds.Count > 0)
         {
             var ids = filter.CounterpartyIds.Distinct().ToList();

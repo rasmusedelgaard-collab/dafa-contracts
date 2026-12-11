@@ -65,7 +65,7 @@ public class CounterpartyService
         CounterpartyKind? kindValue = null;
         if (!string.IsNullOrWhiteSpace(kind))
         {
-            if (!Enum.TryParse<CounterpartyKind>(kind.Trim(), false, out var parsed))
+            if (!Enum.TryParse<CounterpartyKind>(kind.Trim(), false, out var parsed) || !Enum.IsDefined(parsed))
             {
                 throw new InputValidationException("kind", "Unknown kind.");
             }
@@ -74,11 +74,14 @@ public class CounterpartyService
         var counts = await CountsAsync(cancellationToken);
         var all = (await _db.Suppliers.AsNoTracking().ToListAsync(cancellationToken))
             .Where(s => active is null || s.IsActive == active.Value)
-            .Where(s => kindValue is null || s.Kind == kindValue.Value)
+            // Filtering by Customer or Supplier includes the records that are both.
+            .Where(s => kindValue is null || s.Kind == kindValue.Value
+                || (s.Kind == CounterpartyKind.CustomerAndSupplier && (kindValue == CounterpartyKind.Customer || kindValue == CounterpartyKind.Supplier)))
             .Where(s => term.Length == 0
                 || s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || (s.VatNo ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
-                || (s.ExternalId ?? "").Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (s.ExternalId ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (s.ErpCustomerNo ?? "").Contains(term, StringComparison.OrdinalIgnoreCase))
             .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var size = Math.Clamp(pageSize ?? 25, 1, 200);
@@ -102,8 +105,12 @@ public class CounterpartyService
         var email = string.IsNullOrWhiteSpace(input?.Email) ? null : input!.Email!.Trim();
         if (email is not null && !EmailPattern.IsMatch(email)) ContractValidator.Add(errors, "email", "Enter a valid e-mail address.");
         var kind = CounterpartyKind.Supplier;
-        if (!string.IsNullOrWhiteSpace(input?.Kind) && !Enum.TryParse(input!.Kind!.Trim(), false, out kind))
-            ContractValidator.Add(errors, "kind", "Use Supplier, Customer, Partner, Authority or Other.");
+        if (!string.IsNullOrWhiteSpace(input?.Kind) && (!Enum.TryParse(input!.Kind!.Trim(), false, out kind) || !Enum.IsDefined(kind)))
+            ContractValidator.Add(errors, "kind", CounterpartyKinds.Valid);
+        var customerNo = string.IsNullOrWhiteSpace(input?.ErpCustomerNo) ? null : input!.ErpCustomerNo!.Trim();
+        if (customerNo is not null && customerNo.Length > 100) ContractValidator.Add(errors, "erpCustomerNo", "At most 100 characters.");
+        if (customerNo is not null && !errors.ContainsKey("kind") && !CounterpartyKinds.IsCustomer(kind))
+            ContractValidator.Add(errors, "erpCustomerNo", "Only a customer has an ERP customer number. Set the kind to Customer or Customer and supplier.");
         if (errors.Count > 0)
         {
             throw new InputValidationException(errors);
@@ -117,7 +124,11 @@ public class CounterpartyService
         // The external id is the ERP id that deep links resolve by: unique among active records, ignoring case.
         var externalUpper = externalId?.ToUpperInvariant();
         if (isActive && externalUpper is not null && await _db.Suppliers.AnyAsync(s => s.Id != id && s.IsActive && s.ExternalId != null && s.ExternalId.ToUpper() == externalUpper, cancellationToken))
-            throw new ConflictException("Another active counterparty has this external id.", ProblemTypes.Duplicate);
+            throw new ConflictException("Another active counterparty has this ERP vendor number.", ProblemTypes.Duplicate);
+        // The ERP customer number is its own series (the CRM deep link key): unique among active records, ignoring case.
+        var customerUpper = customerNo?.ToUpperInvariant();
+        if (isActive && customerUpper is not null && await _db.Suppliers.AnyAsync(s => s.Id != id && s.IsActive && s.ErpCustomerNo != null && s.ErpCustomerNo.ToUpper() == customerUpper, cancellationToken))
+            throw new ConflictException("Another active counterparty has this ERP customer number.", ProblemTypes.Duplicate);
 
         var renamed = supplier.Name.Length > 0 && supplier.Name != name;
         var oldName = supplier.Name;
@@ -125,6 +136,7 @@ public class CounterpartyService
         supplier.Country = country;
         supplier.VatNo = vat;
         supplier.ExternalId = externalId;
+        supplier.ErpCustomerNo = customerNo;
         supplier.Kind = kind;
         supplier.City = string.IsNullOrWhiteSpace(input.City) ? null : input.City.Trim();
         supplier.Email = email;
@@ -189,6 +201,7 @@ public class CounterpartyService
         }
         AddGroups("VatNo", s => s.VatNo);
         AddGroups("ExternalId", s => s.ExternalId);
+        AddGroups("ErpCustomerNo", s => s.ErpCustomerNo);
         AddGroups("Name", s => { var normalized = NormalizeName(s.Name); return normalized.Length == 0 ? null : normalized; });
         return groups;
     }
@@ -218,6 +231,17 @@ public class CounterpartyService
         }
         foreach (var source in sources)
         {
+            // The kept record takes over ERP numbers and the customer role it lacks, so the CRM deep link and
+            // the vendor sync still find the merged counterparty.
+            if (target.ExternalId is null && source.ExternalId is not null) target.ExternalId = source.ExternalId;
+            if (target.ErpCustomerNo is null && source.ErpCustomerNo is not null)
+            {
+                target.ErpCustomerNo = source.ErpCustomerNo;
+                if (!CounterpartyKinds.IsCustomer(target.Kind))
+                {
+                    target.Kind = target.Kind == CounterpartyKind.Supplier ? CounterpartyKind.CustomerAndSupplier : CounterpartyKind.Customer;
+                }
+            }
             source.IsActive = false;
             source.MergedIntoId = target.Id;
             source.UpdatedAt = now;

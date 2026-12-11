@@ -79,8 +79,9 @@ public class ImportService
                 return new List<ImportFieldDefDto>
                 {
                     Field("name", "Name", true, "text", true, "Nordic Polymer Compounds AB"),
-                    Field("externalId", "External id", false, "text", true, "S-10010", "Vendor number in the ERP; matched first."),
-                    Field("vatNo", "VAT no.", false, "text", true, "SE556100101001", "Matched when there is no external id."),
+                    Field("externalId", "ERP vendor no.", false, "text", true, "S-10010", "Vendor number in the ERP; matched first."),
+                    Field("erpCustomerNo", "ERP customer no.", false, "text", true, "10040", "Customer number in the ERP (its own series); matched when there is no vendor number. A new record with only a customer number is a Customer."),
+                    Field("vatNo", "VAT no.", false, "text", true, "SE556100101001", "Matched when there is no ERP number."),
                     Field("country", "Country", false, "text", false, "SE", "Two-letter country code."),
                     Field("city", "City", false, "text", false, "Malmö"),
                     Field("kind", "Kind", false, "choice", false, "Supplier", "Default Supplier.", Enum.GetNames(typeof(CounterpartyKind)).ToList()),
@@ -538,9 +539,13 @@ public class ImportService
             if (kindText is not null)
             {
                 var match = Enum.GetNames(typeof(CounterpartyKind)).FirstOrDefault(n => string.Equals(n, kindText, StringComparison.OrdinalIgnoreCase));
-                if (match is null) Error(row, "kind", "Use Supplier, Customer, Partner, Authority or Other.");
+                if (match is null) Error(row, "kind", CounterpartyKinds.Valid);
                 else kind = Enum.Parse<CounterpartyKind>(match);
             }
+            var customerNo = reader.Get("erpCustomerNo");
+            if (customerNo is not null && customerNo.Length > 100) Error(row, "erpCustomerNo", "At most 100 characters.");
+            if (customerNo is not null && kind is not null && !CounterpartyKinds.IsCustomer(kind.Value))
+                Error(row, "erpCustomerNo", "Only a customer has an ERP customer number. Use kind Customer or CustomerAndSupplier.");
             var email = reader.Get("email");
             if (email is not null && (!email.Contains('@') || email.Length > 256)) Error(row, "email", "Enter a valid e-mail address.");
             var isActive = parser.Bool(reader.Get("isActive"), row.Preview, "isActive");
@@ -553,6 +558,11 @@ public class ImportService
                 key = "ext:" + externalId;
                 existing = suppliers.FirstOrDefault(s => string.Equals(s.ExternalId, externalId, StringComparison.OrdinalIgnoreCase));
             }
+            else if (customerNo is not null)
+            {
+                key = "cust:" + customerNo;
+                existing = suppliers.FirstOrDefault(s => string.Equals(s.ErpCustomerNo, customerNo, StringComparison.OrdinalIgnoreCase));
+            }
             else if (vatNo is not null)
             {
                 key = "vat:" + vatNo;
@@ -563,7 +573,7 @@ public class ImportService
                 key = "name:" + name.ToLowerInvariant();
                 existing = suppliers.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
             }
-            foreach (var field in new[] { "name", "externalId", "vatNo", "country", "city", "kind", "email", "phone", "isActive" })
+            foreach (var field in new[] { "name", "externalId", "erpCustomerNo", "vatNo", "country", "city", "kind", "email", "phone", "isActive" })
             {
                 var value = reader.Get(field);
                 if (value is not null) row.Preview.Values[field] = value;
@@ -587,10 +597,11 @@ public class ImportService
                         Id = Guid.NewGuid(),
                         Name = name!,
                         ExternalId = externalId,
+                        ErpCustomerNo = customerNo,
                         VatNo = vatNo,
                         Country = country,
                         City = city,
-                        Kind = kind ?? CounterpartyKind.Supplier,
+                        Kind = kind ?? (customerNo is null ? CounterpartyKind.Supplier : externalId is null ? CounterpartyKind.Customer : CounterpartyKind.CustomerAndSupplier),
                         Email = email,
                         Phone = phone,
                         IsActive = isActive ?? true,
@@ -612,6 +623,13 @@ public class ImportService
                     if (country is not null) target.Country = country;
                     if (city is not null) target.City = city;
                     if (kind is not null) target.Kind = kind.Value;
+                    if (customerNo is not null)
+                    {
+                        target.ErpCustomerNo = customerNo;
+                        // A supplier that gets a customer number is now both (an explicit kind cell has been checked above).
+                        if (kind is null && !CounterpartyKinds.IsCustomer(target.Kind))
+                            target.Kind = target.Kind == CounterpartyKind.Supplier ? CounterpartyKind.CustomerAndSupplier : CounterpartyKind.Customer;
+                    }
                     if (email is not null) target.Email = email;
                     if (phone is not null) target.Phone = phone;
                     if (isActive is not null) target.IsActive = isActive.Value;
@@ -939,7 +957,11 @@ public class ImportService
             var newCounterparty = false;
             if (counterpartyText is not null)
             {
-                supplier = suppliers.FirstOrDefault(s => s.IsActive && string.Equals(s.ExternalId, counterpartyText, StringComparison.OrdinalIgnoreCase))
+                // ERP numbers: a sell-side contract tries the customer number first, any other the vendor number,
+                // so overlapping customer and vendor number series pick the right record.
+                var byVendorNo = suppliers.FirstOrDefault(s => s.IsActive && string.Equals(s.ExternalId, counterpartyText, StringComparison.OrdinalIgnoreCase));
+                var byCustomerNo = suppliers.FirstOrDefault(s => s.IsActive && string.Equals(s.ErpCustomerNo, counterpartyText, StringComparison.OrdinalIgnoreCase));
+                supplier = (type?.Side == ContractSide.Sell ? byCustomerNo ?? byVendorNo : byVendorNo ?? byCustomerNo)
                     ?? suppliers.FirstOrDefault(s => s.IsActive && string.Equals(s.VatNo, counterpartyText, StringComparison.OrdinalIgnoreCase))
                     ?? suppliers.FirstOrDefault(s => s.IsActive && string.Equals(s.Name, counterpartyText, StringComparison.OrdinalIgnoreCase));
                 if (supplier is null)

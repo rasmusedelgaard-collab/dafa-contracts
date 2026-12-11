@@ -54,6 +54,8 @@ public sealed class ReferenceData
     public Dictionary<Guid, LegalEntity> EntityRows { get; private set; } = new();
     public Dictionary<Guid, string> Departments { get; private set; } = new();
     public Dictionary<Guid, string> Types { get; private set; } = new();
+    /// <summary>December 2026: side of each contract type (buy, sell, neutral).</summary>
+    public Dictionary<Guid, ContractSide> TypeSides { get; private set; } = new();
     public Dictionary<Guid, AppUser> Users { get; private set; } = new();
     public AppSettingsDto Settings { get; private set; } = AppSettingsStore.Defaults();
     public IReadOnlyDictionary<string, decimal> Rates { get; private set; } = new Dictionary<string, decimal>();
@@ -76,7 +78,9 @@ public sealed class ReferenceData
         data.EntityRows = entities.ToDictionary(e => e.Id, e => e);
         data.Entities = entities.ToDictionary(e => e.Id, e => e.Name);
         data.Departments = (await db.Departments.AsNoTracking().ToListAsync(cancellationToken)).ToDictionary(d => d.Id, d => d.Name);
-        data.Types = (await db.ContractTypes.AsNoTracking().ToListAsync(cancellationToken)).ToDictionary(t => t.Id, t => t.Name);
+        var typeRows = await db.ContractTypes.AsNoTracking().ToListAsync(cancellationToken);
+        data.Types = typeRows.ToDictionary(t => t.Id, t => t.Name);
+        data.TypeSides = typeRows.ToDictionary(t => t.Id, t => t.Side);
         data.Users = (await db.Users.AsNoTracking().ToListAsync(cancellationToken)).ToDictionary(u => u.Id, u => u);
         data.Settings = await AppSettingsStore.LoadAsync(db, cancellationToken);
         data.Rates = await CurrencyTable.LoadRatesAsync(db, cancellationToken);
@@ -168,6 +172,9 @@ public sealed class ReferenceData
     public string Entity(Guid id) => Entities.TryGetValue(id, out var name) ? name : "";
     public string Department(Guid id) => Departments.TryGetValue(id, out var name) ? name : "";
     public string Type(Guid id) => Types.TryGetValue(id, out var name) ? name : "";
+    /// <summary>The side of a contract (from its type); Buy when the type is unknown.</summary>
+    public ContractSide Side(Guid typeId) => TypeSides.TryGetValue(typeId, out var side) ? side : ContractSide.Buy;
+    public ContractSide Side(Contract contract) => Side(contract.TypeId);
     public string UserName(Guid? id) => id is not null && Users.TryGetValue(id.Value, out var user) ? user.Name : "";
     public string UserInitials(Guid? id) => id is not null && Users.TryGetValue(id.Value, out var user) ? user.Initials : "";
 

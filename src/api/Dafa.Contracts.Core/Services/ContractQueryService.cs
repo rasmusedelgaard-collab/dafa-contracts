@@ -137,6 +137,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
         item.Title = contract.Title;
         item.Counterparty = contract.CounterpartyName;
         item.TypeName = reference.Type(contract.TypeId);
+        item.Side = reference.Side(contract.TypeId).ToString();
         item.EntityName = reference.Entity(contract.EntityId);
         item.DepartmentName = reference.Department(contract.DepartmentId);
         item.OwnerName = reference.UserName(contract.OwnerId);
@@ -193,7 +194,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
     /// <summary>Register column keys usable in the export (CONTRACT_V3 REGISTER_COLUMNS) and their headers.</summary>
     public static readonly (string Key, string Header)[] ExportColumns =
     {
-        ("contract", "Title"), ("contractNo", "Contract no"), ("counterparty", "Counterparty"), ("type", "Type"),
+        ("contract", "Title"), ("contractNo", "Contract no"), ("counterparty", "Counterparty"), ("type", "Type"), ("side", "Side"),
         ("entity", "Entity"), ("department", "Department"), ("owner", "Owner"), ("delegate", "Delegate"),
         ("responsible", "Responsible"), ("notice", "Notice deadline"), ("start", "Start date"), ("end", "End date"),
         ("annualValue", "Annual value"), ("totalValue", "Total value"), ("status", "Status"), ("tags", "Tags"),
@@ -306,6 +307,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
             case "contractNo": return contract.ContractNo;
             case "counterparty": return contract.CounterpartyName;
             case "type": return reference.Type(contract.TypeId);
+            case "side": return reference.Side(contract.TypeId).ToString();
             case "entity": return reference.Entity(contract.EntityId);
             case "department": return reference.Department(contract.DepartmentId);
             case "owner": return reference.UserName(contract.OwnerId);
@@ -1004,7 +1006,7 @@ home.Tasks = tasks.OrderBy(t => t.Rank).ThenBy(t => t.Dto.Title, StringComparer.
             Departments = departments.OrderBy(d => d.SortOrder).ThenBy(d => d.Name, StringComparer.Ordinal)
                 .Select(d => new NamedRefV3Dto { Id = d.Id, Name = d.Name, IsActive = d.IsActive }).ToList(),
             ContractTypes = types.OrderBy(t => t.SortOrder).ThenBy(t => t.Name, StringComparer.Ordinal)
-                .Select(t => new NamedRefV3Dto { Id = t.Id, Name = t.Name, IsActive = t.IsActive }).ToList(),
+                .Select(t => new NamedRefV3Dto { Id = t.Id, Name = t.Name, IsActive = t.IsActive, Side = t.Side.ToString() }).ToList(),
             Users = users.OrderBy(u => u.Name, StringComparer.OrdinalIgnoreCase).Select(u => new LookupUserDto
             {
                 Id = u.Id,

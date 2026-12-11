@@ -37,6 +37,7 @@ public class AdminService
             MaxValue = rule.MaxValue,
             Priority = rule.Priority,
             IsActive = rule.IsActive,
+            Side = rule.Side?.ToString(),
             Stages = JsonDefaults.ReadList<ApprovalStageDefinition>(rule.StagesJson)
                 .OrderBy(s => s.Order)
                 .Select(s => new RuleStageDto
@@ -71,6 +72,12 @@ public class AdminService
             ContractValidator.Add(errors, "name", "Name is required.");
         if (input.MinValue is not null && input.MaxValue is not null && input.MinValue.Value >= input.MaxValue.Value)
             ContractValidator.Add(errors, "maxValue", "The upper value must be greater than the lower value.");
+        ContractSide? side = null;
+        if (!string.IsNullOrWhiteSpace(input.Side))
+        {
+            if (Enum.TryParse<ContractSide>(input.Side.Trim(), false, out var parsedSide) && Enum.IsDefined(parsedSide)) side = parsedSide;
+            else ContractValidator.Add(errors, "side", "Use Buy, Sell or Neutral, or leave it empty for any side.");
+        }
 
         var stages = new List<ApprovalStageDefinition>();
         var order = 0;
@@ -116,6 +123,7 @@ public class AdminService
         rule.EntityId = input.EntityId;
         rule.TypeId = input.TypeId;
         rule.DepartmentId = input.DepartmentId;
+        rule.Side = side;
         rule.MinValue = input.MinValue;
         rule.MaxValue = input.MaxValue;
         rule.Priority = input.Priority;
@@ -368,11 +376,19 @@ public class AdminService
 
     // ---------- contract types ----------
 
+    /// <summary>Buy, Sell or Neutral (December 2026); null when not sent.</summary>
+    private static ContractSide? ParseSide(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (Enum.TryParse<ContractSide>(text.Trim(), false, out var side) && Enum.IsDefined(side)) return side;
+        throw new InputValidationException("side", "Use Buy, Sell or Neutral.");
+    }
+
     public async Task<List<NamedItemDto>> GetContractTypesAsync(CancellationToken cancellationToken = default)
     {
         var rows = await _db.ContractTypes.AsNoTracking().ToListAsync(cancellationToken);
         return rows.OrderBy(t => t.SortOrder).ThenBy(t => t.Name, StringComparer.Ordinal)
-            .Select(t => new NamedItemDto { Id = t.Id, Name = t.Name, IsActive = t.IsActive, SortOrder = t.SortOrder })
+            .Select(t => new NamedItemDto { Id = t.Id, Name = t.Name, IsActive = t.IsActive, SortOrder = t.SortOrder, Side = t.Side.ToString() })
             .ToList();
     }
 
@@ -383,18 +399,20 @@ public class AdminService
         {
             throw new InputValidationException("name", "A contract type with this name already exists.");
         }
+        var side = ParseSide(input.Side) ?? ContractSide.Buy;
         var sortOrders = await _db.ContractTypes.AsNoTracking().Select(t => t.SortOrder).ToListAsync(cancellationToken);
         var row = new ContractType
         {
             Id = Guid.NewGuid(),
             Name = name,
+            Side = side,
             IsActive = input.IsActive ?? true,
             SortOrder = input.SortOrder ?? (sortOrders.Count == 0 ? 1 : sortOrders.Max() + 1)
         };
         _db.ContractTypes.Add(row);
         _audit.Record("admin.contractType.created", "Created contract type " + name);
         await _db.SaveChangesAsync(cancellationToken);
-        return new NamedItemDto { Id = row.Id, Name = row.Name, IsActive = row.IsActive, SortOrder = row.SortOrder };
+        return new NamedItemDto { Id = row.Id, Name = row.Name, IsActive = row.IsActive, SortOrder = row.SortOrder, Side = row.Side.ToString() };
     }
 
     public async Task<NamedItemDto> UpdateContractTypeAsync(Guid id, NamedItemDto input, CancellationToken cancellationToken = default)
@@ -409,12 +427,14 @@ public class AdminService
         {
             throw new InputValidationException("name", "A contract type with this name already exists.");
         }
+        var side = ParseSide(input.Side) ?? row.Side;
         row.Name = name;
         row.IsActive = input.IsActive ?? row.IsActive;
         row.SortOrder = input.SortOrder ?? row.SortOrder;
+        row.Side = side;
         _audit.Record("admin.contractType.updated", "Updated contract type " + name);
         await _db.SaveChangesAsync(cancellationToken);
-        return new NamedItemDto { Id = row.Id, Name = row.Name, IsActive = row.IsActive, SortOrder = row.SortOrder };
+        return new NamedItemDto { Id = row.Id, Name = row.Name, IsActive = row.IsActive, SortOrder = row.SortOrder, Side = row.Side.ToString() };
     }
 
     public async Task DeleteContractTypeAsync(Guid id, CancellationToken cancellationToken = default)

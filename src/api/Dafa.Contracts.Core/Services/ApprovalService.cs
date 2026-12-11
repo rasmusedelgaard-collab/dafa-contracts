@@ -16,23 +16,26 @@ public static class ApprovalRuleMatcher
         (rule.EntityId.HasValue ? 1 : 0)
         + (rule.TypeId.HasValue ? 1 : 0)
         + (rule.DepartmentId.HasValue ? 1 : 0)
+        + (rule.Side.HasValue ? 1 : 0)
         + (rule.MinValue.HasValue || rule.MaxValue.HasValue ? 1 : 0);
 
-    public static bool Matches(ApprovalRule rule, Guid? entityId, Guid? typeId, Guid? departmentId, decimal valueDkk)
+    /// <param name="side">The side of the contract's type (December 2026); a rule with a side only matches that side.</param>
+    public static bool Matches(ApprovalRule rule, Guid? entityId, Guid? typeId, Guid? departmentId, decimal valueDkk, ContractSide? side = null)
     {
         if (!rule.IsActive) return false;
         if (rule.EntityId.HasValue && rule.EntityId != entityId) return false;
         if (rule.TypeId.HasValue && rule.TypeId != typeId) return false;
+        if (rule.Side.HasValue && rule.Side != side) return false;
         if (rule.DepartmentId.HasValue && rule.DepartmentId != departmentId) return false;
         if (rule.MinValue.HasValue && valueDkk < rule.MinValue.Value) return false;
         if (rule.MaxValue.HasValue && valueDkk >= rule.MaxValue.Value) return false;
         return true;
     }
 
-    public static ApprovalRule? Match(IEnumerable<ApprovalRule> rules, Guid? entityId, Guid? typeId, Guid? departmentId, decimal valueDkk)
+    public static ApprovalRule? Match(IEnumerable<ApprovalRule> rules, Guid? entityId, Guid? typeId, Guid? departmentId, decimal valueDkk, ContractSide? side = null)
     {
         return rules
-            .Where(r => Matches(r, entityId, typeId, departmentId, valueDkk))
+            .Where(r => Matches(r, entityId, typeId, departmentId, valueDkk, side))
             .OrderByDescending(Specificity)
             .ThenByDescending(r => r.Priority)
             .ThenBy(r => r.Name, StringComparer.Ordinal)
@@ -265,7 +268,9 @@ public class ApprovalService
         var rules = await _db.ApprovalRules.AsNoTracking().ToListAsync(cancellationToken);
         var rates = await CurrencyTable.LoadRatesAsync(_db, cancellationToken);
         var valueDkk = decimal.Round(CurrencyRates.ToDkk(value ?? 0m, string.IsNullOrWhiteSpace(currency) ? "DKK" : currency, rates), 2);
-        var rule = ApprovalRuleMatcher.Match(rules, entityId, typeId, departmentId, valueDkk);
+        ContractSide? side = typeId is null ? null
+            : await _db.ContractTypes.AsNoTracking().Where(t => t.Id == typeId).Select(t => (ContractSide?)t.Side).FirstOrDefaultAsync(cancellationToken);
+        var rule = ApprovalRuleMatcher.Match(rules, entityId, typeId, departmentId, valueDkk, side);
         var preview = new ApprovalPreviewDto();
         if (rule is null)
         {
@@ -332,7 +337,8 @@ public class ApprovalService
         var rules = await _db.ApprovalRules.AsNoTracking().ToListAsync(cancellationToken);
         var rates = await CurrencyTable.LoadRatesAsync(_db, cancellationToken);
         var valueDkk = ApprovalRuleMatcher.ValueDkk(contract.AnnualValue, contract.TotalValue, contract.Currency, rates);
-        var rule = ApprovalRuleMatcher.Match(rules, contract.EntityId, contract.TypeId, contract.DepartmentId, valueDkk);
+        var side = await _db.ContractTypes.AsNoTracking().Where(t => t.Id == contract.TypeId).Select(t => (ContractSide?)t.Side).FirstOrDefaultAsync(cancellationToken);
+        var rule = ApprovalRuleMatcher.Match(rules, contract.EntityId, contract.TypeId, contract.DepartmentId, valueDkk, side);
         if (rule is null)
         {
             throw new ConflictException("No approval rule matches this contract. Ask an administrator to add a rule.", ProblemTypes.NoApprovalRule);

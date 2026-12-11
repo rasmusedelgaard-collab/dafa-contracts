@@ -63,8 +63,38 @@ public static class SeedNames
         "NDA",
         "R&D and partnership",
         "Corporate (shareholder, M&A)",
+        "Customer – framework and supply agreement",
+        "Customer – sales terms",
+        "Customer – price and tender agreement",
+        "Customer – rebate and bonus agreement",
+        "Distributor and agent agreement",
+        "Customer – quality and SLA agreement",
+        "Customer – consignment and VMI",
         "Other"
     };
+
+    /// <summary>December 2026: the seeded sell-side (customer) contract types, in order.</summary>
+    public static readonly string[] SellSideTypes =
+    {
+        "Customer – framework and supply agreement",
+        "Customer – sales terms",
+        "Customer – price and tender agreement",
+        "Customer – rebate and bonus agreement",
+        "Distributor and agent agreement",
+        "Customer – quality and SLA agreement",
+        "Customer – consignment and VMI"
+    };
+
+    /// <summary>December 2026: seeded types that are neither buy nor sell side.</summary>
+    public static readonly string[] NeutralTypes =
+    {
+        "NDA", "R&D and partnership", "Corporate (shareholder, M&A)", "Other"
+    };
+
+    public static Dafa.Contracts.Core.Domain.ContractSide SideOf(string typeName) =>
+        SellSideTypes.Contains(typeName) ? Dafa.Contracts.Core.Domain.ContractSide.Sell
+        : NeutralTypes.Contains(typeName) ? Dafa.Contracts.Core.Domain.ContractSide.Neutral
+        : Dafa.Contracts.Core.Domain.ContractSide.Buy;
 
     public const string TypeDirect = "Supplier – direct materials";
     public const string TypeIndirect = "Supplier – indirect and services";
@@ -76,4 +106,5 @@ public static class SeedNames
     public const string TypeRd = "R&D and partnership";
     public const string TypeCorporate = "Corporate (shareholder, M&A)";
     public const string TypeOther = "Other";
+    public const string TypeCustomerFramework = "Customer – framework and supply agreement";
 }

@@ -54,6 +54,7 @@ public class DatabaseInitializer
         }
         await BackfillRelease5Async(cancellationToken);
         await SeedReferenceDataAsync(cancellationToken);
+        await UpgradeCustomerContractsAsync(upgrade.AppliedVersions.Contains(7), cancellationToken);
         // Demo users and contracts are for the test environment only. Off unless Seed:DemoData=true
         // is set explicitly, and only with Dev sign-in: never with Entra, never with an unknown mode.
         var devMode = string.Equals((_configuration["Auth:Mode"] ?? "").Trim(), "Dev", StringComparison.OrdinalIgnoreCase);
@@ -63,6 +64,7 @@ public class DatabaseInitializer
             await SeedDemoContractsAsync(cancellationToken);
             await SeedDemoTagsAsync(cancellationToken);
             await SeedRelease4DemoAsync(cancellationToken);
+            await SeedCustomerDemoAsync(cancellationToken);
         }
     }
 
@@ -301,6 +303,101 @@ public class DatabaseInitializer
         };
     }
 
+    /// <summary>
+    /// December 2026: default approval rules for sell-side (customer) contracts. Side + value band is more
+    /// specific than a value band alone, so these win over the general bands for sell-side types. The
+    /// CFO threshold is the boundary between the two rules; administrators change it in Settings.
+    /// </summary>
+    private static IEnumerable<ApprovalRule> SellSideRules()
+    {
+        var below = Rule("Sell side under DKK 5m", null, 5_000_000m, 0, null,
+            Stage(1, ApproverKind.DepartmentHead));
+        below.Side = ContractSide.Sell;
+        yield return below;
+        var above = Rule("Sell side DKK 5m and over", 5_000_000m, null, 0, null,
+            Stage(1, ApproverKind.DepartmentHead, ApproverKind.Legal),
+            Stage(2, ApproverKind.GroupCFO));
+        above.Side = ContractSide.Sell;
+        yield return above;
+    }
+
+    /// <summary>
+    /// December 2026, customer contracts: one-time data changes on a database that existed before schema
+    /// step 7 (runs only in the start that applied the step, so an administrator's later edits stand):
+    /// the seeded neutral types become Neutral, the seeded sell-side types and the sell-side approval rules
+    /// are added when missing. Every start: a counterparty of kind Customer whose ERP id is still in the
+    /// vendor field gets it moved to the ERP customer number (idempotent; only rows without a customer number).
+    /// </summary>
+    /// <summary>
+    /// Before December 2026 a customer's ERP id was kept in ExternalId (documented as the ERP vendor number).
+    /// Moves it to ErpCustomerNo for records of kind Customer that have no customer number yet. Idempotent.
+    /// </summary>
+    public static async Task<int> MoveCustomerErpIdsAsync(AppDbContext db, CancellationToken cancellationToken = default)
+    {
+        var customers = await db.Suppliers
+            .Where(s => s.Kind == CounterpartyKind.Customer && s.ErpCustomerNo == null && s.ExternalId != null)
+            .ToListAsync(cancellationToken);
+        foreach (var customer in customers)
+        {
+            customer.ErpCustomerNo = customer.ExternalId;
+            customer.ExternalId = null;
+        }
+        if (customers.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        return customers.Count;
+    }
+
+    private async Task UpgradeCustomerContractsAsync(bool stepApplied, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (stepApplied && await _db.ContractTypes.AnyAsync(cancellationToken))
+            {
+                var types = await _db.ContractTypes.ToListAsync(cancellationToken);
+                foreach (var name in SeedNames.NeutralTypes)
+                {
+                    var row = types.FirstOrDefault(t => t.Id == SeedIds.ContractType(name));
+                    if (row is not null) row.Side = ContractSide.Neutral;
+                }
+                var other = types.FirstOrDefault(t => t.Id == SeedIds.ContractType(SeedNames.TypeOther));
+                var order = types.Count == 0 ? 0 : types.Max(t => t.SortOrder);
+                if (other is not null && other.SortOrder == order)
+                {
+                    // Keep "Other" last: the new types go in front of it.
+                    order--;
+                }
+                foreach (var name in SeedNames.SellSideTypes)
+                {
+                    var id = SeedIds.ContractType(name);
+                    if (types.Any(t => t.Id == id || t.Name == name)) continue;
+                    _db.ContractTypes.Add(new ContractType { Id = id, Name = name, IsActive = true, SortOrder = ++order, Side = ContractSide.Sell });
+                }
+                if (other is not null && other.SortOrder <= order) other.SortOrder = order + 1;
+                if (await _db.ApprovalRules.AnyAsync(cancellationToken) && !await _db.ApprovalRules.AnyAsync(r => r.Side == ContractSide.Sell, cancellationToken))
+                {
+                    foreach (var rule in SellSideRules())
+                    {
+                        if (!await _db.ApprovalRules.AnyAsync(r => r.Id == rule.Id, cancellationToken)) _db.ApprovalRules.Add(rule);
+                    }
+                }
+                await _db.SaveChangesAsync(cancellationToken);
+                _logger.LogInformation("Customer contracts: contract type sides set, sell-side types and approval rules added");
+            }
+            var moved = await MoveCustomerErpIdsAsync(_db, cancellationToken);
+            if (moved > 0)
+            {
+                _logger.LogInformation("Customer contracts: moved the ERP id of {Count} customers to the ERP customer number", moved);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Customer contracts upgrade did not complete");
+            _db.DiscardChanges();
+        }
+    }
+
     private async Task SeedReferenceDataAsync(CancellationToken cancellationToken)
     {
         if (!await _db.LegalEntities.AnyAsync(cancellationToken))
@@ -324,7 +421,7 @@ public class DatabaseInitializer
             var order = 0;
             foreach (var name in SeedNames.ContractTypes)
             {
-                _db.ContractTypes.Add(new ContractType { Id = SeedIds.ContractType(name), Name = name, IsActive = true, SortOrder = ++order });
+                _db.ContractTypes.Add(new ContractType { Id = SeedIds.ContractType(name), Name = name, IsActive = true, SortOrder = ++order, Side = SeedNames.SideOf(name) });
             }
         }
         if (!await _db.ReminderSettings.AnyAsync(cancellationToken))
@@ -361,6 +458,10 @@ public class DatabaseInitializer
             _db.ApprovalRules.Add(Rule("Corporate", null, null, 10, SeedIds.ContractType(SeedNames.TypeCorporate),
                 Stage(1, ApproverKind.Legal, ApproverKind.GroupCFO),
                 Stage(2, ApproverKind.GroupCEO)));
+            foreach (var rule in SellSideRules())
+            {
+                _db.ApprovalRules.Add(rule);
+            }
         }
         if (!await _db.RetentionRules.AnyAsync(cancellationToken))
         {
@@ -571,6 +672,100 @@ public class DatabaseInitializer
             ToDate = today.AddDays(34)
         });
 
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    // ---------- demo customers and customer contracts (December 2026) ----------
+
+    /// <summary>
+    /// Fictional sell-side demo data: a head of sales, customers with ERP customer numbers (one record is
+    /// both customer and supplier) and customer contracts. Idempotent by id, so it also fills a demo
+    /// database created before customer contracts existed; contract numbers continue after the highest
+    /// existing number of the year.
+    /// </summary>
+    private async Task SeedCustomerDemoAsync(CancellationToken cancellationToken)
+    {
+        if (!await _db.Users.AnyAsync(u => u.Id == SeedIds.User("mette"), cancellationToken))
+        {
+            return;
+        }
+        if (!await _db.Users.AnyAsync(u => u.Id == SeedIds.User("anders"), cancellationToken))
+        {
+            AddUser("anders", "Anders Kjær", "Head of Sales", AppRole.Reader | AppRole.ContractOwner | AppRole.Approver,
+                department: "Sales", head: true);
+        }
+        var customers = new (string Key, string Name, string Country, string? Vat, string CustomerNo, string? VendorNo, CounterpartyKind Kind)[]
+        {
+            ("cust:10040", "Skandinavisk Dør & Vindue A/S", "DK", "DK38104040", "10040", null, CounterpartyKind.Customer),
+            ("cust:20110", "Bauprofi Fenster GmbH", "DE", "DE814201101", "20110", null, CounterpartyKind.Customer),
+            ("cust:30220", "Nordic Caravan Components AB", "SE", "SE556302202001", "30220", null, CounterpartyKind.Customer),
+            ("cust:10560", "Hjem & Have Byggemarked A/S", "DK", "DK38105600", "10560", null, CounterpartyKind.Customer)
+        };
+        foreach (var customer in customers)
+        {
+            var id = SeedIds.Supplier(customer.Key);
+            if (await _db.Suppliers.AnyAsync(s => s.Id == id, cancellationToken)) continue;
+            _db.Suppliers.Add(new Supplier
+            {
+                Id = id, Name = customer.Name, Country = customer.Country, VatNo = customer.Vat, ErpCustomerNo = customer.CustomerNo,
+                ExternalId = customer.VendorNo, Kind = customer.Kind, IsActive = true, Source = "Seed", UpdatedAt = _clock.UtcNow
+            });
+        }
+        // A supplier that is also a customer: one record with both ERP numbers.
+        var both = await _db.Suppliers.FirstOrDefaultAsync(s => s.Id == SeedIds.Supplier("S-10080"), cancellationToken);
+        if (both is not null && both.ErpCustomerNo is null && both.Kind == CounterpartyKind.Supplier)
+        {
+            both.Kind = CounterpartyKind.CustomerAndSupplier;
+            both.ErpCustomerNo = "40310";
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var keys = new[] { "sell-framework", "sell-price-de", "sell-rebate-se", "sell-distributor-us", "sell-terms-draft" };
+        var ids = keys.Select(k => SeedIds.For("contract:" + k)).ToList();
+        if (await _db.Contracts.AnyAsync(c => ids.Contains(c.Id), cancellationToken))
+        {
+            return;
+        }
+        _contracts.Clear();
+        _numbers.Clear();
+        foreach (var number in await _db.Contracts.AsNoTracking().Select(c => c.ContractNo).ToListAsync(cancellationToken))
+        {
+            var parts = number.Split('-');
+            if (parts.Length == 3 && int.TryParse(parts[1], out var year) && int.TryParse(parts[2], out var sequence))
+            {
+                _numbers[year] = Math.Max(_numbers.TryGetValue(year, out var current) ? current : 0, sequence);
+            }
+        }
+        AddContract("sell-framework", "Framework supply agreement, window and door seals", "Skandinavisk Dør & Vindue A/S",
+            SeedNames.TypeCustomerFramework, "DAFA A/S", "Sales", "anders", 20, 300, 180, true, 8_500_000m, "DKK",
+            supplierNo: "cust:10040", changeOfControl: true, priceAdjustment: "Annual index adjustment (raw material index)");
+        AddContract("sell-price-de", "Price agreement 2026, sealing profiles", "Bauprofi Fenster GmbH",
+            "Customer – price and tender agreement", "DAFA Deutschland GmbH", "Sales", "anders", 11, 20, 30, false, 2_100_000m, "EUR",
+            supplierNo: "cust:20110", governingLaw: "German law");
+        AddContract("sell-rebate-se", "Volume rebate agreement", "Nordic Caravan Components AB",
+            "Customer – rebate and bonus agreement", "DAFA Sverige AB", "Sales", "anders", 6, 190, 60, true, 3_200_000m, "SEK",
+            supplierNo: "cust:30220", governingLaw: "Swedish law");
+        AddContract("sell-distributor-us", "Distribution agreement, North America", "Midwest Gasket Supply Inc.",
+            "Distributor and agent agreement", "DAFA US Inc.", "Sales", "anders", 15, 420, 120, true, 1_200_000m, "USD",
+            supplierNo: "S-10080", governingLaw: "New York law", exclusivity: "Exclusive distributor for the US and Canada");
+        AddContract("sell-terms-draft", "Sales terms acceptance, DIY retail", "Hjem & Have Byggemarked A/S",
+            "Customer – sales terms", "DAFA Building Solutions A/S", "Sales", "anders", -1, 730, 90, true, 650_000m, "DKK",
+            status: ContractStatus.Draft, supplierNo: "cust:10560");
+        foreach (var contract in _contracts.Values)
+        {
+            _db.AuditEvents.Add(new AuditEvent
+            {
+                Id = Guid.NewGuid(), At = contract.CreatedAt, UserId = contract.OwnerId, UserName = "Anders Kjær",
+                Action = "contract.created", ContractId = contract.Id, Text = "Created draft " + contract.ContractNo
+            });
+        }
+        await _db.SaveChangesAsync(cancellationToken);
+        foreach (var contract in _contracts.Values.Where(c => c.SignedDate is not null))
+        {
+            var text = "DEMO DOCUMENT - not a real contract\n" + contract.Title + "\nContract no: " + contract.ContractNo
+                + "\nCounterparty: " + contract.CounterpartyName + "\nThis file stands in for the signed agreement in the test environment.\n";
+            await _documents.AddAsync(contract, contract.Title + ".txt", DocumentKind.Main, Encoding.UTF8.GetBytes(text), contract.OwnerId, cancellationToken);
+        }
         await _db.SaveChangesAsync(cancellationToken);
     }
 
