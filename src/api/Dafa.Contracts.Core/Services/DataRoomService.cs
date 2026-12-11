@@ -207,7 +207,7 @@ public class DataRoomService
                 var contract = byContract[document.ContractId];
                 // December 2026: buy side, sell side and other in their own folders, so a buyer's adviser sees
                 // supplier and customer contracts apart.
-                var sideFolder = reference.Side(contract) switch { ContractSide.Sell => "Sell side", ContractSide.Neutral => "Other", _ => "Buy side" };
+                var sideFolder = ContractSides.Label(reference.Side(contract));
                 var folder = "documents/" + sideFolder + "/" + SafeName(contract.ContractNo + " – " + contract.Title);
                 var fileName = SafeName(row.Versions == "All" ? "v" + document.Version + " – " + document.Name : document.Name, 150);
                 var path = folder + "/" + fileName;

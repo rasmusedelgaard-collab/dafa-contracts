@@ -308,15 +308,41 @@ public class DatabaseInitializer
     /// specific than a value band alone, so these win over the general bands for sell-side types. The
     /// CFO threshold is the boundary between the two rules; administrators change it in Settings.
     /// </summary>
+    /// <summary>The seeded sell-side rules were first named by side; they are named by contract category now.</summary>
+    private static readonly (string Old, string New)[] OldSellRuleNames =
+    {
+        ("Sell side under DKK 5m", "Customers under DKK 5m"),
+        ("Sell side DKK 5m and over", "Customers DKK 5m and over"),
+    };
+
+    /// <summary>Renames the seeded sell-side rules an administrator has not renamed. Idempotent.</summary>
+    public static async Task<int> RenameSellSideRulesAsync(AppDbContext db, CancellationToken cancellationToken = default)
+    {
+        var renamed = 0;
+        foreach (var (oldName, newName) in OldSellRuleNames)
+        {
+            var id = SeedIds.For("rule:" + oldName);
+            var rule = await db.ApprovalRules.FirstOrDefaultAsync(r => r.Id == id && r.Name == oldName, cancellationToken);
+            if (rule is null) continue;
+            rule.Name = newName;
+            renamed++;
+        }
+        if (renamed > 0) await db.SaveChangesAsync(cancellationToken);
+        return renamed;
+    }
+
     private static IEnumerable<ApprovalRule> SellSideRules()
     {
-        var below = Rule("Sell side under DKK 5m", null, 5_000_000m, 0, null,
+        var below = Rule("Customers under DKK 5m", null, 5_000_000m, 0, null,
             Stage(1, ApproverKind.DepartmentHead));
+        // Ids keep the first names (PR 10), so renaming does not create second rules.
+        below.Id = SeedIds.For("rule:" + OldSellRuleNames[0].Old);
         below.Side = ContractSide.Sell;
         yield return below;
-        var above = Rule("Sell side DKK 5m and over", 5_000_000m, null, 0, null,
+        var above = Rule("Customers DKK 5m and over", 5_000_000m, null, 0, null,
             Stage(1, ApproverKind.DepartmentHead, ApproverKind.Legal),
             Stage(2, ApproverKind.GroupCFO));
+        above.Id = SeedIds.For("rule:" + OldSellRuleNames[1].Old);
         above.Side = ContractSide.Sell;
         yield return above;
     }
@@ -385,6 +411,7 @@ public class DatabaseInitializer
                 await _db.SaveChangesAsync(cancellationToken);
                 _logger.LogInformation("Customer contracts: contract type sides set, sell-side types and approval rules added");
             }
+            await RenameSellSideRulesAsync(_db, cancellationToken);
             var moved = await MoveCustomerErpIdsAsync(_db, cancellationToken);
             if (moved > 0)
             {

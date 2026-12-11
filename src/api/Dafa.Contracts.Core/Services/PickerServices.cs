@@ -304,7 +304,7 @@ public class DistinctValuesService
                 foreach (var contract in contracts)
                 {
                     var side = reference.Side(contract.TypeId);
-                    Count(counts, side.ToString(), side switch { ContractSide.Sell => "Sell side", ContractSide.Neutral => "Neutral", _ => "Buy side" });
+                    Count(counts, side.ToString(), ContractSides.Label(side));
                 }
                 break;
             case "entity":

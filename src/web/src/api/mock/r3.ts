@@ -59,6 +59,7 @@ import { filterRows, matchesFilter, pageRows, sortRows, toCsv, type RegisterRow 
 import { EVENT_DEFS } from './seedR3';
 import { makeZip } from './zip';
 import { localStore } from '../../lib/storage';
+import { SIDE_LABEL } from '../../lib/sides';
 import { checkTerm, paymentTermsOf, sortTerms } from './paymentTerms';
 
 export interface MockCtx {
@@ -644,7 +645,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       indexItems.push(r.item);
       // December 2026: buy side, sell side and other in their own folders.
       const side = db.contractTypes.find((t) => t.id === c.typeId)?.side ?? 'Buy';
-      const sideFolder = side === 'Sell' ? 'Sell side' : side === 'Neutral' ? 'Other' : 'Buy side';
+      const sideFolder = SIDE_LABEL[side];
       const folder = `documents/${sideFolder}/${c.contractNo} – ${c.title.replace(/[\\/:*?"<>|]/g, '')}`;
       const names: string[] = [];
       for (const d of docsFor(c)) {
@@ -735,7 +736,8 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
           (c) =>
             (!query.entityId || [query.entityId].flat().includes(c.entityId)) &&
             (!query.departmentId || c.departmentId === query.departmentId) &&
-            (!query.typeId || c.typeId === query.typeId),
+            (!query.typeId || c.typeId === query.typeId) &&
+            (!query.side || (db.contractTypes.find((t) => t.id === c.typeId)?.side ?? 'Buy') === query.side),
         );
 
         const rank: Record<string, number> = { title: 0, contractNo: 1 };

@@ -142,7 +142,7 @@ public class SearchService
     }
 
     private async Task<List<ContractMatch>> MatchContractsAsync(
-        List<string> terms, Guid? personId, List<Guid> entityIds, Guid? departmentId, Guid? typeId, ReferenceData reference, CancellationToken cancellationToken)
+        List<string> terms, Guid? personId, List<Guid> entityIds, Guid? departmentId, Guid? typeId, List<Guid>? sideTypeIds, ReferenceData reference, CancellationToken cancellationToken)
     {
         var query = await VisibleAsync(cancellationToken);
         if (personId is not null)
@@ -153,6 +153,7 @@ public class SearchService
         if (entityIds.Count > 0) { var scope = entityIds.Distinct().ToList(); query = query.Where(c => scope.Contains(c.EntityId)); }
         if (departmentId is not null) { var id = departmentId.Value; query = query.Where(c => c.DepartmentId == id); }
         if (typeId is not null) { var id = typeId.Value; query = query.Where(c => c.TypeId == id); }
+        if (sideTypeIds is not null) { query = query.Where(c => sideTypeIds.Contains(c.TypeId)); }
         var contracts = await query.ToListAsync(cancellationToken);
         if (contracts.Count == 0)
         {
@@ -241,13 +242,14 @@ public class SearchService
         public Guid? UploadedById { get; init; }
     }
 
-    private async Task<List<DocumentRow>> MatchDocumentsAsync(FullSearchQuery query, List<string> terms, CancellationToken cancellationToken)
+    private async Task<List<DocumentRow>> MatchDocumentsAsync(FullSearchQuery query, List<string> terms, List<Guid>? sideTypeIds, CancellationToken cancellationToken)
     {
         var visible = await VisibleAsync(cancellationToken);
         var scopeIds = query.ScopeEntityIds().Distinct().ToList();
         if (scopeIds.Count > 0) { visible = visible.Where(c => scopeIds.Contains(c.EntityId)); }
         if (query.DepartmentId is not null) { var id = query.DepartmentId.Value; visible = visible.Where(c => c.DepartmentId == id); }
         if (query.TypeId is not null) { var id = query.TypeId.Value; visible = visible.Where(c => c.TypeId == id); }
+        if (sideTypeIds is not null) { visible = visible.Where(c => sideTypeIds.Contains(c.TypeId)); }
         var visibleIds = visible.Select(c => c.Id);
 
         var rows = from d in _db.Documents.AsNoTracking()
@@ -381,6 +383,15 @@ public class SearchService
     public async Task<FullSearchResultDto> FullSearchAsync(FullSearchQuery query, CancellationToken cancellationToken = default)
     {
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
+        List<Guid>? sideTypeIds = null;
+        if (!string.IsNullOrWhiteSpace(query.Side))
+        {
+            if (!ContractSides.TryParse(query.Side, out var side))
+            {
+                throw new InputValidationException("side", "Use Buy, Sell or Neutral.");
+            }
+            sideTypeIds = await _db.ContractTypes.AsNoTracking().Where(t => t.Side == side).Select(t => t.Id).ToListAsync(cancellationToken);
+        }
         var q = (query.Q ?? "").Trim();
         var result = new FullSearchResultDto { Q = q };
         var terms = Snippets.Terms(q);
@@ -403,7 +414,7 @@ public class SearchService
         var byId = visibleContracts.ToDictionary(c => c.Id);
 
         // Contracts
-        var contractMatches = await MatchContractsAsync(terms, query.PersonId, query.ScopeEntityIds(), query.DepartmentId, query.TypeId, reference, cancellationToken);
+        var contractMatches = await MatchContractsAsync(terms, query.PersonId, query.ScopeEntityIds(), query.DepartmentId, query.TypeId, sideTypeIds, reference, cancellationToken);
         result.Contracts.Total = contractMatches.Count;
         if (Wants("contracts"))
         {
@@ -419,7 +430,7 @@ public class SearchService
         }
 
         // Documents
-        var documents = await MatchDocumentsAsync(query, terms, cancellationToken);
+        var documents = await MatchDocumentsAsync(query, terms, sideTypeIds, cancellationToken);
         result.Documents.Total = documents.Count;
         if (Wants("documents"))
         {

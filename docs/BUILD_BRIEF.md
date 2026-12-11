@@ -78,7 +78,7 @@ Contract types (seed): Supplier – direct materials; Supplier – indirect and 
 IT and SaaS; Lease and property; Finance and insurance; NDA; R&D and partnership;
 Corporate (shareholder, M&A); Other. Since 2026-12-11 customer contracts are in scope: seven sell-side
 types (customer framework/supply, sales terms, price/tender, rebate/bonus, distributor/agent,
-quality/SLA, consignment/VMI). Every type has a side (Buy, Sell, Neutral). HR contracts stay out of scope.
+quality/SLA, consignment/VMI). Every type has a contract category: Supplier, Customer or Other (API: Buy, Sell, Neutral). HR contracts stay out of scope.
 Status: Draft, InApproval, Approved, Active, NoticeGiven, Expired, Terminated.
 
 Contract fields: id, contractNo (auto `C-YYYY-NNNN`), title, typeId, supplierId/counterpartyName,

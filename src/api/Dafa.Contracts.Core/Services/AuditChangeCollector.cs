@@ -310,7 +310,7 @@ public static class AuditChangeCollector
             .Hide("LinkCheckedAt");
 
         rules[typeof(ContractType)] = new EntityRule("contractType", "Contract type", (row, _) => ((ContractType)row).Name)
-            .With("Side", "Side")
+            .With("Side", "Contract category")
             .With("IsActive", "Active")
             .With("SortOrder", "Order");
 
@@ -334,7 +334,7 @@ public static class AuditChangeCollector
             .With("EntityId", "Legal entity", ValueKind.Entity)
             .With("TypeId", "Contract type", ValueKind.ContractType)
             .With("DepartmentId", "Department", ValueKind.Department)
-            .With("Side", "Side")
+            .With("Side", "Contract category")
             .With("MinValue", "From value", ValueKind.MoneyDkk)
             .With("MaxValue", "Below value", ValueKind.MoneyDkk)
             .With("IsActive", "Active")

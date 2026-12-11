@@ -12,7 +12,7 @@ import { addDays, addMonths, monthShort, todayIso } from '../../lib/dates';
 import { applyDrill, chipsOf, filterToParams, isEmptyFilter, monthRange, parseFilter } from '../../lib/drill';
 import { ALL_STATUSES, formatMoney, plural, saveBlob, statusLabel } from '../../lib/format';
 import { CounterpartyPicker, PersonPicker } from '../../features/Pickers';
-import { SIDE_OPTIONS } from '../../lib/sides';
+import { CATEGORY_NAME, SIDE_LABEL, SIDE_OPTIONS, keepTypesInCategories, typesInCategories } from '../../lib/sides';
 
 const PAGE_SIZE = 20;
 const URGENCY = [
@@ -247,8 +247,18 @@ export function Overview() {
       <div className="toolbar toolbar--chips filterbar" role="group" aria-label="Filters">
         <ChipSelect label="Entity" options={refs(lookups.entities)} value={filter.entityId} onChange={(v) => drill({ entityId: v || undefined }, true)} />
         <ChipSelect label="Department" options={refs(lookups.departments)} value={filter.departmentId} onChange={(v) => drill({ departmentId: v || undefined }, true)} />
-        <ChipSelect label="Side" options={SIDE_OPTIONS} value={filter.side} onChange={(v) => drill({ side: (v || undefined) as ContractSide | undefined }, true)} />
-        <ChipSelect label="Type" options={refs(lookups.contractTypes)} value={filter.typeId} onChange={(v) => drill({ typeId: v || undefined }, true)} />
+        <ChipSelect
+          label={CATEGORY_NAME}
+          options={SIDE_OPTIONS}
+          value={filter.side}
+          onChange={(v) => {
+            // A category narrows the types: chosen types outside it are dropped.
+            const chosen = ([] as string[]).concat(filter.typeId ?? []);
+            const keep = keepTypesInCategories(lookups.contractTypes, chosen, v);
+            drill({ side: (v || undefined) as ContractSide | undefined, ...(keep.length !== chosen.length ? { typeId: keep.length ? keep : undefined } : {}) }, true);
+          }}
+        />
+        <ChipSelect label="Type" options={refs(typesInCategories(lookups.contractTypes, filter.side))} value={filter.typeId} onChange={(v) => drill({ typeId: v || undefined }, true)} />
         <ChipSelect label="Status" options={ALL_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} value={filter.status} onChange={(v) => drill({ status: (v || undefined) as ContractStatus | undefined }, true)} />
         <CounterpartyPicker
           compact
@@ -347,8 +357,8 @@ export function Overview() {
               </>
             ) : (
               <>
-                <KpiTile label="Annual spend" value={dkk(data.kpis.spendAnnualDkk)} sub={`Buy side · ${plural(data.kpis.buyCount ?? 0, 'contract')}`} active={active('side', 'Buy')} onClick={() => drill({ side: 'Buy' })} />
-                <KpiTile label="Annual revenue" value={dkk(data.kpis.revenueAnnualDkk ?? 0)} sub={`Sell side · ${plural(data.kpis.sellCount ?? 0, 'contract')}`} active={active('side', 'Sell')} onClick={() => drill({ side: 'Sell' })} />
+                <KpiTile label="Annual spend" value={dkk(data.kpis.spendAnnualDkk)} sub={`${SIDE_LABEL.Buy} · ${plural(data.kpis.buyCount ?? 0, 'contract')}`} active={active('side', 'Buy')} onClick={() => drill({ side: 'Buy' })} />
+                <KpiTile label="Annual revenue" value={dkk(data.kpis.revenueAnnualDkk ?? 0)} sub={`${SIDE_LABEL.Sell} · ${plural(data.kpis.sellCount ?? 0, 'contract')}`} active={active('side', 'Sell')} onClick={() => drill({ side: 'Sell' })} />
               </>
             )}
             <KpiTile label="Notice in 30 days" value={data.kpis.notice30} sub={`${data.kpis.notice90} within 90 days`} tone={data.kpis.notice30 > 0 ? 'red' : undefined} active={filter.noticeWithinDays === 30} onClick={() => drill({ noticeWithinDays: filter.noticeWithinDays === 30 ? 90 : 30 })} />

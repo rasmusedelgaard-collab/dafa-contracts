@@ -1,5 +1,6 @@
 // Register filtering, sorting and paging. Runs AFTER the access filter, on rows the user may see.
 // The release 3 filter (docs/CONTRACT_V3.md section 2) is implemented in `matchesFilter`.
+import { SIDE_LABEL } from '../../lib/sides';
 import { VALUE_BANDS, type ContractFilter, type ContractListItem, type ContractQuery, type ContractStatus, type CustomFieldDef, type CustomFieldValue, type DateField, type Id, type Paged, type ValueBand } from '../types';
 
 /** A list item plus the ids and facts the filters need. */
@@ -287,7 +288,7 @@ const COLUMN_CSV: Record<string, { header: string[]; cells: (i: ContractListItem
   contractNo: { header: ['Contract no'], cells: (i) => [i.contractNo] },
   counterparty: { header: ['Counterparty'], cells: (i) => [i.counterparty] },
   type: { header: ['Type'], cells: (i) => [i.typeName] },
-  side: { header: ['Side'], cells: (i) => [i.side ?? 'Buy'] },
+  side: { header: ['Contract category'], cells: (i) => [SIDE_LABEL[i.side ?? 'Buy']] },
   entity: { header: ['Legal entity'], cells: (i) => [i.entityName] },
   department: { header: ['Department'], cells: (i) => [i.departmentName] },
   owner: { header: ['Owner'], cells: (i) => [i.ownerName] },

@@ -2,13 +2,14 @@ import { Fragment, useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { qk, useApi, useLookups } from '../../app/context';
-import type { ContractHit, DocumentHit, DocumentKind, FullSearchQuery, SearchGroup, Snippet } from '../../api/types';
+import type { ContractHit, ContractSide, DocumentHit, DocumentKind, FullSearchQuery, SearchGroup, Snippet } from '../../api/types';
 import { Avatar, Button, Card, ChipSelect, EmptyState, ErrorState, Field, Icon, Pill, Segmented, SkeletonRows, StatusDot, TextInput, useToast } from '../../components';
 import { PersonLink, TagList } from '../../features/columns';
 import { formatDate } from '../../lib/dates';
 import { formatFileSize, plural, saveBlob } from '../../lib/format';
 import { highlightRanges, segments, terms } from '../../lib/search';
 import { PersonPicker } from '../../features/Pickers';
+import { CATEGORY_NAME, SIDE_OPTIONS, typesInCategories } from '../../lib/sides';
 
 const GROUPS: { value: SearchGroup | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -132,6 +133,7 @@ export function Search() {
     entityId: params.getAll('entity').filter(Boolean).length ? params.getAll('entity').filter(Boolean) : undefined,
     departmentId: params.get('department') || undefined,
     typeId: params.get('type') || undefined,
+    side: (params.get('side') as ContractSide | null) || undefined,
     documentKind: (params.get('kind') as DocumentKind | null) || undefined,
     uploadedFrom: params.get('from') || undefined,
     uploadedTo: params.get('to') || undefined,
@@ -188,7 +190,18 @@ export function Search() {
         <PersonPicker compact includeInactive ariaLabel="Person" placeholder="Person: All" value={params.get('person') || null} clearLabel="Clear person filter" onChange={(id) => set({ person: id })} />
         <ChipSelect label="Entity" options={refs(lookups.entities)} value={params.getAll('entity')} onChange={(v) => set({ entity: v })} />
         <ChipSelect label="Department" options={refs(lookups.departments)} value={params.get('department') ?? ''} onChange={(v) => set({ department: v })} />
-        <ChipSelect label="Type" options={refs(lookups.contractTypes)} value={params.get('type') ?? ''} onChange={(v) => set({ type: v })} />
+        <ChipSelect
+          label={CATEGORY_NAME}
+          options={SIDE_OPTIONS}
+          value={params.get('side') ?? ''}
+          onChange={(v) => {
+            // A category narrows the types: a chosen type outside it is dropped.
+            const type = params.get('type');
+            const keep = !type || typesInCategories(lookups.contractTypes, v).some((t) => t.id === type);
+            set({ side: v, ...(keep ? {} : { type: null }) });
+          }}
+        />
+        <ChipSelect label="Type" options={refs(typesInCategories(lookups.contractTypes, params.get('side')))} value={params.get('type') ?? ''} onChange={(v) => set({ type: v })} />
         <ChipSelect label="Document" options={DOC_KINDS} value={params.get('kind') ?? ''} onChange={(v) => set({ kind: v })} />
         <span className="daterange daterange--inline">
           <Field label="Uploaded from">{(p) => <TextInput {...p} type="date" value={params.get('from') ?? ''} onChange={(e) => set({ from: e.target.value })} />}</Field>

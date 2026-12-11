@@ -194,7 +194,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
     /// <summary>Register column keys usable in the export (CONTRACT_V3 REGISTER_COLUMNS) and their headers.</summary>
     public static readonly (string Key, string Header)[] ExportColumns =
     {
-        ("contract", "Title"), ("contractNo", "Contract no"), ("counterparty", "Counterparty"), ("type", "Type"), ("side", "Side"),
+        ("contract", "Title"), ("contractNo", "Contract no"), ("counterparty", "Counterparty"), ("type", "Type"), ("side", "Contract category"),
         ("entity", "Entity"), ("department", "Department"), ("owner", "Owner"), ("delegate", "Delegate"),
         ("responsible", "Responsible"), ("notice", "Notice deadline"), ("start", "Start date"), ("end", "End date"),
         ("annualValue", "Annual value"), ("totalValue", "Total value"), ("status", "Status"), ("tags", "Tags"),
@@ -307,7 +307,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
             case "contractNo": return contract.ContractNo;
             case "counterparty": return contract.CounterpartyName;
             case "type": return reference.Type(contract.TypeId);
-            case "side": return reference.Side(contract.TypeId).ToString();
+            case "side": return ContractSides.Label(reference.Side(contract.TypeId));
             case "entity": return reference.Entity(contract.EntityId);
             case "department": return reference.Department(contract.DepartmentId);
             case "owner": return reference.UserName(contract.OwnerId);
