@@ -451,7 +451,7 @@ public class SearchService
 
         // Counterparties
         var suppliers = (await _db.Suppliers.AsNoTracking().Where(s => s.IsActive).ToListAsync(cancellationToken))
-            .Where(s => Snippets.ContainsAll(s.Name + "\n" + (s.VatNo ?? "") + "\n" + (s.ExternalId ?? ""), terms))
+            .Where(s => Snippets.ContainsAll(s.Name + "\n" + (s.VatNo ?? "") + "\n" + (s.ExternalId ?? "") + "\n" + (s.ErpCustomerNo ?? ""), terms))
             .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         result.Counterparties.Total = suppliers.Count;
@@ -571,6 +571,7 @@ public class SearchService
         VatNo = supplier.VatNo,
         Kind = supplier.Kind.ToString(),
         ExternalId = supplier.ExternalId,
+        ErpCustomerNo = supplier.ErpCustomerNo,
         City = supplier.City,
         Email = supplier.Email,
         Phone = supplier.Phone,
@@ -589,7 +590,8 @@ public class SearchService
             .Where(s => term.Length == 0
                 || s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || (s.VatNo ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
-                || (s.ExternalId ?? "").Contains(term, StringComparison.OrdinalIgnoreCase))
+                || (s.ExternalId ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (s.ErpCustomerNo ?? "").Contains(term, StringComparison.OrdinalIgnoreCase))
             .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .Take(20)
             .ToList();
@@ -603,38 +605,56 @@ public class SearchService
     }
 
     /// <summary>
-    /// GET counterparties/by-external-id/{externalId}: resolves the ERP id (the counterparty's external id) of an
-    /// active master record to its id and name, for deep links from other systems (the CRM). Any signed-in user, as
-    /// the counterparty page; returns no contract data. 404 when no active record has the id, 409 when several do.
+    /// GET counterparties/by-external-id/{externalId}: resolves the ERP vendor number (the counterparty's external id)
+    /// of an active master record to its id and name. Any signed-in user, as the counterparty page; returns no
+    /// contract data. 404 when no active record has the number, 409 when several do.
     /// </summary>
-    public async Task<IdNameDto> CounterpartyByExternalIdAsync(string? externalId, CancellationToken cancellationToken = default)
+    public Task<IdNameDto> CounterpartyByExternalIdAsync(string? externalId, CancellationToken cancellationToken = default) =>
+        ResolveErpNumberAsync(externalId, customer: false, cancellationToken);
+
+    /// <summary>
+    /// GET counterparties/by-erp-customer-no/{customerNo} (December 2026): the CRM deep link. Resolves the ERP
+    /// customer number of an active customer (kind Customer or CustomerAndSupplier) to its id and name. Only
+    /// the customer number series is searched, so a vendor with the same number is never returned. 404 when no
+    /// active customer has the number, 409 when several do.
+    /// </summary>
+    public Task<IdNameDto> CounterpartyByErpCustomerNoAsync(string? customerNo, CancellationToken cancellationToken = default) =>
+        ResolveErpNumberAsync(customerNo, customer: true, cancellationToken);
+
+    private async Task<IdNameDto> ResolveErpNumberAsync(string? number, bool customer, CancellationToken cancellationToken)
     {
         await _currentUser.GetProfileAsync(cancellationToken);
-        var key = (externalId ?? "").Trim();
+        var key = (number ?? "").Trim();
+        var notFound = customer ? "Customer not found." : "Counterparty not found.";
         if (key.Length == 0 || key.Length > 100)
         {
-            throw new NotFoundException("Counterparty not found.");
+            throw new NotFoundException(notFound);
         }
-        // Indexed exact match first; then a case-insensitive pass, as imports and syncs match external ids.
-        var matches = await _db.Suppliers.AsNoTracking()
-            .Where(s => s.IsActive && s.ExternalId == key)
-            .Select(s => new { s.Id, s.Name })
-            .ToListAsync(cancellationToken);
+        var active = _db.Suppliers.AsNoTracking().Where(s => s.IsActive);
+        if (customer)
+        {
+            active = active.Where(s => s.Kind == CounterpartyKind.Customer || s.Kind == CounterpartyKind.CustomerAndSupplier);
+        }
+        // Indexed exact match first; then a case-insensitive pass, as imports and syncs match ERP numbers.
+        var matches = customer
+            ? await active.Where(s => s.ErpCustomerNo == key).Select(s => new { s.Id, s.Name }).ToListAsync(cancellationToken)
+            : await active.Where(s => s.ExternalId == key).Select(s => new { s.Id, s.Name }).ToListAsync(cancellationToken);
         if (matches.Count == 0)
         {
             var upper = key.ToUpperInvariant();
-            matches = await _db.Suppliers.AsNoTracking()
-                .Where(s => s.IsActive && s.ExternalId != null && s.ExternalId.ToUpper() == upper)
-                .Select(s => new { s.Id, s.Name })
-                .ToListAsync(cancellationToken);
+            matches = customer
+                ? await active.Where(s => s.ErpCustomerNo != null && s.ErpCustomerNo.ToUpper() == upper).Select(s => new { s.Id, s.Name }).ToListAsync(cancellationToken)
+                : await active.Where(s => s.ExternalId != null && s.ExternalId.ToUpper() == upper).Select(s => new { s.Id, s.Name }).ToListAsync(cancellationToken);
         }
         if (matches.Count == 0)
         {
-            throw new NotFoundException("Counterparty not found.");
+            throw new NotFoundException(notFound);
         }
         if (matches.Count > 1)
         {
-            throw new ConflictException("Several active counterparties have this ERP id. An administrator must merge or correct them.", ProblemTypes.Duplicate);
+            throw new ConflictException(customer
+                ? "Several active customers have this ERP customer number. An administrator must merge or correct them."
+                : "Several active counterparties have this ERP vendor number. An administrator must merge or correct them.", ProblemTypes.Duplicate);
         }
         return new IdNameDto(matches[0].Id, matches[0].Name);
     }

@@ -34,7 +34,7 @@ public class Release3ApiTests : IClassFixture<ApiFactory>
         await _factory.WithDbAsync(async db =>
         {
             var versions = await new SchemaUpgrader(db).GetRecordedVersionsAsync();
-            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6 }, versions);
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7 }, versions);
         });
     }
 

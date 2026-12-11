@@ -140,7 +140,7 @@ public class PickerService
         var kind = CounterpartyKind.Supplier;
         if (!string.IsNullOrWhiteSpace(input?.Kind)
             && (!Enum.TryParse(input!.Kind!.Trim(), false, out kind) || !Enum.IsDefined(typeof(CounterpartyKind), kind) || int.TryParse(input.Kind.Trim(), out _)))
-            ContractValidator.Add(errors, "kind", "Use Supplier, Customer, Partner, Authority or Other.");
+            ContractValidator.Add(errors, "kind", CounterpartyKinds.Valid);
         var vat = string.IsNullOrWhiteSpace(input?.VatNo) ? null : input!.VatNo!.Trim();
         if (vat is not null && vat.Length > 50) ContractValidator.Add(errors, "vatNo", "The VAT number can be at most 50 characters.");
         var city = string.IsNullOrWhiteSpace(input?.City) ? null : input!.City!.Trim();
@@ -193,7 +193,7 @@ public class DistinctValuesService
 {
     public static readonly string[] Columns =
     {
-        "counterparty", "type", "entity", "department", "owner", "delegate", "responsible", "status", "currency", "tags"
+        "counterparty", "type", "side", "entity", "department", "owner", "delegate", "responsible", "status", "currency", "tags"
     };
 
     private static readonly Dictionary<ContractStatus, string> StatusLabels = new()
@@ -227,6 +227,7 @@ public class DistinctValuesService
         {
             case "counterparty": filter.CounterpartyIds.Clear(); break;
             case "type": filter.TypeIds.Clear(); break;
+            case "side": filter.Sides.Clear(); break;
             case "entity": filter.EntityIds.Clear(); break;
             case "department": filter.DepartmentIds.Clear(); break;
             case "owner": filter.OwnerIds.Clear(); break;
@@ -298,6 +299,13 @@ public class DistinctValuesService
             }
             case "type":
                 foreach (var contract in contracts) Count(counts, contract.TypeId.ToString(), reference.Type(contract.TypeId));
+                break;
+            case "side":
+                foreach (var contract in contracts)
+                {
+                    var side = reference.Side(contract.TypeId);
+                    Count(counts, side.ToString(), side switch { ContractSide.Sell => "Sell side", ContractSide.Neutral => "Neutral", _ => "Buy side" });
+                }
                 break;
             case "entity":
                 foreach (var contract in contracts) Count(counts, contract.EntityId.ToString(), reference.Entity(contract.EntityId));

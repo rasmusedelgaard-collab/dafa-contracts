@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { apiMode } from '../../api';
 import { qk, useApi, useAppConfig, useLookups, useMe, permissions } from '../../app/context';
-import { VALUE_BANDS, type Bucket, type ContractFilter, type ContractStatus, type DateField, type DueDiligenceItem, type OverviewAnalytics } from '../../api/types';
+import { VALUE_BANDS, type Bucket, type ContractFilter, type ContractSide, type ContractStatus, type DateField, type DueDiligenceItem, type OverviewAnalytics } from '../../api/types';
 import { Button, Card, ChipSelect, EmptyState, ErrorState, Field, Icon, NumberInput, Segmented, Skeleton, SkeletonRows, StatusDot, Table, TextInput, useToast } from '../../components';
 import { BarList, Columns, dkk, KpiTile, ScoreList, StackedColumns, type StackColumn } from '../../features/charts';
 import { contractColumns, defaultColumns, useColumnBudget } from '../../features/columns';
@@ -12,6 +12,7 @@ import { addDays, addMonths, monthShort, todayIso } from '../../lib/dates';
 import { applyDrill, chipsOf, filterToParams, isEmptyFilter, monthRange, parseFilter } from '../../lib/drill';
 import { ALL_STATUSES, formatMoney, plural, saveBlob, statusLabel } from '../../lib/format';
 import { CounterpartyPicker, PersonPicker } from '../../features/Pickers';
+import { SIDE_OPTIONS } from '../../lib/sides';
 
 const PAGE_SIZE = 20;
 const URGENCY = [
@@ -42,7 +43,7 @@ function shareText(b: Bucket) {
   return `${plural(b.count, 'contract')} · ${b.sharePct}% of the annual value`;
 }
 
-function ChartCard({ title, sub, children, wide, id }: { title: string; sub?: string; children: React.ReactNode; wide?: boolean; id?: string }) {
+function ChartCard({ title, sub, children, wide, id, action }: { title: string; sub?: string; children: React.ReactNode; wide?: boolean; id?: string; action?: React.ReactNode }) {
   return (
     <Card pad className={`chart-card${wide ? ' chart-card--wide' : ''}`} aria-labelledby={id}>
       <div className="chart-card__head">
@@ -50,6 +51,7 @@ function ChartCard({ title, sub, children, wide, id }: { title: string; sub?: st
           {title}
         </h2>
         {sub ? <span className="caption">{sub}</span> : null}
+        {action}
       </div>
       {children}
     </Card>
@@ -135,6 +137,8 @@ export function Overview() {
   const budget = useColumnBudget();
   const [params, setParams] = useSearchParams();
   const [threshold, setThreshold] = useState<number | null>(null);
+  // December 2026: suppliers (buy side) and customers (sell side) are ranked apart, never mixed.
+  const [topSide, setTopSide] = useState<'suppliers' | 'customers'>('suppliers');
   const [dataRoom, setDataRoom] = useState(false);
   const [customDates, setCustomDates] = useState(false);
 
@@ -176,7 +180,10 @@ export function Overview() {
 
   const data = analytics.data;
   const chips = chipsOf(filter, lookups, {
-    counterparties: Object.fromEntries([...(data?.topCounterparties ?? []).map((b) => [b.key, b.label]), ...(cpPage.data ? [[cpPage.data.counterparty.id, cpPage.data.counterparty.name]] : [])]),
+    counterparties: Object.fromEntries([
+      ...[...(data?.topCounterparties ?? []), ...(data?.topSuppliers ?? []), ...(data?.topCustomers ?? [])].map((b) => [b.key, b.label]),
+      ...(cpPage.data ? [[cpPage.data.counterparty.id, cpPage.data.counterparty.name]] : []),
+    ]),
     tags: Object.fromEntries(config.tags.map((t) => [t.id, t.name])),
     customFields: Object.fromEntries(config.customFields.map((d) => [d.key, d.label])),
   });
@@ -240,6 +247,7 @@ export function Overview() {
       <div className="toolbar toolbar--chips filterbar" role="group" aria-label="Filters">
         <ChipSelect label="Entity" options={refs(lookups.entities)} value={filter.entityId} onChange={(v) => drill({ entityId: v || undefined }, true)} />
         <ChipSelect label="Department" options={refs(lookups.departments)} value={filter.departmentId} onChange={(v) => drill({ departmentId: v || undefined }, true)} />
+        <ChipSelect label="Side" options={SIDE_OPTIONS} value={filter.side} onChange={(v) => drill({ side: (v || undefined) as ContractSide | undefined }, true)} />
         <ChipSelect label="Type" options={refs(lookups.contractTypes)} value={filter.typeId} onChange={(v) => drill({ typeId: v || undefined }, true)} />
         <ChipSelect label="Status" options={ALL_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} value={filter.status} onChange={(v) => drill({ status: (v || undefined) as ContractStatus | undefined }, true)} />
         <CounterpartyPicker
@@ -247,7 +255,7 @@ export function Overview() {
           ariaLabel="Counterparty"
           allowCreate={false}
           placeholder={Array.isArray(filter.counterpartyId) ? `Counterparty: ${filter.counterpartyId.length} selected` : 'Counterparty: All'}
-          value={cpId ? { supplierId: cpId, name: cpPage.data?.counterparty.name ?? data?.topCounterparties.find((b) => b.key === cpId)?.label ?? 'Counterparty' } : { supplierId: null, name: '' }}
+          value={cpId ? { supplierId: cpId, name: cpPage.data?.counterparty.name ?? [...(data?.topCounterparties ?? []), ...(data?.topCustomers ?? [])].find((b) => b.key === cpId)?.label ?? 'Counterparty' } : { supplierId: null, name: '' }}
           onChange={(v) => drill({ counterpartyId: v.supplierId ?? undefined }, true)}
         />
         <PersonPicker compact ariaLabel="Owner" placeholder={Array.isArray(filter.ownerId) ? `Owner: ${filter.ownerId.length} selected` : 'Owner: All'} value={typeof filter.ownerId === 'string' ? filter.ownerId : null} clearLabel="Clear owner filter" onChange={(id) => drill({ ownerId: id ?? undefined }, true)} />
@@ -332,8 +340,17 @@ export function Overview() {
         <div className="stack" style={{ gap: 16, opacity: analytics.isPlaceholderData ? 0.6 : 1 }} aria-busy={analytics.isPlaceholderData}>
           <div className="kpis kpis--7">
             <KpiTile label="Contracts" value={data.kpis.count} sub={filter.includeEnded ? 'All statuses' : 'Excluding ended'} />
-            <KpiTile label="Annual value" value={dkk(data.kpis.annualValueDkk)} sub="Converted to DKK" />
-            <KpiTile label="Total value" value={dkk(data.kpis.totalValueDkk)} sub="Where a total is given" />
+            {data.kpis.spendAnnualDkk === undefined ? (
+              <>
+                <KpiTile label="Annual value" value={dkk(data.kpis.annualValueDkk)} sub="Converted to DKK" />
+                <KpiTile label="Total value" value={dkk(data.kpis.totalValueDkk)} sub="Where a total is given" />
+              </>
+            ) : (
+              <>
+                <KpiTile label="Annual spend" value={dkk(data.kpis.spendAnnualDkk)} sub={`Buy side · ${plural(data.kpis.buyCount ?? 0, 'contract')}`} active={active('side', 'Buy')} onClick={() => drill({ side: 'Buy' })} />
+                <KpiTile label="Annual revenue" value={dkk(data.kpis.revenueAnnualDkk ?? 0)} sub={`Sell side · ${plural(data.kpis.sellCount ?? 0, 'contract')}`} active={active('side', 'Sell')} onClick={() => drill({ side: 'Sell' })} />
+              </>
+            )}
             <KpiTile label="Notice in 30 days" value={data.kpis.notice30} sub={`${data.kpis.notice90} within 90 days`} tone={data.kpis.notice30 > 0 ? 'red' : undefined} active={filter.noticeWithinDays === 30} onClick={() => drill({ noticeWithinDays: filter.noticeWithinDays === 30 ? 90 : 30 })} />
             <KpiTile label="In approval" value={data.kpis.inApproval} sub="Waiting for approvers" active={active('status', 'InApproval')} onClick={() => drill({ status: 'InApproval' })} />
             <KpiTile label="Missing data" value={data.kpis.missingData} sub={data.kpis.missingData ? 'Contracts to complete' : 'All complete'} tone={data.kpis.missingData > 0 ? 'amber' : undefined} active={filter.missingData === true} onClick={() => drill({ missingData: true })} />
@@ -350,11 +367,35 @@ export function Overview() {
             <ChartCard title="Annual value by contract type" id="c-type">
               <BarList label="Annual value by contract type" empty="No contracts in this selection." rows={data.byType.map((b) => ({ key: b.key, label: b.label, value: b.annualValueDkk, text: dkk(b.annualValueDkk), detail: shareText(b), active: active('typeId', b.key) }))} onPick={(r) => drill({ typeId: r.key })} />
             </ChartCard>
-            <ChartCard title="Top 10 counterparties" sub={`The top 10 hold ${data.top10SharePct}% of the annual value`} id="c-cp">
+            <ChartCard
+              title={data.topSuppliers ? (topSide === 'customers' ? 'Top 10 customers' : 'Top 10 suppliers') : 'Top 10 counterparties'}
+              sub={
+                data.topSuppliers
+                  ? topSide === 'customers'
+                    ? `The top 10 hold ${data.topCustomersSharePct ?? 0}% of the annual revenue`
+                    : `The top 10 hold ${data.topSuppliersSharePct ?? 0}% of the annual spend`
+                  : `The top 10 hold ${data.top10SharePct}% of the annual value`
+              }
+              id="c-cp"
+              action={
+                data.topSuppliers ? (
+                  <Segmented<'suppliers' | 'customers'>
+                    size="sm"
+                    ariaLabel="Rank"
+                    value={topSide}
+                    onChange={setTopSide}
+                    options={[
+                      { value: 'suppliers', label: 'Suppliers' },
+                      { value: 'customers', label: 'Customers' },
+                    ]}
+                  />
+                ) : null
+              }
+            >
               <BarList
-                label="Top 10 counterparties by annual value"
-                empty="No contracts in this selection."
-                rows={data.topCounterparties.map((b) => ({ key: b.key || `name:${b.label}`, label: b.label, value: b.annualValueDkk, text: `${dkk(b.annualValueDkk)} · ${b.sharePct}%`, detail: plural(b.count, 'contract'), active: active('counterpartyId', b.key) }))}
+                label={data.topSuppliers ? (topSide === 'customers' ? 'Top 10 customers by annual revenue' : 'Top 10 suppliers by annual spend') : 'Top 10 counterparties by annual value'}
+                empty={topSide === 'customers' ? 'No customer contracts in this selection.' : 'No contracts in this selection.'}
+                rows={(data.topSuppliers ? (topSide === 'customers' ? (data.topCustomers ?? []) : data.topSuppliers) : data.topCounterparties).map((b) => ({ key: b.key || `name:${b.label}`, label: b.label, value: b.annualValueDkk, text: `${dkk(b.annualValueDkk)} · ${b.sharePct}%`, detail: plural(b.count, 'contract'), active: active('counterpartyId', b.key) }))}
                 onPick={(r) => (r.key.startsWith('name:') ? drill({ q: r.label }) : drill({ counterpartyId: r.key }))}
               />
             </ChartCard>

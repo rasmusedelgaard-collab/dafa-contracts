@@ -1,7 +1,9 @@
 // Overview drill-down state: the ContractFilter lives in the URL so a drill-down can be shared,
 // reloaded and undone with the browser's back button. Shared by Overview and the register.
 import { VALUE_BANDS, type ContractFilter, type ContractStatus, type DateField, type Lookups, type ValueBand } from '../api/types';
+import type { ContractSide } from '../api/types';
 import { formatDate, monthShort } from './dates';
+import { SIDE_LABEL } from './sides';
 import { statusLabel } from './format';
 import { formatNumber } from './displayFormat';
 
@@ -10,6 +12,8 @@ const PARAMS = {
   entity: 'entityId',
   department: 'departmentId',
   type: 'typeId',
+  // December 2026: buy side, sell side, neutral.
+  side: 'side',
   status: 'status',
   counterparty: 'counterpartyId',
   owner: 'ownerId',
@@ -53,7 +57,7 @@ const PARAMS = {
   createdTo: 'createdTo',
 } as const satisfies Record<string, keyof ContractFilter>;
 type ParamName = keyof typeof PARAMS;
-const REPEATABLE = new Set<string>(['entityId', 'departmentId', 'typeId', 'status', 'counterpartyId', 'ownerId', 'valueBand', 'tagId', 'delegateId', 'responsibleId', 'currency']);
+const REPEATABLE = new Set<string>(['entityId', 'departmentId', 'typeId', 'side', 'status', 'counterpartyId', 'ownerId', 'valueBand', 'tagId', 'delegateId', 'responsibleId', 'currency']);
 const BOOLEAN = new Set<string>(['decided', 'missingData', 'autoRenew', 'changeOfControl', 'exclusivity', 'missingSignedDocument', 'includeEnded']);
 const NUMBER = new Set<string>(['noticeWithinDays', 'minValueDkk', 'annualValueMin', 'annualValueMax', 'totalValueMin', 'totalValueMax']);
 
@@ -152,7 +156,7 @@ export function chipsOf(
 ): Chip[] {
   const chips: Chip[] = [];
   const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? id;
-  const many = (key: 'entityId' | 'departmentId' | 'typeId' | 'status' | 'counterpartyId' | 'ownerId' | 'valueBand' | 'tagId' | 'delegateId' | 'responsibleId' | 'currency', label: (v: string) => string) => {
+  const many = (key: 'entityId' | 'departmentId' | 'typeId' | 'side' | 'status' | 'counterpartyId' | 'ownerId' | 'valueBand' | 'tagId' | 'delegateId' | 'responsibleId' | 'currency', label: (v: string) => string) => {
     for (const v of one(filter[key] as string | string[] | undefined)) {
       const rest = one(filter[key] as string | string[] | undefined).filter((x) => x !== v);
       chips.push({ id: `${key}:${v}`, label: label(v), without: applyDrill(filter, { [key]: rest.length === 0 ? undefined : rest.length === 1 ? rest[0] : rest }) });
@@ -161,6 +165,7 @@ export function chipsOf(
   many('entityId', (v) => name(lookups.entities, v));
   many('departmentId', (v) => name(lookups.departments, v));
   many('typeId', (v) => name(lookups.contractTypes, v));
+  many('side', (v) => SIDE_LABEL[v as ContractSide] ?? v);
   many('status', (v) => statusLabel(v as ContractStatus));
   many('counterpartyId', (v) => extra.counterparties?.[v] ?? 'Counterparty');
   many('ownerId', (v) => `Owner: ${name(lookups.users, v)}`);

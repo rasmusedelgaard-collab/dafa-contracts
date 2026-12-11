@@ -102,6 +102,11 @@ public class Release3Controller : ApiControllerBase
         // Routing leaves an encoded "/" (%2F) in the value; ERP ids may contain one.
         await _search.CounterpartyByExternalIdAsync(Uri.UnescapeDataString(externalId), cancellationToken);
 
+    /// <summary>December 2026: CRM deep link, resolves the ERP customer number of an active customer only.</summary>
+    [HttpGet("counterparties/by-erp-customer-no/{customerNo}")]
+    public async Task<ActionResult<IdNameDto>> CounterpartyByErpCustomerNo(string customerNo, CancellationToken cancellationToken) =>
+        await _search.CounterpartyByErpCustomerNoAsync(Uri.UnescapeDataString(customerNo), cancellationToken);
+
     [HttpGet("counterparties/{id:guid}")]
     public async Task<ActionResult<CounterpartyPageDto>> Counterparty(Guid id, CancellationToken cancellationToken) =>
         await _search.CounterpartyAsync(id, cancellationToken);

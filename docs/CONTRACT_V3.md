@@ -185,7 +185,14 @@ Active + NoticeGiven; `nextNoticeDeadline` = earliest future notice deadline of 
 contract; `renewals` = like `GET renewals` rows for these contracts (no month limit);
 `documents` = latest version of each document, newest first, max 200.
 
+### `GET counterparties/by-erp-customer-no/{customerNo}` — any user
+Used by the CRM deep link since 2026-12-11. Resolves the **ERP customer number** (`erpCustomerNo`) of an
+active counterparty of kind `Customer` or `CustomerAndSupplier` to `NamedRef`; an ERP vendor number never
+matches. Exact, then case-insensitive; 404 none, 409 `duplicate` several. The SPA opens the counterparty
+with `?side=Sell`.
+
 ### `GET counterparties/by-external-id/{externalId}` — any user
+(Kept for compatibility; the CRM link no longer uses it.)
 Deep link from the CRM ("Open in DAFA Contracts" opens the SPA route `/customers/by-erp/{erpCustomerId}`).
 Resolves the ERP id (= `externalId`) of an **active** counterparty to `NamedRef` `{ id, name }` only; no
 contract data. Exact match first, then case-insensitive. 404 when none, 409 `duplicate` when several

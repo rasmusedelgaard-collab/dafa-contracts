@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/api';
 import { qk, useApi, useAppConfig, useLookups } from '../../app/context';
-import type { ContractListItem, PersonContract } from '../../api/types';
+import type { ContractListItem, ContractSide, PersonContract } from '../../api/types';
 import { Avatar, Card, EmptyState, ErrorState, Icon, Pill, Segmented, Skeleton, SkeletonRows, Table, useToast, type Column } from '../../components';
 import { dkk, KpiTile } from '../../features/charts';
 import { contractColumns, defaultColumns, useColumnBudget } from '../../features/columns';
 import { formatDate } from '../../lib/dates';
 import { formatFileSize, plural, saveBlob } from '../../lib/format';
+import { COUNTERPARTY_KIND_LABEL, SIDE_LABEL } from '../../lib/sides';
 
 function Back({ to = -1 }: { to?: string | -1 }) {
   const navigate = useNavigate();
@@ -101,6 +102,10 @@ export function CounterpartyPage() {
   const lookups = useLookups();
   const toast = useToast();
   const budget = useColumnBudget();
+  // December 2026: `?side=Sell` (the CRM link) shows the customer contracts first; the toggle shows all.
+  const [params, setParams] = useSearchParams();
+  const sideParam = params.get('side');
+  const side: ContractSide | 'All' = sideParam === 'Sell' || sideParam === 'Buy' || sideParam === 'Neutral' ? sideParam : 'All';
   const q = useQuery({ queryKey: qk.counterparty(id), queryFn: () => api.getCounterparty(id) });
   const open = useMutation({
     mutationFn: (docId: string) => api.getDocumentContent(docId),
@@ -127,6 +132,14 @@ export function CounterpartyPage() {
   const d = q.data;
   const cp = d.counterparty;
   const columns = contractColumns(defaultColumns(budget).filter((k) => k !== 'counterparty'), { customFields: config.customFields, lookups }) as Column<ContractListItem>[];
+  const sides = [...new Set(d.contracts.map((c) => c.side ?? 'Buy'))];
+  const shown = side === 'All' ? d.contracts : d.contracts.filter((c) => (c.side ?? 'Buy') === side);
+  const setSide = (next: ContractSide | 'All') => {
+    const nextParams = new URLSearchParams(params);
+    if (next === 'All') nextParams.delete('side');
+    else nextParams.set('side', next);
+    setParams(nextParams, { replace: true });
+  };
 
   return (
     <div className="page rise" style={{ paddingTop: 6 }}>
@@ -138,10 +151,10 @@ export function CounterpartyPage() {
         <div className="record-head__text">
           <div className="row-flex" style={{ gap: 10 }}>
             <h1 className="record-title">{cp.name}</h1>
-            <Pill tone="gray">{cp.kind}</Pill>
+            <Pill tone="gray">{COUNTERPARTY_KIND_LABEL[cp.kind] ?? cp.kind}</Pill>
             {!cp.isActive ? <Pill tone="amber">Inactive</Pill> : null}
           </div>
-          <span className="page-sub">{[cp.country, cp.city, cp.vatNo && `VAT ${cp.vatNo}`, cp.externalId && `ERP ${cp.externalId}`].filter(Boolean).join(' · ') || 'No master data'}</span>
+          <span className="page-sub">{[cp.country, cp.city, cp.vatNo && `VAT ${cp.vatNo}`, cp.externalId && `ERP vendor no. ${cp.externalId}`, cp.erpCustomerNo && `ERP customer no. ${cp.erpCustomerNo}`].filter(Boolean).join(' · ') || 'No master data'}</span>
         </div>
         <div className="row-flex record-actions">
           <Link className="btn btn--secondary" to={`/overview?counterparty=${cp.id}`}>
@@ -160,8 +173,21 @@ export function CounterpartyPage() {
         <Card clip className="split__main split__main--wide register-card">
           <div className="card-list-head card-list-head--row">
             <h2 className="card-title">Contracts</h2>
+            {sides.length > 1 || side !== 'All' ? (
+              <Segmented<ContractSide | 'All'>
+                size="sm"
+                ariaLabel="Show contracts"
+                value={side}
+                onChange={setSide}
+                options={[{ value: 'All', label: 'All' }, ...(['Sell', 'Buy', 'Neutral'] as ContractSide[]).filter((s) => sides.includes(s) || s === side).map((s) => ({ value: s, label: SIDE_LABEL[s] }))]}
+              />
+            ) : null}
           </div>
-          {d.contracts.length === 0 ? <EmptyState compact title="No contracts you can see" /> : <Table fixed caption="Contracts" columns={columns} rows={d.contracts} rowKey={(r) => r.id} />}
+          {shown.length === 0 ? (
+            <EmptyState compact title={d.contracts.length === 0 ? 'No contracts you can see' : `No ${SIDE_LABEL[side as ContractSide].toLowerCase()} contracts you can see`} />
+          ) : (
+            <Table fixed caption="Contracts" columns={columns} rows={shown} rowKey={(r) => r.id} />
+          )}
         </Card>
         <aside className="split__aside">
           <Card pad className="stack" style={{ gap: 10 }}>

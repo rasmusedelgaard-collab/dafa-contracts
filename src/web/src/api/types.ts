@@ -478,6 +478,8 @@ export interface ApprovalRule {
   /** DKK, exclusive upper bound; null = any */
   maxValue: number | null;
   priority: number;
+  /** December 2026: only contracts whose type is on this side; null/missing = any side. */
+  side?: ContractSide | null;
   stages: { order: number; approvers: RuleApprover[] }[];
 }
 export type ApprovalRuleInput = Omit<ApprovalRule, 'id'>;
@@ -495,6 +497,8 @@ export type RetentionRuleInput = Omit<RetentionRule, 'id' | 'typeName'>;
 
 export interface NameInput {
   name: string;
+  /** December 2026, contract types only: Buy, Sell or Neutral. */
+  side?: ContractSide;
 }
 
 export interface TemplateInput extends TemplateV4 {
@@ -723,6 +727,8 @@ export type CustomFieldValue = string | number | boolean | string[] | { amount: 
  * type so older payloads still parse; the release 3 API sends all of them.
  */
 export interface ContractListItemV3 {
+  /** December 2026: side of the contract type. */
+  side?: ContractSide;
   entityId?: Id;
   departmentId?: Id;
   typeId?: Id;
@@ -827,6 +833,13 @@ export interface OverviewAnalytics {
     autoRenewCount: number;
     /** autoRenewCount / count × 100 (0 when count is 0). */
     autoRenewSharePct: number;
+    /** December 2026: annual value by side, DKK. Spend and revenue are never added up. */
+    spendAnnualDkk?: number;
+    revenueAnnualDkk?: number;
+    neutralAnnualDkk?: number;
+    buyCount?: number;
+    sellCount?: number;
+    neutralCount?: number;
   };
   byEntity: Bucket[];
   byDepartment: Bucket[];
@@ -835,6 +848,14 @@ export interface OverviewAnalytics {
   topCounterparties: Bucket[];
   /** Share of the page's annual value that the top 10 counterparties hold, 0–100. */
   top10SharePct: number;
+  /** December 2026: key = Buy, Sell or Neutral. */
+  bySide?: Bucket[];
+  /** December 2026: top 10 of buy-side contracts; share = of buy-side annual value. */
+  topSuppliers?: Bucket[];
+  topSuppliersSharePct?: number;
+  /** December 2026: top 10 of sell-side contracts; share = of sell-side annual value. */
+  topCustomers?: Bucket[];
+  topCustomersSharePct?: number;
   /** Exactly 24 months from the current month. Overdue undecided deadlines count in the current month as `high`. */
   noticeByMonth: NoticeMonth[];
   /** Exactly 8 quarters from the current quarter, by end date; open-ended contracts are not counted. */
@@ -969,7 +990,11 @@ export interface PersonPage {
   contracts: PersonContract[];
 }
 
-export type CounterpartyKind = 'Supplier' | 'Customer' | 'Partner' | 'Authority' | 'Other';
+/** December 2026: `CustomerAndSupplier` is one record that DAFA both buys from and sells to. */
+export type CounterpartyKind = 'Supplier' | 'Customer' | 'CustomerAndSupplier' | 'Partner' | 'Authority' | 'Other';
+
+/** December 2026: which side of the business a contract type is on. Contracts take the side of their type. */
+export type ContractSide = 'Buy' | 'Sell' | 'Neutral';
 export type RecordSource = 'Manual' | 'Import' | 'PowerBi' | 'Sql' | 'Entra' | 'Seed';
 
 /** Counterparty master record. Supersets `Supplier` (same id space as `supplierId`). */
@@ -979,8 +1004,13 @@ export interface Counterparty {
   country: string | null;
   vatNo: string | null;
   kind: CounterpartyKind;
-  /** Id in the source system (ERP vendor no.), used to match on import/sync. */
+  /** ERP vendor number, used to match on import/sync. */
   externalId: string | null;
+  /**
+   * December 2026: ERP customer number (its own series, may overlap vendor numbers). The CRM deep link
+   * resolves by it. Only customers (`Customer`, `CustomerAndSupplier`) have one. Optional for older mocks.
+   */
+  erpCustomerNo?: string | null;
   city: string | null;
   email: string | null;
   phone: string | null;
@@ -990,7 +1020,7 @@ export interface Counterparty {
   contractCount: number;
   updatedAt: string;
 }
-export type CounterpartyInput = Pick<Counterparty, 'name' | 'country' | 'vatNo' | 'kind' | 'externalId' | 'city' | 'email' | 'phone' | 'isActive'>;
+export type CounterpartyInput = Pick<Counterparty, 'name' | 'country' | 'vatNo' | 'kind' | 'externalId' | 'erpCustomerNo' | 'city' | 'email' | 'phone' | 'isActive'>;
 
 export interface CounterpartyPage {
   counterparty: Counterparty;
@@ -1011,7 +1041,7 @@ export interface CounterpartyPage {
 
 export interface DuplicateGroup {
   /** Why they look alike: same VAT number, same external id or same normalised name. */
-  reason: 'VatNo' | 'ExternalId' | 'Name';
+  reason: 'VatNo' | 'ExternalId' | 'ErpCustomerNo' | 'Name';
   items: Counterparty[];
 }
 
@@ -1269,9 +1299,13 @@ export type LegalEntityInput = Pick<LegalEntity, 'name' | 'country' | 'currency'
 /** Release 3: departments and types can also be deactivated (inactive = not offered for new contracts). */
 export interface NamedRefV3 extends NamedRef {
   isActive?: boolean;
+  /** December 2026, contract types only: Buy, Sell or Neutral (missing = Buy). */
+  side?: ContractSide;
 }
 export interface NameInputV3 extends NameInput {
   isActive?: boolean;
+  /** December 2026, contract types only. */
+  side?: ContractSide;
 }
 
 export interface Currency {
@@ -1488,6 +1522,7 @@ export const REGISTER_COLUMNS = [
   'contractNo',
   'counterparty',
   'type',
+  'side',
   'entity',
   'department',
   'owner',
@@ -1673,6 +1708,8 @@ export interface AppConfig extends AppConfigV4 {
 
 /** Contract filter additions for register header filters (CONTRACT_V4 §2). */
 export interface ContractFilterV4 {
+  /** December 2026: side of the contract type (any of). */
+  side?: ContractSide | ContractSide[];
   title?: string;
   contractNo?: string;
   counterpartyName?: string;
@@ -1696,7 +1733,7 @@ export interface ContractFilterV4 {
   createdTo?: string;
 }
 
-export type DistinctColumn = 'counterparty' | 'type' | 'entity' | 'department' | 'owner' | 'delegate' | 'responsible' | 'status' | 'currency' | 'tags' | `cf.${string}`;
+export type DistinctColumn = 'counterparty' | 'type' | 'side' | 'entity' | 'department' | 'owner' | 'delegate' | 'responsible' | 'status' | 'currency' | 'tags' | `cf.${string}`;
 export interface DistinctValue {
   value: string;
   label: string;

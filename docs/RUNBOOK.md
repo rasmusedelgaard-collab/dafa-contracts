@@ -678,8 +678,8 @@ consistent point when possible.
 - **Data location:** test hosting is in the EU; production is planned for `swedencentral`,
   files in DAFA's own Microsoft 365 tenant.
 - **Personal data:** names, work e-mail addresses, department and company of employees;
-  contact details that appear inside contracts. No special categories are intended. Customer
-  and HR contracts are out of scope.
+  contact details that appear inside contracts, including customers' contact persons in
+  customer (sell-side) contracts. No special categories are intended. HR contracts are out of scope.
 - **Security model:** server-side access filter in one place; audit trail of every change,
   decision and file open; production has no shared passwords (managed identity, Entra-only SQL).
 - **Third parties in production:** Microsoft (Azure, Entra, Microsoft 365, optionally Azure

@@ -165,13 +165,14 @@ export function splitTable(rows: string[][]): { columns: string[]; data: string[
 
 const f = (key: string, label: string, type: ImportFieldDef['type'], extra: Partial<ImportFieldDef> = {}): ImportFieldDef => ({ key, label, type, required: false, help: null, isKey: false, example: null, ...extra });
 const ROLES: Role[] = ['Reader', 'ContractOwner', 'Approver', 'Admin'];
-const KINDS: CounterpartyKind[] = ['Supplier', 'Customer', 'Partner', 'Authority', 'Other'];
+const KINDS: CounterpartyKind[] = ['Supplier', 'Customer', 'CustomerAndSupplier', 'Partner', 'Authority', 'Other'];
 
 export function importFields(kind: ImportKind, customFields: CustomFieldDef[] = []): ImportFieldDef[] {
   if (kind === 'counterparties') {
     return [
       f('name', 'Name', 'text', { required: true, isKey: true, example: 'Nordic Seals ApS' }),
-      f('externalId', 'External id', 'text', { isKey: true, help: 'Vendor number in the ERP system; matched first.', example: 'V10500' }),
+      f('externalId', 'ERP vendor no.', 'text', { isKey: true, help: 'Vendor number in the ERP system; matched first.', example: 'V10500' }),
+      f('erpCustomerNo', 'ERP customer no.', 'text', { isKey: true, help: 'Customer number in the ERP (its own series); matched when there is no vendor number. A new record with only a customer number is a Customer.', example: '10040' }),
       f('vatNo', 'VAT number', 'text', { isKey: true, example: 'DK12345678' }),
       f('country', 'Country', 'text', { help: 'Two-letter code, e.g. DK, SE, DE.', example: 'DK' }),
       f('city', 'City', 'text', { example: 'Vejle' }),
@@ -315,7 +316,7 @@ export interface ImportRefs {
   departments: { id: Id; name: string }[];
   types: { id: Id; name: string }[];
   users: { id: Id; name: string; email: string; roles: Role[]; isActive: boolean }[];
-  counterparties: { id: Id; name: string; vatNo: string | null; externalId: string | null; isActive: boolean }[];
+  counterparties: { id: Id; name: string; vatNo: string | null; externalId: string | null; erpCustomerNo?: string | null; kind?: string; isActive: boolean }[];
   contracts: { id: Id; contractNo: string; title: string }[];
   currencies: string[];
   tags: { id: Id; name: string }[];
@@ -386,26 +387,38 @@ export function planImport(kind: ImportKind, columns: string[], rows: string[][]
       if (!name) err('name', 'Name is required');
       if (name.length > 300) err('name', 'At most 300 characters');
       const ext = cell('externalId');
+      const cust = cell('erpCustomerNo');
       const vat = cell('vatNo');
       const existing =
         (ext && refs.counterparties.find((c) => c.externalId?.toLowerCase() === ext.toLowerCase())) ||
+        (!ext && cust && refs.counterparties.find((c) => c.erpCustomerNo?.toLowerCase() === cust.toLowerCase())) ||
         (vat && refs.counterparties.find((c) => c.vatNo?.toLowerCase() === vat.toLowerCase())) ||
         refs.counterparties.find((c) => normName(c.name) === normName(name) && normName(name) !== '');
       if (existing) {
         matchId = existing.id;
         matchLabel = existing.name;
       }
-      key = (ext || vat || normName(name)).toLowerCase();
+      key = (ext || (cust ? `cust:${cust}` : '') || vat || normName(name)).toLowerCase();
       const country = cell('country').toUpperCase();
       if (country && !/^[A-Z]{2}$/.test(country)) err('country', `Country "${cell('country')}" is not a two-letter code`);
       const kindText = cell('kind');
-      const k = kindText ? KINDS.find((x) => x.toLowerCase() === kindText.toLowerCase()) : 'Supplier';
+      // December 2026: without a kind cell, a customer number makes the record a customer (or both).
+      const matchedKind = existing ? (existing.kind ?? 'Supplier') : null;
+      const defaultKind = !cust
+        ? (matchedKind ?? 'Supplier')
+        : matchedKind === 'Customer' || matchedKind === 'CustomerAndSupplier'
+          ? matchedKind
+          : matchedKind === 'Supplier' || (!matchedKind && ext)
+            ? 'CustomerAndSupplier'
+            : 'Customer';
+      const k = kindText ? KINDS.find((x) => x.toLowerCase() === kindText.toLowerCase()) : defaultKind;
       if (!k) err('kind', `Kind must be one of ${KINDS.join(', ')}`);
+      else if (cust && k !== 'Customer' && k !== 'CustomerAndSupplier') err('erpCustomerNo', 'Only a customer has an ERP customer number. Use kind Customer or CustomerAndSupplier.');
       const email = cell('email');
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) err('email', 'Not a valid e-mail address');
       const active = parseBool(cell('isActive'));
       if (active === undefined) err('isActive', 'Use yes or no');
-      Object.assign(data, { name, externalId: ext || null, vatNo: vat || null, country: country || null, city: cell('city') || null, kind: k ?? 'Supplier', email: email || null, phone: cell('phone') || null, isActive: active ?? true });
+      Object.assign(data, { name, externalId: ext || null, erpCustomerNo: cust || null, vatNo: vat || null, country: country || null, city: cell('city') || null, kind: k ?? 'Supplier', email: email || null, phone: cell('phone') || null, isActive: active ?? true });
     } else if (kind === 'payment-terms') {
       const name = cell('name');
       const code = cell('code');

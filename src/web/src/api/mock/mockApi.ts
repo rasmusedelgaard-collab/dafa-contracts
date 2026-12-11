@@ -6,6 +6,7 @@ import type { Api } from '../api';
 import { conflict, forbidden, invalid, invalidFields, notFound, problem } from './problems';
 import type {
   ApprovalInstance,
+  ContractSide,
   ApprovalPreview,
   ApprovalRule,
   ApprovalRuleInput,
@@ -300,6 +301,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       title: c.title,
       counterparty: c.counterpartyName,
       typeName: nameOf(db.contractTypes, c.typeId),
+      side: db.contractTypes.find((t) => t.id === c.typeId)?.side ?? 'Buy',
       entityName: nameOf(db.entities, c.entityId),
       departmentName: nameOf(db.departments, c.departmentId),
       ownerName: owner?.name ?? '–',
@@ -507,12 +509,16 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   // ----- approvals engine -----
   function matchRule(entityId: Id | undefined, typeId: Id | undefined, departmentId: Id | undefined, value: number): ApprovalRule | undefined {
     const specificity = (r: ApprovalRule) =>
-      [r.entityId, r.typeId, r.departmentId, r.minValue, r.maxValue].filter((x) => x !== null).length;
+      // As the API: a value band (min and/or max) counts as one criterion.
+      [r.entityId, r.typeId, r.departmentId, r.side ?? null, r.minValue ?? r.maxValue].filter((x) => x !== null).length;
+    // December 2026: a rule with a side only matches contracts whose type is on that side.
+    const side = typeId ? (db.contractTypes.find((t) => t.id === typeId)?.side ?? 'Buy') : undefined;
     return db.approvalRules
       .filter(
         (r) =>
           (r.entityId === null || r.entityId === entityId) &&
           (r.typeId === null || r.typeId === typeId) &&
+          (!r.side || r.side === side) &&
           (r.departmentId === null || r.departmentId === departmentId) &&
           (r.minValue === null || value >= r.minValue) &&
           (r.maxValue === null || value < r.maxValue),
@@ -919,6 +925,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   }
 
   // ----- admin helpers -----
+  function checkSide(side: unknown): ContractSide | undefined {
+    if (side === undefined || side === null || side === '') return undefined;
+    if (side === 'Buy' || side === 'Sell' || side === 'Neutral') return side;
+    throw invalid('Use Buy, Sell or Neutral.', { side: ['Use Buy, Sell or Neutral.'] });
+  }
+
   function namedCrud(list: NamedRef[], what: string, inUse: (id: Id) => boolean) {
     const check = (name: string, selfId?: Id) => {
       const n = name?.trim();
@@ -1807,8 +1819,26 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       deleteDepartment: (id) => run(() => (admin(), departmentsCrud.remove(id))),
 
       getContractTypes: () => run(() => (admin(), typesCrud.list())),
-      createContractType: (input) => run(() => (admin(), typesCrud.create(input.name))),
-      updateContractType: (id, input) => run(() => (admin(), typesCrud.update(id, input.name))),
+      // December 2026: a contract type has a side (Buy when not sent on create; kept when not sent on update).
+      createContractType: (input) =>
+        run(() => {
+          admin();
+          const side = checkSide(input.side) ?? 'Buy';
+          const item = typesCrud.create(input.name);
+          const rec = byId(db.contractTypes, item.id)!;
+          rec.side = side;
+          return { ...rec };
+        }),
+      updateContractType: (id, input) =>
+        run(() => {
+          admin();
+          const side = checkSide(input.side);
+          typesCrud.update(id, input.name);
+          const rec = byId(db.contractTypes, id)!;
+          if (side) rec.side = side;
+          if ((input as { isActive?: boolean }).isActive !== undefined) rec.isActive = (input as { isActive?: boolean }).isActive;
+          return { ...rec };
+        }),
       deleteContractType: (id) => run(() => (admin(), typesCrud.remove(id))),
 
       getTemplates: () => run(() => (admin(), db.templates.map(toTemplate))),

@@ -238,10 +238,15 @@ export interface Api {
   /** `GET counterparties/{id}` */
   getCounterparty(id: Id): Promise<CounterpartyPage>;
   /**
-   * `GET counterparties/by-external-id/{externalId}`: the active counterparty with this ERP id (deep links
-   * from the CRM). Any signed-in user; only id and name. 404 when unknown, 409 when several records share it.
+   * `GET counterparties/by-external-id/{externalId}`: the active counterparty with this ERP vendor number.
+   * Any signed-in user; only id and name. 404 when unknown, 409 when several records share it.
    */
   getCounterpartyByExternalId(externalId: string): Promise<NamedRef>;
+  /**
+   * December 2026, `GET counterparties/by-erp-customer-no/{customerNo}`: the CRM deep link. The active customer
+   * with this ERP customer number (case-insensitive). Only the customer number series is searched. 404 / 409 as above.
+   */
+  getCounterpartyByErpCustomerNo(customerNo: string): Promise<NamedRef>;
   /** `GET counterparties?q=` (active master records, any signed-in user; supersedes `suppliers`). */
   getCounterparties(q?: string): Promise<Counterparty[]>;
   /** `GET tags` */

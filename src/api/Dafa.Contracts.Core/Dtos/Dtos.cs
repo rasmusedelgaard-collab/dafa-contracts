@@ -86,6 +86,8 @@ public class ContractListItemDto
     public string Title { get; set; } = "";
     public string Counterparty { get; set; } = "";
     public string TypeName { get; set; } = "";
+    /// <summary>December 2026: Buy, Sell or Neutral, from the contract type.</summary>
+    public string Side { get; set; } = "Buy";
     public string EntityName { get; set; } = "";
     public string DepartmentName { get; set; } = "";
     public string OwnerName { get; set; } = "";
@@ -583,6 +585,8 @@ public class ApprovalRuleDto
     public decimal? MinValue { get; set; }
     public decimal? MaxValue { get; set; }
     public int Priority { get; set; }
+    /// <summary>December 2026: Buy, Sell or Neutral; null or empty = any side.</summary>
+    public string? Side { get; set; }
     /// <summary>Optional in requests; a rule is active unless this is sent as false.</summary>
     public bool? IsActive { get; set; }
     public List<RuleStageDto>? Stages { get; set; }
@@ -625,6 +629,8 @@ public class NamedItemDto
     public string? GroupName { get; set; }
     /// <summary>Output only.</summary>
     public LinkStatusDto? Link { get; set; }
+    /// <summary>December 2026, contract types only: Buy, Sell or Neutral. Optional in requests (new type: Buy).</summary>
+    public string? Side { get; set; }
 }
 
 /// <summary>JSON body of POST/PUT admin/templates.</summary>

@@ -205,7 +205,10 @@ public class DataRoomService
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var contract = byContract[document.ContractId];
-                var folder = "documents/" + SafeName(contract.ContractNo + " – " + contract.Title);
+                // December 2026: buy side, sell side and other in their own folders, so a buyer's adviser sees
+                // supplier and customer contracts apart.
+                var sideFolder = reference.Side(contract) switch { ContractSide.Sell => "Sell side", ContractSide.Neutral => "Other", _ => "Buy side" };
+                var folder = "documents/" + sideFolder + "/" + SafeName(contract.ContractNo + " – " + contract.Title);
                 var fileName = SafeName(row.Versions == "All" ? "v" + document.Version + " – " + document.Name : document.Name, 150);
                 var path = folder + "/" + fileName;
                 var suffix = 2;

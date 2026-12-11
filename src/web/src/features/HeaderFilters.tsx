@@ -29,6 +29,7 @@ export function filterSpecFor(column: string, customFields: CustomFieldDef[] = [
     case 'counterparty':
       return { kind: 'text', param: 'counterpartyName', label: 'Name contains', also: { column: 'counterparty', param: 'counterpartyId' } };
     case 'type':
+    case 'side':
     case 'entity':
     case 'department':
     case 'owner':
@@ -36,7 +37,7 @@ export function filterSpecFor(column: string, customFields: CustomFieldDef[] = [
     case 'responsible':
     case 'status':
     case 'tags': {
-      const param: Record<string, Key> = { type: 'typeId', entity: 'entityId', department: 'departmentId', owner: 'ownerId', delegate: 'delegateId', responsible: 'responsibleId', status: 'status', tags: 'tagId' };
+      const param: Record<string, Key> = { type: 'typeId', side: 'side', entity: 'entityId', department: 'departmentId', owner: 'ownerId', delegate: 'delegateId', responsible: 'responsibleId', status: 'status', tags: 'tagId' };
       return { kind: 'multi', column: column as DistinctColumn, param: param[column] as Key, label: 'Show only' };
     }
     case 'annualValue':

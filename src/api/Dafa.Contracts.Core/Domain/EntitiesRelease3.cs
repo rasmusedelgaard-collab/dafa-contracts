@@ -21,7 +21,25 @@ public enum SyncSourceKind { PowerBi, Sql }
 
 public enum ScheduleFrequency { Off, Hourly, Daily, Weekly }
 
-public enum CounterpartyKind { Supplier, Customer, Partner, Authority, Other }
+/// <summary>
+/// Stored as int. CustomerAndSupplier (December 2026, customer contracts) is appended so the stored
+/// values of the older members do not change.
+/// </summary>
+public enum CounterpartyKind { Supplier, Customer, Partner, Authority, Other, CustomerAndSupplier }
+
+/// <summary>
+/// Which side of the business a contract type is on (December 2026, customer contracts). Buy = supplier
+/// side (spend), Sell = customer side (revenue), Neutral = neither (NDA, corporate, R&amp;D, other).
+/// Stored as int on the contract type; a contract takes the side of its type.
+/// </summary>
+public enum ContractSide { Buy, Sell, Neutral }
+
+public static class CounterpartyKinds
+{
+    public const string Valid = "Use Supplier, Customer, CustomerAndSupplier, Partner, Authority or Other.";
+
+    public static bool IsCustomer(CounterpartyKind kind) => kind is CounterpartyKind.Customer or CounterpartyKind.CustomerAndSupplier;
+}
 
 /// <summary>Text extracted from a stored document, for search. One row per document.</summary>
 public class DocumentText

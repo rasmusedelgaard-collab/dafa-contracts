@@ -9,8 +9,8 @@ import { NoAccess } from '../NotFound';
 export const CUSTOMER_NOT_FOUND = 'Customer not found in DAFA Contracts';
 
 /**
- * Deep link from the CRM: `/customers/by-erp/:erpId`. Resolves the ERP customer id to the counterparty and
- * replaces the address with its page, so Back returns to the CRM. Rendered only once the user is signed in
+ * Deep link from the CRM: `/customers/by-erp/:erpId`. Resolves the ERP customer number (customers only) to the
+ * counterparty and replaces the address with its page, showing its sell-side contracts, so Back returns to the CRM. Rendered only once the user is signed in
  * (the app's sign-in keeps this address and comes back to it). The lookup returns only id and name; the
  * counterparty page applies the usual row access rules.
  */
@@ -19,7 +19,8 @@ export function CustomerByErp() {
   const api = useApi();
   const q = useQuery({
     queryKey: ['counterparty-by-erp', erpId] as const,
-    queryFn: () => api.getCounterpartyByExternalId(erpId),
+    // December 2026: the ERP customer number series only, so a vendor with the same number is never opened.
+    queryFn: () => api.getCounterpartyByErpCustomerNo(erpId),
     enabled: erpId.trim().length > 0,
     retry: false,
   });
@@ -31,7 +32,7 @@ export function CustomerByErp() {
       </div>
     );
   }
-  if (q.data) return <Navigate to={`/counterparties/${q.data.id}`} replace />;
+  if (q.data) return <Navigate to={`/counterparties/${q.data.id}?side=Sell`} replace />;
 
   const status = q.error instanceof ApiError ? q.error.status : erpId.trim().length > 0 ? 0 : 404;
   if (status === 403) {
@@ -41,7 +42,7 @@ export function CustomerByErp() {
     return (
       <NoAccess
         title={CUSTOMER_NOT_FOUND}
-        text={`No active customer in DAFA Contracts has the ERP customer ID "${erpId}". Check the ID in the ERP, or ask an administrator to add or update the counterparty.`}
+        text={`No active customer in DAFA Contracts has the ERP customer number "${erpId}". Check the number in the ERP, or ask an administrator to add it to the customer under Settings > Counterparties.`}
       />
     );
   }
@@ -49,7 +50,7 @@ export function CustomerByErp() {
     return (
       <NoAccess
         title="More than one customer matches"
-        text={`Several counterparties in DAFA Contracts have the ERP customer ID "${erpId}". An administrator must merge or correct them under Settings > Counterparties.`}
+        text={`Several customers in DAFA Contracts have the ERP customer number "${erpId}". An administrator must merge or correct them under Settings > Counterparties.`}
       />
     );
   }

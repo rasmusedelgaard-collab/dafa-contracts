@@ -310,6 +310,7 @@ public static class AuditChangeCollector
             .Hide("LinkCheckedAt");
 
         rules[typeof(ContractType)] = new EntityRule("contractType", "Contract type", (row, _) => ((ContractType)row).Name)
+            .With("Side", "Side")
             .With("IsActive", "Active")
             .With("SortOrder", "Order");
 
@@ -333,6 +334,7 @@ public static class AuditChangeCollector
             .With("EntityId", "Legal entity", ValueKind.Entity)
             .With("TypeId", "Contract type", ValueKind.ContractType)
             .With("DepartmentId", "Department", ValueKind.Department)
+            .With("Side", "Side")
             .With("MinValue", "From value", ValueKind.MoneyDkk)
             .With("MaxValue", "Below value", ValueKind.MoneyDkk)
             .With("IsActive", "Active")
@@ -430,7 +432,8 @@ public static class AuditChangeCollector
             .Hide("JobKey", "LastRunAt", "LastStatus", "LastMessage", "LastDurationMs", "NextRunAt");
 
         rules[typeof(Supplier)] = new EntityRule("counterparty", "Counterparty", (row, _) => ((Supplier)row).Name)
-            .With("ExternalId", "External id")
+            .With("ExternalId", "ERP vendor no")
+            .With("ErpCustomerNo", "ERP customer no")
             .With("VatNo", "VAT no")
             .With("IsActive", "Active")
             .With("MergedIntoId", "Merged into (id)");

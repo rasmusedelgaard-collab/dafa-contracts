@@ -81,8 +81,8 @@ describe('M1: a refused action shows the reason, not "One or more fields are inv
     vi.spyOn(api.admin, 'updateContractType').mockRejectedValue(new ApiError({ title: 'Validation failed', status: 400, detail: 'One or more fields are invalid.', errors: { name: ['A contract type with this name already exists.'] } }));
     renderWith(api, '/settings/contract-types');
     const list = await screen.findByRole('list', { name: 'Contract types' });
-    await user.click(within(list).getAllByRole('button', { name: /^Rename / })[0]!);
-    const dialog = await screen.findByRole('dialog', { name: 'Rename contract type' });
+    await user.click(within(list).getAllByRole('button', { name: /^Edit / })[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Edit contract type' });
     await user.type(within(dialog).getByLabelText('Name'), ' 2');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     const alert = await screen.findByRole('alert');

@@ -194,6 +194,10 @@ public class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Name).HasMaxLength(300);
             e.Property(x => x.ExternalId).HasMaxLength(100);
             e.HasIndex(x => x.ExternalId);
+            // December 2026: ERP customer number (CRM deep link key). Not unique in SQL: inactive and merged
+            // records may keep it; the service enforces uniqueness among active records.
+            e.Property(x => x.ErpCustomerNo).HasMaxLength(100);
+            e.HasIndex(x => x.ErpCustomerNo);
             e.Property(x => x.City).HasMaxLength(100);
             e.Property(x => x.Email).HasMaxLength(256);
             e.Property(x => x.Phone).HasMaxLength(50);

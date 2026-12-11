@@ -12,7 +12,7 @@ namespace Dafa.Contracts.Core.Services;
 /// </summary>
 public static class ContractFilterParser
 {
-    private static readonly string[] ListKeys = { "id", "entityId", "departmentId", "typeId", "status", "counterpartyId", "ownerId", "valueBand", "tagId", "columns" };
+    private static readonly string[] ListKeys = { "id", "entityId", "departmentId", "typeId", "side", "status", "counterpartyId", "ownerId", "valueBand", "tagId", "columns" };
 
     /// <summary>Release 4: the date columns that have their own &lt;name&gt;From / &lt;name&gt;To parameters.</summary>
     public static readonly string[] RangeDateFields = { "notice", "end", "start", "signed", "created" };
@@ -213,6 +213,18 @@ public static class ContractFilterParser
         if (values.TryGetValue("status", out var statuses))
         {
             filter.Statuses = statuses.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        }
+        if (values.TryGetValue("side", out var sides))
+        {
+            foreach (var side in sides.SelectMany(b => b.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+            {
+                var match = Enum.GetNames(typeof(Domain.ContractSide)).FirstOrDefault(n => string.Equals(n, side, StringComparison.OrdinalIgnoreCase));
+                if (match is null)
+                {
+                    throw new InputValidationException("side", "Use Buy, Sell or Neutral.");
+                }
+                if (!filter.Sides.Contains(match)) filter.Sides.Add(match);
+            }
         }
         if (values.TryGetValue("valueBand", out var bands))
         {

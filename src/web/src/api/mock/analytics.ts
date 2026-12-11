@@ -25,6 +25,7 @@ const STATUS_LABEL: Record<ContractStatus, string> = {
 };
 
 const annual = (r: RegisterRow) => r.item.annualValueDkk ?? 0;
+const sideOf = (r: RegisterRow) => r.item.side ?? 'Buy';
 const total = (r: RegisterRow) => r.item.totalValueDkk ?? 0;
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
 
@@ -71,6 +72,17 @@ export function computeAnalytics(input: AnalyticsInput): OverviewAnalytics {
   const top = buckets(rows, counterpartyKey, (r) => r.item.counterparty, grandAnnual)
     .slice(0, 10)
     .map((b) => (b.key.startsWith('name:') ? { ...b, key: '' } : b));
+  // December 2026: spend (buy side) and revenue (sell side) are ranked and totalled apart.
+  const buyRows = rows.filter((r) => sideOf(r) === 'Buy');
+  const sellRows = rows.filter((r) => sideOf(r) === 'Sell');
+  const spend = buyRows.reduce((s, r) => s + annual(r), 0);
+  const revenue = sellRows.reduce((s, r) => s + annual(r), 0);
+  const topOf = (subset: RegisterRow[], whole: number) =>
+    buckets(subset, counterpartyKey, (r) => r.item.counterparty, whole)
+      .slice(0, 10)
+      .map((b) => (b.key.startsWith('name:') ? { ...b, key: '' } : b));
+  const topSuppliers = topOf(buyRows, spend);
+  const topCustomers = topOf(sellRows, revenue);
 
   // Notice deadlines by month, 24 months from the current month.
   const firstMonth = `${today.slice(0, 7)}-01`;
@@ -148,12 +160,23 @@ export function computeAnalytics(input: AnalyticsInput): OverviewAnalytics {
       missingData: rows.filter((r) => r.item.missingData.length > 0).length,
       autoRenewCount,
       autoRenewSharePct: pct(autoRenewCount, rows.length),
+      spendAnnualDkk: Math.round(spend),
+      revenueAnnualDkk: Math.round(revenue),
+      neutralAnnualDkk: Math.round(rows.filter((r) => sideOf(r) === 'Neutral').reduce((s, r) => s + annual(r), 0)),
+      buyCount: buyRows.length,
+      sellCount: sellRows.length,
+      neutralCount: rows.length - buyRows.length - sellRows.length,
     },
     byEntity: buckets(rows, (r) => r.entityId, (r) => r.item.entityName, grandAnnual),
     byDepartment: buckets(rows, (r) => r.departmentId, (r) => r.item.departmentName, grandAnnual),
     byType: buckets(rows, (r) => r.typeId, (r) => r.item.typeName, grandAnnual),
     topCounterparties: top,
     top10SharePct: pct(top.reduce((s, b) => s + b.annualValueDkk, 0), grandAnnual),
+    bySide: buckets(rows, sideOf, (r) => (sideOf(r) === 'Sell' ? 'Sell side (customers)' : sideOf(r) === 'Neutral' ? 'Neutral' : 'Buy side (suppliers)'), grandAnnual),
+    topSuppliers,
+    topSuppliersSharePct: pct(topSuppliers.reduce((s, b) => s + b.annualValueDkk, 0), spend),
+    topCustomers,
+    topCustomersSharePct: pct(topCustomers.reduce((s, b) => s + b.annualValueDkk, 0), revenue),
     noticeByMonth: months,
     expiringByQuarter: quarters,
     statusFunnel: funnel,

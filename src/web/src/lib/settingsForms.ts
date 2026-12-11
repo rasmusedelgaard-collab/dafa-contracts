@@ -1,7 +1,8 @@
 // Form models and validation for the Settings screens. Pure, so the rules are unit-tested.
-import type { ApprovalRule, ApprovalRuleInput, ApproverRole, HolidayCoverInput, Lookups, ReminderSettings, RetentionAction, RetentionRuleInput } from '../api/types';
+import type { ApprovalRule, ApprovalRuleInput, ApproverRole, ContractSide, HolidayCoverInput, Lookups, ReminderSettings, RetentionAction, RetentionRuleInput } from '../api/types';
 import { isIsoDate } from './dates';
 import { formatMoneyCompact } from './format';
+import { SIDE_LABEL } from './sides';
 import { parseAmount, parseWhole } from './validation';
 
 export const APPROVER_ROLES: { value: ApproverRole; label: string; hint: string }[] = [
@@ -31,6 +32,8 @@ export interface RuleDraft {
   entityId: string;
   typeId: string;
   departmentId: string;
+  /** December 2026: '' (any side), Buy, Sell or Neutral. */
+  side: string;
   minValue: string;
   maxValue: string;
   priority: string;
@@ -56,7 +59,7 @@ export function newApprover(): ApproverDraft {
 }
 
 export function emptyRuleDraft(): RuleDraft {
-  return { name: '', entityId: '', typeId: '', departmentId: '', minValue: '', maxValue: '', priority: '0', stages: [newStage()] };
+  return { name: '', entityId: '', typeId: '', departmentId: '', side: '', minValue: '', maxValue: '', priority: '0', stages: [newStage()] };
 }
 
 export function ruleToDraft(rule: ApprovalRule): RuleDraft {
@@ -65,6 +68,7 @@ export function ruleToDraft(rule: ApprovalRule): RuleDraft {
     entityId: rule.entityId ?? '',
     typeId: rule.typeId ?? '',
     departmentId: rule.departmentId ?? '',
+    side: rule.side ?? '',
     minValue: rule.minValue === null ? '' : String(rule.minValue),
     maxValue: rule.maxValue === null ? '' : String(rule.maxValue),
     priority: String(rule.priority),
@@ -115,6 +119,7 @@ export function draftToRuleInput(d: RuleDraft): ApprovalRuleInput {
     entityId: d.entityId || null,
     typeId: d.typeId || null,
     departmentId: d.departmentId || null,
+    side: (d.side || null) as ContractSide | null,
     minValue: parseAmount(d.minValue),
     maxValue: parseAmount(d.maxValue),
     priority: parseWhole(d.priority) ?? 0,
@@ -126,7 +131,7 @@ export function draftToRuleInput(d: RuleDraft): ApprovalRuleInput {
 }
 
 /** "DAFA A/S · IT and SaaS · DKK 1m to 5m", or "Any contract". */
-export function describeRuleCriteria(rule: Pick<ApprovalRule, 'entityId' | 'typeId' | 'departmentId' | 'minValue' | 'maxValue'>, lookups: Lookups): string {
+export function describeRuleCriteria(rule: Pick<ApprovalRule, 'entityId' | 'typeId' | 'departmentId' | 'minValue' | 'maxValue' | 'side'>, lookups: Lookups): string {
   const name = (list: { id: string; name: string }[], id: string | null) => (id ? (list.find((x) => x.id === id)?.name ?? 'Unknown') : null);
   const money = (n: number) => formatMoneyCompact(n, 'DKK');
   const band =
@@ -137,7 +142,7 @@ export function describeRuleCriteria(rule: Pick<ApprovalRule, 'entityId' | 'type
         : rule.maxValue !== null
           ? `Under ${money(rule.maxValue)}`
           : null;
-  const parts = [name(lookups.entities, rule.entityId), name(lookups.contractTypes, rule.typeId), name(lookups.departments, rule.departmentId), band].filter((x): x is string => !!x);
+  const parts = [name(lookups.entities, rule.entityId), rule.side ? SIDE_LABEL[rule.side] : null, name(lookups.contractTypes, rule.typeId), name(lookups.departments, rule.departmentId), band].filter((x): x is string => !!x);
   return parts.length > 0 ? parts.join(' · ') : 'Any contract';
 }
 
