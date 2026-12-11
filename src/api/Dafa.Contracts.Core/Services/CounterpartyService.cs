@@ -114,7 +114,9 @@ public class CounterpartyService
         var id = supplier.Id;
         if (isActive && vat is not null && await _db.Suppliers.AnyAsync(s => s.Id != id && s.IsActive && s.VatNo == vat, cancellationToken))
             throw new ConflictException("Another active counterparty has this VAT number.", ProblemTypes.Duplicate);
-        if (isActive && externalId is not null && await _db.Suppliers.AnyAsync(s => s.Id != id && s.IsActive && s.ExternalId == externalId, cancellationToken))
+        // The external id is the ERP id that deep links resolve by: unique among active records, ignoring case.
+        var externalUpper = externalId?.ToUpperInvariant();
+        if (isActive && externalUpper is not null && await _db.Suppliers.AnyAsync(s => s.Id != id && s.IsActive && s.ExternalId != null && s.ExternalId.ToUpper() == externalUpper, cancellationToken))
             throw new ConflictException("Another active counterparty has this external id.", ProblemTypes.Duplicate);
 
         var renamed = supplier.Name.Length > 0 && supplier.Name != name;

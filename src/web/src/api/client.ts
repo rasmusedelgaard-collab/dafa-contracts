@@ -185,6 +185,7 @@ export function createHttpApi(): Api {
     searchFull: (query: object) => get(`search/full${qs(query)}`),
     getPerson: (id: Id) => get(`people/${id}`),
     getCounterparty: (id: Id) => get(`counterparties/${id}`),
+    getCounterpartyByExternalId: (externalId: string) => get(`counterparties/by-external-id/${encodeURIComponent(externalId)}`),
     getCounterparties: (q?: string) => get(`counterparties${qs({ q })}`),
     getTags: () => get('tags'),
     setContractTags: (id: Id, tagIds: Id[]) => put(`contracts/${id}/tags`, { tagIds }),

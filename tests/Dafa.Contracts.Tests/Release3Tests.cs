@@ -212,6 +212,59 @@ public class Release3Tests
         await Assert.ThrowsAsync<NotFoundException>(() => world.As(world.Admin).Search.PersonAsync(Guid.NewGuid()));
     }
 
+    [Fact]
+    public async Task CounterpartyByExternalId_ResolvesActiveErpIdOnly()
+    {
+        using var world = new TestWorld();
+        Guid customerId, twinA, twinB;
+        using (var db = world.NewDb())
+        {
+            var customer = new Supplier { Id = Guid.NewGuid(), Name = "CRM Customer A/S", IsActive = true, Kind = CounterpartyKind.Customer, ExternalId = "C-1001" };
+            var retired = new Supplier { Id = Guid.NewGuid(), Name = "Retired Customer A/S", IsActive = false, Kind = CounterpartyKind.Customer, ExternalId = "C-2002" };
+            var a = new Supplier { Id = Guid.NewGuid(), Name = "Twin A", IsActive = true, ExternalId = "C-3003" };
+            var b = new Supplier { Id = Guid.NewGuid(), Name = "Twin B", IsActive = true, ExternalId = "c-3003" };
+            db.Suppliers.AddRange(customer, retired, a, b);
+            db.SaveChanges();
+            (customerId, twinA, twinB) = (customer.Id, a.Id, b.Id);
+        }
+        world.AddContract(c => { c.SupplierId = customerId; c.CounterpartyName = "CRM Customer A/S"; c.OwnerId = world.ItHead; c.DepartmentId = world.It; });
+
+        // Any signed-in user resolves the id; the answer carries only id and name, no contract data.
+        var found = await world.As(world.Outsider).Search.CounterpartyByExternalIdAsync("C-1001");
+        Assert.Equal(customerId, found.Id);
+        Assert.Equal("CRM Customer A/S", found.Name);
+        Assert.Equal(customerId, (await world.As(world.Admin).Search.CounterpartyByExternalIdAsync("  c-1001 ")).Id);
+
+        // The page it leads to keeps the existing row rules.
+        Assert.Empty((await world.As(world.Outsider).Search.CounterpartyAsync(customerId)).Contracts);
+
+        await Assert.ThrowsAsync<NotFoundException>(() => world.As(world.Admin).Search.CounterpartyByExternalIdAsync("C-2002"));
+        await Assert.ThrowsAsync<NotFoundException>(() => world.As(world.Admin).Search.CounterpartyByExternalIdAsync("NOPE"));
+        await Assert.ThrowsAsync<NotFoundException>(() => world.As(world.Admin).Search.CounterpartyByExternalIdAsync(" "));
+        // Exact match wins over a case-insensitive twin; only a true tie is reported as a duplicate.
+        Assert.Equal(twinA, (await world.As(world.Admin).Search.CounterpartyByExternalIdAsync("C-3003")).Id);
+        Assert.Equal(twinB, (await world.As(world.Admin).Search.CounterpartyByExternalIdAsync("c-3003")).Id);
+        // Legacy duplicates (two active records with one ERP id) are reported, never guessed.
+        world.AddSupplierWithExternalId("Dup One", "C-4004");
+        world.AddSupplierWithExternalId("Dup Two", "C-4004");
+        await Assert.ThrowsAsync<ConflictException>(() => world.As(world.Admin).Search.CounterpartyByExternalIdAsync("C-4004"));
+        world.AddSupplierWithExternalId("Case One", "Ab-1");
+        world.AddSupplierWithExternalId("Case Two", "aB-1");
+        await Assert.ThrowsAsync<ConflictException>(() => world.As(world.Admin).Search.CounterpartyByExternalIdAsync("AB-1"));
+    }
+
+    [Fact]
+    public async Task CounterpartyErpId_IsUniqueAmongActiveRecords_IgnoringCase()
+    {
+        using var world = new TestWorld();
+        var admin = world.As(world.Admin);
+        await admin.Counterparties.CreateAsync(new CounterpartyInput { Name = "First Customer A/S", Kind = "Customer", ExternalId = "K-77" });
+        var clash = await Assert.ThrowsAsync<ConflictException>(() => admin.Counterparties.CreateAsync(new CounterpartyInput { Name = "Second Customer A/S", Kind = "Customer", ExternalId = " k-77 " }));
+        Assert.Contains("external id", clash.Message);
+        // An inactive record may keep an old id (merged or retired customers).
+        await admin.Counterparties.CreateAsync(new CounterpartyInput { Name = "Old Customer A/S", ExternalId = "K-77", IsActive = false });
+    }
+
     // ---------- imports ----------
 
     private static async Task<ImportSessionDto> UploadAsync(Actor actor, ImportKind kind, string csv) =>

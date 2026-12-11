@@ -97,6 +97,11 @@ public class Release3Controller : ApiControllerBase
     public async Task<ActionResult<List<CounterpartyDto>>> Counterparties([FromQuery] string? q, CancellationToken cancellationToken) =>
         await _search.FindCounterpartiesAsync(q, cancellationToken);
 
+    [HttpGet("counterparties/by-external-id/{externalId}")]
+    public async Task<ActionResult<IdNameDto>> CounterpartyByExternalId(string externalId, CancellationToken cancellationToken) =>
+        // Routing leaves an encoded "/" (%2F) in the value; ERP ids may contain one.
+        await _search.CounterpartyByExternalIdAsync(Uri.UnescapeDataString(externalId), cancellationToken);
+
     [HttpGet("counterparties/{id:guid}")]
     public async Task<ActionResult<CounterpartyPageDto>> Counterparty(Guid id, CancellationToken cancellationToken) =>
         await _search.CounterpartyAsync(id, cancellationToken);

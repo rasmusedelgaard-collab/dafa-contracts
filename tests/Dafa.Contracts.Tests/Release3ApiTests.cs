@@ -118,6 +118,19 @@ public class Release3ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task CounterpartyByExternalId_NeedsSignIn_AndReturnsOnlyIdAndName()
+    {
+        var anonymous = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/counterparties/by-external-id/S-10010")).StatusCode);
+
+        var newcomer = await _factory.LoginAsync("nina");
+        var found = await newcomer.GetFromJsonAsync<JsonElement>("/api/counterparties/by-external-id/S-10010");
+        Assert.Equal(SeedIds.Supplier("S-10010"), found.GetProperty("id").GetGuid());
+        Assert.Equal(new[] { "id", "name" }, found.EnumerateObject().Select(p => p.Name).OrderBy(n => n).ToArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await newcomer.GetAsync("/api/counterparties/by-external-id/" + Uri.EscapeDataString("NO SUCH/ID"))).StatusCode);
+    }
+
+    [Fact]
     public async Task DataRoom_IsForAdmins_AndHoldsOnlyVisibleContracts()
     {
         var planner = await _factory.LoginAsync("thomas");

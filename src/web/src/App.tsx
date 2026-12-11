@@ -24,6 +24,7 @@ const Overview = lazyPage(() => import('./pages/overview/Overview').then((m) => 
 const Search = lazyPage(() => import('./pages/search/Search').then((m) => m.Search));
 const PersonPage = lazyPage(() => import('./pages/search/People').then((m) => m.PersonPage));
 const CounterpartyPage = lazyPage(() => import('./pages/search/People').then((m) => m.CounterpartyPage));
+const CustomerByErp = lazyPage(() => import('./pages/search/CustomerByErp').then((m) => m.CustomerByErp));
 const Preferences = lazyPage(() => import('./pages/Preferences').then((m) => m.Preferences));
 const TeamCoverPage = lazyPage(() => import('./pages/TeamCoverPage').then((m) => m.TeamCoverPage));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
@@ -351,6 +352,8 @@ export function App() {
               <Route path="/search" element={<Search />} />
               <Route path="/people/:id" element={<PersonPage />} />
               <Route path="/counterparties/:id" element={<CounterpartyPage />} />
+              {/* Deep link from the CRM ("Open in DAFA Contracts"). */}
+              <Route path="/customers/by-erp/:erpId" element={<CustomerByErp />} />
               <Route path="/preferences" element={<Preferences />} />
               <Route path="/team-cover" element={<TeamCoverPage />} />
               <Route path="/settings" element={<Settings />} />

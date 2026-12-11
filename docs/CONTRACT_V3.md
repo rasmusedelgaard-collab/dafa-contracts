@@ -185,6 +185,14 @@ Active + NoticeGiven; `nextNoticeDeadline` = earliest future notice deadline of 
 contract; `renewals` = like `GET renewals` rows for these contracts (no month limit);
 `documents` = latest version of each document, newest first, max 200.
 
+### `GET counterparties/by-external-id/{externalId}` — any user
+Deep link from the CRM ("Open in DAFA Contracts" opens the SPA route `/customers/by-erp/{erpCustomerId}`).
+Resolves the ERP id (= `externalId`) of an **active** counterparty to `NamedRef` `{ id, name }` only; no
+contract data. Exact match first, then case-insensitive. 404 when none, 409 `duplicate` when several
+active records share it (fix in Settings > Counterparties > duplicates). The SPA then replaces the address
+with `/counterparties/{id}`, whose usual row rules apply. Signed-out users sign in first and return to the
+deep link. Active external ids are unique ignoring case (`POST`/`PUT admin/counterparties` answer 409).
+
 ### `GET counterparties?q=` — any user
 Active master records, name/VAT/external-id contains `q`, max 20, `contractCount` = visible.
 Same id space as `suppliers`; `GET suppliers` stays.

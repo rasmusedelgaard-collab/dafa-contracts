@@ -602,6 +602,43 @@ public class SearchService
         return suppliers.Select(s => ToCounterpartyDto(s, counts.TryGetValue(s.Id, out var n) ? n : 0)).ToList();
     }
 
+    /// <summary>
+    /// GET counterparties/by-external-id/{externalId}: resolves the ERP id (the counterparty's external id) of an
+    /// active master record to its id and name, for deep links from other systems (the CRM). Any signed-in user, as
+    /// the counterparty page; returns no contract data. 404 when no active record has the id, 409 when several do.
+    /// </summary>
+    public async Task<IdNameDto> CounterpartyByExternalIdAsync(string? externalId, CancellationToken cancellationToken = default)
+    {
+        await _currentUser.GetProfileAsync(cancellationToken);
+        var key = (externalId ?? "").Trim();
+        if (key.Length == 0 || key.Length > 100)
+        {
+            throw new NotFoundException("Counterparty not found.");
+        }
+        // Indexed exact match first; then a case-insensitive pass, as imports and syncs match external ids.
+        var matches = await _db.Suppliers.AsNoTracking()
+            .Where(s => s.IsActive && s.ExternalId == key)
+            .Select(s => new { s.Id, s.Name })
+            .ToListAsync(cancellationToken);
+        if (matches.Count == 0)
+        {
+            var upper = key.ToUpperInvariant();
+            matches = await _db.Suppliers.AsNoTracking()
+                .Where(s => s.IsActive && s.ExternalId != null && s.ExternalId.ToUpper() == upper)
+                .Select(s => new { s.Id, s.Name })
+                .ToListAsync(cancellationToken);
+        }
+        if (matches.Count == 0)
+        {
+            throw new NotFoundException("Counterparty not found.");
+        }
+        if (matches.Count > 1)
+        {
+            throw new ConflictException("Several active counterparties have this ERP id. An administrator must merge or correct them.", ProblemTypes.Duplicate);
+        }
+        return new IdNameDto(matches[0].Id, matches[0].Name);
+    }
+
     public async Task<CounterpartyPageDto> CounterpartyAsync(Guid supplierId, CancellationToken cancellationToken = default)
     {
         var profile = await _currentUser.GetProfileAsync(cancellationToken);

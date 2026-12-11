@@ -103,6 +103,7 @@ type R3Top = Pick<
   | 'getPerson'
   | 'getCounterparty'
   | 'getCounterparties'
+  | 'getCounterpartyByExternalId'
   | 'getTags'
   | 'setContractTags'
   | 'watchContract'
@@ -828,6 +829,18 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
           renewals,
           documents,
         };
+      }),
+
+    getCounterpartyByExternalId: (externalId) =>
+      run(() => {
+        ctx.me();
+        const key = externalId.trim();
+        const active = db.suppliers.filter((s) => s.isActive && !!key && s.externalId != null);
+        let hits = active.filter((s) => s.externalId === key);
+        if (hits.length === 0) hits = active.filter((s) => s.externalId!.toUpperCase() === key.toUpperCase());
+        if (hits.length === 0) throw notFound('Counterparty');
+        if (hits.length > 1) throw conflict('Several active counterparties have this ERP id. An administrator must merge or correct them.', 'duplicate');
+        return { id: hits[0]!.id, name: hits[0]!.name };
       }),
 
     getCounterparties: (q) =>
