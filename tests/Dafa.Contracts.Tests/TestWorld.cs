@@ -547,6 +547,16 @@ public sealed class TestWorld : IDisposable
         return supplier.Id;
     }
 
+    /// <summary>Adds an active counterparty with an ERP (external) id, bypassing the service's uniqueness check.</summary>
+    public Guid AddSupplierWithExternalId(string name, string externalId)
+    {
+        var supplier = new Supplier { Id = Guid.NewGuid(), Name = name, IsActive = true, ExternalId = externalId };
+        using var db = NewDb();
+        db.Suppliers.Add(supplier);
+        db.SaveChanges();
+        return supplier.Id;
+    }
+
     /// <summary>Changes one user row (for example to grant the signing permission).</summary>
     public void UpdateUser(Guid userId, Action<AppUser> change)
     {
