@@ -144,7 +144,7 @@ public class AnalyticsService
         result.Kpis.SellCount = sell.Count;
         result.Kpis.NeutralCount = neutral.Count;
         result.BySide = Buckets(contracts.GroupBy(c => reference.Side(c).ToString()),
-                key => key == "Sell" ? "Sell side (customers)" : key == "Neutral" ? "Neutral" : "Buy side (suppliers)", reference, annualTotal);
+                key => ContractSides.Label(Enum.Parse<ContractSide>(key)), reference, annualTotal);
         result.TopSuppliers = TopCounterparties(buy, result.Kpis.SpendAnnualDkk);
         result.TopSuppliersSharePct = Share(result.TopSuppliers.Sum(b => b.AnnualValueDkk), result.Kpis.SpendAnnualDkk);
         result.TopCustomers = TopCounterparties(sell, result.Kpis.RevenueAnnualDkk);

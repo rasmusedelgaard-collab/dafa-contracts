@@ -75,7 +75,7 @@ public class AdminService
         ContractSide? side = null;
         if (!string.IsNullOrWhiteSpace(input.Side))
         {
-            if (Enum.TryParse<ContractSide>(input.Side.Trim(), false, out var parsedSide) && Enum.IsDefined(parsedSide)) side = parsedSide;
+            if (ContractSides.TryParse(input.Side, out var parsedSide)) side = parsedSide;
             else ContractValidator.Add(errors, "side", "Use Buy, Sell or Neutral, or leave it empty for any side.");
         }
 
@@ -380,7 +380,7 @@ public class AdminService
     private static ContractSide? ParseSide(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        if (Enum.TryParse<ContractSide>(text.Trim(), false, out var side) && Enum.IsDefined(side)) return side;
+        if (ContractSides.TryParse(text, out var side)) return side;
         throw new InputValidationException("side", "Use Buy, Sell or Neutral.");
     }
 

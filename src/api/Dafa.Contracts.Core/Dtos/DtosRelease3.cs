@@ -294,6 +294,8 @@ public class FullSearchQuery
     public Guid? EntityId { get; set; }
     public Guid? DepartmentId { get; set; }
     public Guid? TypeId { get; set; }
+    /// <summary>Contract category (side): Buy, Sell or Neutral. Limits contracts and documents to types of that category.</summary>
+    public string? Side { get; set; }
     public string? DocumentKind { get; set; }
     public DateOnly? UploadedFrom { get; set; }
     public DateOnly? UploadedTo { get; set; }

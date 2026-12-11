@@ -22,7 +22,7 @@ import {
   refs,
 } from '../../lib/settingsForms';
 import { parseAmount } from '../../lib/validation';
-import { SIDE_OPTIONS } from '../../lib/sides';
+import { CATEGORY_NAME, SIDE_OPTIONS, typesInCategories } from '../../lib/sides';
 import { ConfirmDelete, SectionHead } from './common';
 import { PersonPicker } from '../../features/Pickers';
 
@@ -172,10 +172,22 @@ function RuleDialog({ rule, onClose }: { rule: ApprovalRule | null; onClose: () 
           {(p) => <TextInput {...p} data-autofocus="" value={draft.name} maxLength={80} onChange={(e) => set('name', e.target.value)} />}
         </Field>
         {any('Legal entity', 'entityId', lookups.entities, 'Any entity')}
-        <Field label="Side" optional hint="Sell side = customer contracts. A side counts as one criterion.">
-          {(p) => <Select {...p} value={draft.side} placeholder="Any side" onChange={(e) => set('side', e.target.value)} options={SIDE_OPTIONS} />}
+        <Field label={CATEGORY_NAME} optional hint="Customer = customer contracts. A category counts as one criterion and narrows the contract types.">
+          {(p) => (
+            <Select
+              {...p}
+              value={draft.side}
+              placeholder="Any category"
+              onChange={(e) => {
+                const side = e.target.value;
+                set('side', side);
+                if (draft.typeId && !typesInCategories(lookups.contractTypes, side).some((t) => t.id === draft.typeId)) set('typeId', '');
+              }}
+              options={SIDE_OPTIONS}
+            />
+          )}
         </Field>
-        {any('Contract type', 'typeId', lookups.contractTypes, 'Any type')}
+        {any('Contract type', 'typeId', typesInCategories(lookups.contractTypes, draft.side), 'Any type')}
         {any('Department', 'departmentId', lookups.departments, 'Any department')}
         <Field label="Priority" error={errors.priority} hint="Breaks a tie between rules with the same number of criteria. Higher wins.">
           {(p) => <TextInput {...p} inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />}

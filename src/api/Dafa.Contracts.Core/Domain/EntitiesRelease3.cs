@@ -34,6 +34,39 @@ public enum CounterpartyKind { Supplier, Customer, Partner, Authority, Other, Cu
 /// </summary>
 public enum ContractSide { Buy, Sell, Neutral }
 
+/// <summary>
+/// The user-facing name of a side is the contract category (owner decision 2026-12-11): Supplier,
+/// Customer, Other (the same words as the counterparty kinds, but a fixed list). API values stay Buy, Sell and Neutral.
+/// </summary>
+public static class ContractSides
+{
+    public const string Name = "Contract category";
+
+    public static string Label(ContractSide side) => side switch
+    {
+        ContractSide.Sell => "Customer",
+        ContractSide.Neutral => "Other",
+        _ => "Supplier",
+    };
+
+    /// <summary>Accepts the API value (Buy, Sell, Neutral) or the label (Supplier, Customer, Other), any case.</summary>
+    public static bool TryParse(string? text, out ContractSide side)
+    {
+        side = ContractSide.Buy;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var t = text.Trim();
+        foreach (var s in Enum.GetValues<ContractSide>())
+        {
+            if (string.Equals(t, s.ToString(), StringComparison.OrdinalIgnoreCase) || string.Equals(t, Label(s), StringComparison.OrdinalIgnoreCase))
+            {
+                side = s;
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
 public static class CounterpartyKinds
 {
     public const string Valid = "Use Supplier, Customer, CustomerAndSupplier, Partner, Authority or Other.";

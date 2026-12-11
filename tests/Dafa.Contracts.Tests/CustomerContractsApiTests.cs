@@ -86,11 +86,11 @@ public class CustomerContractsApiTests : IClassFixture<ApiFactory>
         var zipBytes = await admin.GetByteArrayAsync("/api/data-room/exports/" + export.GetProperty("id").GetGuid() + "/content");
         using var zip = new ZipArchive(new MemoryStream(zipBytes), ZipArchiveMode.Read);
         var documents = zip.Entries.Where(e => e.FullName.StartsWith("documents/", StringComparison.Ordinal)).Select(e => e.FullName).ToList();
-        Assert.Contains(documents, p => p.StartsWith("documents/Sell side/", StringComparison.Ordinal));
-        Assert.Contains(documents, p => p.StartsWith("documents/Buy side/", StringComparison.Ordinal));
-        Assert.All(documents, p => Assert.Matches("^documents/(Buy side|Sell side|Other)/", p));
+        Assert.Contains(documents, p => p.StartsWith("documents/Customer/", StringComparison.Ordinal));
+        Assert.Contains(documents, p => p.StartsWith("documents/Supplier/", StringComparison.Ordinal));
+        Assert.All(documents, p => Assert.Matches("^documents/(Supplier|Customer|Other)/", p));
         using var index = new StreamReader(zip.GetEntry("index.csv")!.Open());
-        Assert.Contains("Side", (await index.ReadLineAsync())!);
+        Assert.Contains("Contract category", (await index.ReadLineAsync())!);
     }
 
     [Fact]
@@ -111,5 +111,37 @@ public class CustomerContractsApiTests : IClassFixture<ApiFactory>
         Assert.Equal("C-1", customer.ErpCustomerNo);
         Assert.Null(customer.ExternalId);
         Assert.Equal("S-1", db.Suppliers.AsNoTracking().Single(s => s.Name == "Supplier").ExternalId);
+    }
+
+    [Fact]
+    public async Task Search_FiltersByContractCategory()
+    {
+        var admin = await _factory.LoginAsync("mette");
+        var all = await admin.GetFromJsonAsync<JsonElement>("/api/search/full?q=Bauprofi&group=contracts");
+        Assert.True(all.GetProperty("contracts").GetProperty("total").GetInt32() > 0);
+        var customers = await admin.GetFromJsonAsync<JsonElement>("/api/search/full?q=Bauprofi&group=contracts&side=Customer");
+        Assert.Equal(all.GetProperty("contracts").GetProperty("total").GetInt32(), customers.GetProperty("contracts").GetProperty("total").GetInt32());
+        var suppliers = await admin.GetFromJsonAsync<JsonElement>("/api/search/full?q=Bauprofi&group=contracts&side=Buy");
+        Assert.Equal(0, suppliers.GetProperty("contracts").GetProperty("total").GetInt32());
+        var bad = await admin.GetAsync("/api/search/full?q=Bauprofi&side=up");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
+    [Fact]
+    public async Task Startup_RenamesTheSeededSellSideRules_UnlessAnAdministratorRenamedThem()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+        using var db = new AppDbContext(options);
+        db.Database.EnsureCreated();
+        db.ApprovalRules.Add(new ApprovalRule { Id = SeedIds.For("rule:Sell side under DKK 5m"), Name = "Sell side under DKK 5m", Side = ContractSide.Sell, StagesJson = "[]" });
+        db.ApprovalRules.Add(new ApprovalRule { Id = SeedIds.For("rule:Sell side DKK 5m and over"), Name = "Big customer deals", Side = ContractSide.Sell, StagesJson = "[]" });
+        db.SaveChanges();
+
+        Assert.Equal(1, await DatabaseInitializer.RenameSellSideRulesAsync(db));
+        Assert.Equal(0, await DatabaseInitializer.RenameSellSideRulesAsync(db));
+        var names = db.ApprovalRules.AsNoTracking().Select(r => r.Name).OrderBy(n => n).ToList();
+        Assert.Equal(new[] { "Big customer deals", "Customers under DKK 5m" }, names);
     }
 }

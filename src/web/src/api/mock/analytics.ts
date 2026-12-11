@@ -1,5 +1,6 @@
 // Overview analytics (docs/CONTRACT_V3.md section 5), computed over the base set: visible
 // contracts that match the filter. Pure, so it can be tested without the mock.
+import { SIDE_LABEL } from '../../lib/sides';
 import { addDays, addMonths, daysBetween } from '../../lib/dates';
 import type { Bucket, ContractStatus, DueDiligenceItem, ExpiryQuarter, NoticeMonth, OverviewAnalytics } from '../types';
 import { hasExclusivity, type RegisterRow } from './query';
@@ -172,7 +173,7 @@ export function computeAnalytics(input: AnalyticsInput): OverviewAnalytics {
     byType: buckets(rows, (r) => r.typeId, (r) => r.item.typeName, grandAnnual),
     topCounterparties: top,
     top10SharePct: pct(top.reduce((s, b) => s + b.annualValueDkk, 0), grandAnnual),
-    bySide: buckets(rows, sideOf, (r) => (sideOf(r) === 'Sell' ? 'Sell side (customers)' : sideOf(r) === 'Neutral' ? 'Neutral' : 'Buy side (suppliers)'), grandAnnual),
+    bySide: buckets(rows, sideOf, (r) => SIDE_LABEL[sideOf(r)], grandAnnual),
     topSuppliers,
     topSuppliersSharePct: pct(topSuppliers.reduce((s, b) => s + b.annualValueDkk, 0), spend),
     topCustomers,

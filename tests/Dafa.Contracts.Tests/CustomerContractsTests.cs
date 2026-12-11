@@ -163,6 +163,11 @@ public class CustomerContractsTests
 
         var parsed = ContractFilterParser.FromQuery(new[] { new KeyValuePair<string, string[]>("side", new[] { "sell" }) });
         Assert.Equal(new List<string> { "Sell" }, parsed.Sides);
+        var byLabel = ContractFilterParser.FromQuery(new[] { new KeyValuePair<string, string[]>("side", new[] { "Customer", "other" }) });
+        Assert.Equal(new List<string> { "Sell", "Neutral" }, byLabel.Sides);
+        Assert.Equal("Customer", ContractSides.Label(ContractSide.Sell));
+        Assert.Equal("Supplier", ContractSides.Label(ContractSide.Buy));
+        Assert.Equal("Other", ContractSides.Label(ContractSide.Neutral));
         Assert.Throws<InputValidationException>(() => ContractFilterParser.FromQuery(new[] { new KeyValuePair<string, string[]>("side", new[] { "up" }) }));
     }
 

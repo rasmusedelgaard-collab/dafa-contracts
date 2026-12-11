@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
 import type { ContractSide, DepartmentAdmin, DepartmentInputV4, NamedRef, NamedRefV3, NameInput } from '../../api/types';
-import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, Select, SkeletonRows, TextInput, useToast } from '../../components';
+import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, TextInput, useToast } from '../../components';
 import { validateName } from '../../lib/settingsForms';
-import { SIDE_HINT, SIDE_LABEL, SIDE_OPTIONS, SIDE_TONE, sideOf } from '../../lib/sides';
+import { CATEGORY_NAME, SIDE_HINT, SIDE_LABEL, SIDE_OPTIONS, SIDE_TONE, SIDES, sideOf } from '../../lib/sides';
 import { ConfirmDelete, SectionHead } from './common';
 
 interface NamedListProps {
@@ -36,9 +36,11 @@ function NameDialog({
   pending,
   onClose,
   withSide,
+  defaultSide,
 }: {
   noun: string;
   item: NamedRef | null;
+  defaultSide?: ContractSide;
   existing: NamedRef[];
   onSave: (name: string, side?: ContractSide) => void;
   pending: boolean;
@@ -46,7 +48,7 @@ function NameDialog({
   withSide?: boolean;
 }) {
   const [name, setName] = useState(item?.name ?? '');
-  const [side, setSide] = useState<ContractSide>(sideOf(item as NamedRefV3 | null));
+  const [side, setSide] = useState<ContractSide>(item ? sideOf(item as NamedRefV3) : (defaultSide ?? 'Buy'));
   const [error, setError] = useState<string>();
   const submit = () => {
     const found = validateName(name, existing, item?.id);
@@ -84,7 +86,7 @@ function NameDialog({
         )}
       </Field>
       {withSide ? (
-        <Field label="Side" hint={SIDE_HINT[side]}>
+        <Field label={CATEGORY_NAME} hint={SIDE_HINT[side]}>
           {(p) => <Select {...p} value={side} onChange={(e) => setSide(e.target.value as ContractSide)} options={SIDE_OPTIONS} />}
         </Field>
       ) : null}
@@ -98,6 +100,13 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
   const [editing, setEditing] = useState<NamedRef | 'new' | null>(null);
   const [deleting, setDeleting] = useState<NamedRef | null>(null);
   const items = useQuery({ queryKey: qk.admin(resource), queryFn: list });
+  // Contract types: shown by category (Suppliers, Customers, Others), with a filter.
+  const [category, setCategory] = useState<ContractSide | 'All'>('All');
+  const rows = withSide
+    ? [...(items.data ?? [])]
+        .filter((item) => category === 'All' || sideOf(item as NamedRefV3) === category)
+        .sort((a, b) => SIDES.indexOf(sideOf(a as NamedRefV3)) - SIDES.indexOf(sideOf(b as NamedRefV3)))
+    : (items.data ?? []);
 
   const changed = async (message: string) => {
     // The register filters and every form read these lists from `lookups`.
@@ -140,6 +149,16 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
           </Button>
         }
       />
+      {withSide && (items.data ?? []).length ? (
+        <div className="toolbar" style={{ marginBottom: 12 }}>
+          <Segmented
+            ariaLabel={CATEGORY_NAME}
+            options={[{ value: 'All' as const, label: `All (${items.data?.length ?? 0})` }, ...SIDES.map((s) => ({ value: s, label: `${SIDE_LABEL[s]} (${(items.data ?? []).filter((i) => sideOf(i as NamedRefV3) === s).length})` }))]}
+            value={category}
+            onChange={setCategory}
+          />
+        </div>
+      ) : null}
       <Card clip>
         {items.isLoading ? (
           <SkeletonRows rows={5} label={`Loading ${title.toLowerCase()}`} />
@@ -149,7 +168,7 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
           <EmptyState compact title={`No ${title.toLowerCase()} yet`} text={`Add the first ${noun}.`} />
         ) : (
           <ul aria-label={title}>
-            {(items.data ?? []).map((item, i) => (
+            {rows.map((item, i) => (
               <li key={item.id} className="list-row" style={i === 0 ? { borderTop: 0 } : undefined}>
                 <span className="kv__v spacer">
                   {item.name} {(item as { isActive?: boolean }).isActive === false ? <Pill tone="gray" small>Inactive</Pill> : null}
@@ -173,7 +192,7 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
           </ul>
         )}
       </Card>
-      {editing ? <NameDialog noun={noun} item={editing === 'new' ? null : editing} existing={items.data ?? []} pending={save.isPending} withSide={withSide} onSave={(name, side) => save.mutate({ name, side })} onClose={() => setEditing(null)} /> : null}
+      {editing ? <NameDialog noun={noun} item={editing === 'new' ? null : editing} existing={items.data ?? []} pending={save.isPending} withSide={withSide} defaultSide={category === 'All' ? undefined : category} onSave={(name, side) => save.mutate({ name, side })} onClose={() => setEditing(null)} /> : null}
       {deleting ? (
         <ConfirmDelete
           title={`Delete ${deleting.name}?`}
@@ -221,7 +240,7 @@ export function ContractTypes() {
       resource="contract-types"
       title="Contract types"
       noun="contract type"
-      text="The type decides which approval rule and which retention rule apply to a contract. Its side keeps supplier contracts (spend) and customer contracts (revenue) apart in the register, the overview, approvals and the data room. HR contracts are out of scope."
+      text="The type decides which approval rule and which retention rule apply to a contract. Its contract category (Supplier, Customer or Other: a fixed list, apart from the counterparty kinds) keeps supplier contracts (spend) and customer contracts (revenue) apart in the register, search, the overview, approvals and the data room, and narrows the type lists when a category is chosen. HR contracts are out of scope."
       list={api.admin.getContractTypes}
       create={api.admin.createContractType}
       update={api.admin.updateContractType}

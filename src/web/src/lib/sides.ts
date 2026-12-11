@@ -1,17 +1,22 @@
 import type { ContractSide, CounterpartyKind, NamedRefV3 } from '../api/types';
 import type { Tone } from './format';
 
-/** December 2026, customer contracts: labels for the side of a contract type. */
+/**
+ * December 2026: the side of a contract type is shown as its contract category (owner decision).
+ * API values stay Buy, Sell and Neutral.
+ */
+export const CATEGORY_NAME = 'Contract category';
+
 export const SIDE_LABEL: Record<ContractSide, string> = {
-  Buy: 'Buy side',
-  Sell: 'Sell side',
-  Neutral: 'Neutral',
+  Buy: 'Supplier',
+  Sell: 'Customer',
+  Neutral: 'Other',
 };
 
 export const SIDE_HINT: Record<ContractSide, string> = {
   Buy: 'Supplier contracts: counted as spend',
   Sell: 'Customer contracts: counted as revenue',
-  Neutral: 'Neither (NDA, corporate, R&D, other)',
+  Neutral: 'Neither spend nor revenue (NDA, corporate, R&D, other)',
 };
 
 export const SIDE_TONE: Record<ContractSide, Tone> = {
@@ -27,6 +32,19 @@ export const SIDE_OPTIONS = SIDES.map((s) => ({ value: s, label: SIDE_LABEL[s] }
 /** The side of a contract type; a type without one (older data) is buy side. */
 export function sideOf(type: Pick<NamedRefV3, 'side'> | undefined | null): ContractSide {
   return type?.side ?? 'Buy';
+}
+
+/** The contract types in the chosen categories (all when none is chosen). */
+export function typesInCategories<T extends Pick<NamedRefV3, 'side'>>(types: T[], sides: readonly string[] | string | undefined | null): T[] {
+  const chosen = (Array.isArray(sides) ? sides : sides ? [sides] : []).filter(Boolean);
+  if (!chosen.length) return types;
+  return types.filter((t) => chosen.includes(sideOf(t)));
+}
+
+/** Keeps only the chosen types that belong to the chosen categories. */
+export function keepTypesInCategories(types: readonly NamedRefV3[], typeIds: readonly string[], sides: readonly string[] | string | undefined | null): string[] {
+  const allowed = new Set(typesInCategories([...types], sides).map((t) => t.id));
+  return typeIds.filter((id) => allowed.has(id));
 }
 
 export const COUNTERPARTY_KIND_LABEL: Record<CounterpartyKind, string> = {

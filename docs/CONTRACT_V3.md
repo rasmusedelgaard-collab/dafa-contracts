@@ -185,6 +185,9 @@ Active + NoticeGiven; `nextNoticeDeadline` = earliest future notice deadline of 
 contract; `renewals` = like `GET renewals` rows for these contracts (no month limit);
 `documents` = latest version of each document, newest first, max 200.
 
+### Contract category on `GET search/full`
+Since 2026-12-11 `search/full` takes `side` (`Buy`, `Sell`, `Neutral`, or the labels `Supplier`, `Customer`, `Other`): contracts and documents of types in that category only; 400 for another value.
+
 ### `GET counterparties/by-erp-customer-no/{customerNo}` — any user
 Used by the CRM deep link since 2026-12-11. Resolves the **ERP customer number** (`erpCustomerNo`) of an
 active counterparty of kind `Customer` or `CustomerAndSupplier` to `NamedRef`; an ERP vendor number never

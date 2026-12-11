@@ -184,7 +184,7 @@ export function CounterpartyPage() {
             ) : null}
           </div>
           {shown.length === 0 ? (
-            <EmptyState compact title={d.contracts.length === 0 ? 'No contracts you can see' : `No ${SIDE_LABEL[side as ContractSide].toLowerCase()} contracts you can see`} />
+            <EmptyState compact title={d.contracts.length === 0 ? 'No contracts you can see' : `No contracts under ${SIDE_LABEL[side as ContractSide]} you can see`} />
           ) : (
             <Table fixed caption="Contracts" columns={columns} rows={shown} rowKey={(r) => r.id} />
           )}

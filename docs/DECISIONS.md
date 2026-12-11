@@ -265,3 +265,10 @@
 - BE: Data room export folders by side: `documents/Buy side|Sell side|Other/...`; the index has a Side column.
 - Owner decisions: no sell-side custom fields for now; no credit limit field; access uses the existing department/entity model; renewals unchanged; customer contracts are kept forever unless an administrator adds a retention rule (none seeded).
 - BE+FE: Import and sync accept `erpCustomerNo`; matching order vendor no., customer no., VAT, name. A supplier that receives a customer no. becomes `CustomerAndSupplier`.
+
+## Contract category (2026-12-11)
+- Owner decision: the side of a contract type is shown as **Contract category** with the values Supplier, Customer and Other (the words of the counterparty kinds). It is a fixed list, not linked to the editable counterparty kinds, so spend and revenue reporting cannot break. API values stay `Buy`, `Sell`, `Neutral`; filters also accept the labels.
+- BE+FE: Choosing a category narrows the contract type lists (register, Overview, search, approval rules, New contract and Edit details); a chosen type outside the new category is dropped. The category of a contract is always that of its type and is not stored on the contract.
+- BE: `GET search/full` takes `side`. Export and data room use the labels (column "Contract category", folders `documents/Supplier|Customer|Other/`).
+- BE: The two seeded sell-side rules are renamed "Customers under DKK 5m" and "Customers DKK 5m and over" at start-up, only where an administrator has not renamed them; their ids keep the first names.
+- FE: Settings > Contract types shows the types by category with a filter; a new type starts in the category shown.

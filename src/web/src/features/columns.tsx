@@ -15,7 +15,7 @@ export const COLUMN_LABELS: Record<string, string> = {
   contractNo: 'Contract no.',
   counterparty: 'Counterparty',
   type: 'Type',
-  side: 'Side',
+  side: 'Contract category',
   entity: 'Entity',
   department: 'Department',
   owner: 'Owner',

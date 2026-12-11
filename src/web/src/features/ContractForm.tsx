@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { listDays, useAppConfig, useLookups, useReminderSettings } from '../app/context';
 import { fieldsForType, rulesForType } from '../lib/customFields';
 import { CustomFieldInput, TagPicker } from './CustomFields';
@@ -6,6 +6,7 @@ import { CounterpartyPicker, PersonPicker } from './Pickers';
 import type { LookupUser } from '../api/types';
 import { Button, Field, NumberInput, Pill, Segmented, Select, Textarea, TextInput } from '../components';
 import { canonicalAmount } from '../lib/displayFormat';
+import { CATEGORY_NAME, SIDE_HINT, SIDE_OPTIONS, sideOf, typesInCategories } from '../lib/sides';
 
 /** Older drafts and AI suggestions may hold "1,250,000": keep digits and the "." decimal. */
 const toCanonical = (text: string) => (/^-?\d*(\.\d*)?$/.test(text) ? text : canonicalAmount(text.replace(/,/g, ''), 2, 'en-US'));
@@ -67,6 +68,10 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
   const lookups = useLookups();
   const config = useAppConfig();
   const typeRules = rulesForType(config.fieldRules, draft.typeId);
+  // The contract category narrows the type list. It is not stored: a contract takes the category of its type.
+  const chosenType = lookups.contractTypes.find((t) => t.id === draft.typeId);
+  const [pickedCategory, setPickedCategory] = useState('');
+  const category = chosenType ? sideOf(chosenType) : pickedCategory;
   /** A field the contract type makes required (Settings > Field rules) is not marked optional. */
   const ruleRequired = (field: string) => (typeRules?.required as string[] | undefined)?.includes(field) ?? false;
   const extraFields = fieldsForType(config.customFields, draft.typeId, draft.departmentId);
@@ -238,6 +243,23 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
           />
         )}
       </Field>
+      <Field label={CATEGORY_NAME} optional hint={category ? SIDE_HINT[category as keyof typeof SIDE_HINT] : 'Narrows the contract types to choose from.'}>
+        {(p) => (
+          <Select
+            {...p}
+            disabled={locked('typeId')}
+            value={category}
+            placeholder="All categories"
+            options={SIDE_OPTIONS}
+            onChange={(e) => {
+              const next = e.target.value;
+              setPickedCategory(next);
+              // A type outside the new category is cleared, so the type always matches the category.
+              if (chosenType && next && sideOf(chosenType) !== next) onPatch({ typeId: '' });
+            }}
+          />
+        )}
+      </Field>
       <Field label="Contract type" error={errors.typeId} tag={ai('typeId', 'Contract type').tag} after={ai('typeId', 'Contract type').after}>
         {(p) => (
           <Select
@@ -246,7 +268,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
             disabled={locked('typeId')}
             value={draft.typeId}
             placeholder="Choose"
-            options={refs(lookups.contractTypes.filter((t) => t.isActive !== false || t.id === draft.typeId))}
+            options={refs(typesInCategories(lookups.contractTypes, category).filter((t) => t.isActive !== false || t.id === draft.typeId))}
             onChange={(e) => {
               const typeId = e.target.value;
               const patch: Partial<ContractDraft> = { typeId };

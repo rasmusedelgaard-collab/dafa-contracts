@@ -218,11 +218,11 @@ public static class ContractFilterParser
         {
             foreach (var side in sides.SelectMany(b => b.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
             {
-                var match = Enum.GetNames(typeof(Domain.ContractSide)).FirstOrDefault(n => string.Equals(n, side, StringComparison.OrdinalIgnoreCase));
-                if (match is null)
+                if (!Domain.ContractSides.TryParse(side, out var parsed))
                 {
                     throw new InputValidationException("side", "Use Buy, Sell or Neutral.");
                 }
+                var match = parsed.ToString();
                 if (!filter.Sides.Contains(match)) filter.Sides.Add(match);
             }
         }

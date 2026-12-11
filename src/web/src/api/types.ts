@@ -885,6 +885,8 @@ export interface FullSearchQuery {
   entityId?: Id | Id[];
   departmentId?: Id;
   typeId?: Id;
+  /** Contract category (side): Buy, Sell or Neutral. */
+  side?: ContractSide;
   documentKind?: DocumentKind;
   /** ISO dates on the document's upload date. */
   uploadedFrom?: string;

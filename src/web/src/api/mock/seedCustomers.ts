@@ -129,8 +129,8 @@ export function extendCustomers(db: Db, today: string): Db {
 
   const role = (r: NonNullable<ApprovalRule['stages'][number]['approvers'][number]['role']>) => ({ userId: null, role: r });
   db.approvalRules.push(
-    { id: seedId(G.rule, 1), name: 'Sell side under DKK 5m', entityId: null, typeId: null, departmentId: null, side: 'Sell', minValue: null, maxValue: 5_000_000, priority: 0, stages: [{ order: 1, approvers: [role('DepartmentHead')] }] },
-    { id: seedId(G.rule, 2), name: 'Sell side DKK 5m and over', entityId: null, typeId: null, departmentId: null, side: 'Sell', minValue: 5_000_000, maxValue: null, priority: 0, stages: [{ order: 1, approvers: [role('DepartmentHead'), role('Legal')] }, { order: 2, approvers: [role('GroupCFO')] }] },
+    { id: seedId(G.rule, 1), name: 'Customers under DKK 5m', entityId: null, typeId: null, departmentId: null, side: 'Sell', minValue: null, maxValue: 5_000_000, priority: 0, stages: [{ order: 1, approvers: [role('DepartmentHead')] }] },
+    { id: seedId(G.rule, 2), name: 'Customers DKK 5m and over', entityId: null, typeId: null, departmentId: null, side: 'Sell', minValue: 5_000_000, maxValue: null, priority: 0, stages: [{ order: 1, approvers: [role('DepartmentHead'), role('Legal')] }, { order: 2, approvers: [role('GroupCFO')] }] },
   );
   return db;
 }

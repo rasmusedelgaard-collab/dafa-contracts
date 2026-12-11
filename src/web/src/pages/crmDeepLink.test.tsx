@@ -41,7 +41,7 @@ describe('CRM deep link /customers/by-erp/:erpId', () => {
     await waitFor(() => expect(router.pathname).toBe(`/counterparties/${both.id}`));
     // Both sides exist, so the page offers the toggle; the link starts on the sell side.
     const toggle = await screen.findByRole('group', { name: 'Show contracts' });
-    expect(within(toggle).getByRole('button', { name: 'Sell side' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(toggle).getByRole('button', { name: 'Customer' })).toHaveAttribute('aria-pressed', 'true');
     expect((await screen.findAllByText('Distribution agreement – North America')).length).toBeGreaterThan(0);
   });
 

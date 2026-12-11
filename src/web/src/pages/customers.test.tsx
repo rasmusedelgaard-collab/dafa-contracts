@@ -1,10 +1,11 @@
 // December 2026: customers and customer contracts (contract type side, ERP customer number, spend vs revenue).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMockApi } from '../api/mock/mockApi';
 import { USER } from '../api/mock/seed';
 import { renderApp, router, TODAY, urlParams } from '../test/renderApp';
+import { paramsFromView, queryFromParams } from '../lib/views';
 
 describe('customer contracts', () => {
   it('the register filters by side and lists only sell-side contracts', async () => {
@@ -14,7 +15,38 @@ describe('customer contracts', () => {
     expect(expected.length).toBeGreaterThan(0);
     for (const c of expected) expect((await screen.findAllByText(c.title)).length).toBeGreaterThan(0);
     expect(screen.queryByText('Raw material supply – rubber compounds')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Sell side/ })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Contract category' })).toHaveValue('Sell');
+    // The category narrows the type filter to its own types.
+    const typeChip = screen.getByRole('combobox', { name: 'Type' });
+    const offered = within(typeChip).getAllByRole('option').map((o) => o.textContent);
+    expect(offered).toContain('Customer – sales terms');
+    expect(offered).not.toContain('NDA');
+  });
+
+  it('choosing a category drops a chosen type from another category', async () => {
+    const user = userEvent.setup();
+    const api = renderApp('/contracts');
+    const nda = api.db.contractTypes.find((t) => t.name === 'NDA')!;
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Type' }), nda.id);
+    await waitFor(() => expect(urlParams().getAll('type')).toEqual([nda.id]));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Contract category' }), 'Neutral');
+    await waitFor(() => expect(urlParams().get('side')).toBe('Neutral'));
+    expect(urlParams().getAll('type')).toEqual([nda.id]);
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Contract category' }), 'Sell');
+    await waitFor(() => expect(urlParams().get('side')).toBe('Sell'));
+    expect(urlParams().getAll('type')).toEqual([]);
+  });
+
+  it('search filters by contract category and narrows its type list', async () => {
+    const user = userEvent.setup();
+    const api = renderApp('/search?q=Bauprofi');
+    const spy = vi.spyOn(api, 'searchFull');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Contract category' }), 'Buy');
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ side: 'Buy' })));
+    const offered = within(screen.getByRole('combobox', { name: 'Type' })).getAllByRole('option').map((o) => o.textContent);
+    expect(offered).not.toContain('Customer – sales terms');
+    expect((await api.searchFull({ q: 'Bauprofi', side: 'Buy' })).contracts.total).toBe(0);
+    expect((await api.searchFull({ q: 'Bauprofi', side: 'Sell' })).contracts.total).toBeGreaterThan(0);
   });
 
   it('the overview keeps spend and revenue apart and ranks customers separately', async () => {
@@ -63,10 +95,15 @@ describe('customer contracts', () => {
     const api = renderApp('/settings/contract-types', USER.pet);
     const list = await screen.findByRole('list', { name: 'Contract types' });
     const nda = within(list).getByText('NDA').closest('li')!;
-    expect(within(nda as HTMLElement).getByText('Neutral')).toBeInTheDocument();
-    await user.click(within(nda as HTMLElement).getByRole('button', { name: 'Edit NDA' }));
+    expect(within(nda as HTMLElement).getByText('Other')).toBeInTheDocument();
+    // The list can be shown by category.
+    await user.click(within(screen.getByRole('group', { name: 'Contract category' })).getByRole('button', { name: /^Customer \(/ }));
+    expect(within(list).queryByText('NDA')).not.toBeInTheDocument();
+    expect(within(list).getByText('Customer – sales terms')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('group', { name: 'Contract category' })).getByRole('button', { name: /^All \(/ }));
+    await user.click(within(screen.getByRole('list', { name: 'Contract types' })).getByRole('button', { name: 'Edit NDA' }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit contract type' });
-    await user.selectOptions(within(dialog).getByLabelText('Side'), 'Sell');
+    await user.selectOptions(within(dialog).getByLabelText('Contract category'), 'Sell');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.db.contractTypes.find((t) => t.name === 'NDA')?.side).toBe('Sell'));
   });
@@ -78,19 +115,46 @@ describe('customer contracts', () => {
     const entityId = api.db.entities[1]!.id;
     const sales = api.db.departments.find((d) => d.name === 'Sales')!.id;
     const sell = await api.previewApproval({ entityId, typeId: sellType.id, departmentId: sales, value: 100_000 });
-    expect(sell.ruleName).toBe('Sell side under DKK 5m');
+    expect(sell.ruleName).toBe('Customers under DKK 5m');
     const big = await api.previewApproval({ entityId, typeId: sellType.id, departmentId: sales, value: 6_000_000 });
-    expect(big.ruleName).toBe('Sell side DKK 5m and over');
+    expect(big.ruleName).toBe('Customers DKK 5m and over');
     const buy = await api.previewApproval({ entityId, typeId: buyType.id, departmentId: sales, value: 100_000 });
-    expect(buy.ruleName).not.toMatch(/Sell side/);
+    expect(buy.ruleName).not.toMatch(/^Customers/);
   });
 
-  it('the approval rule dialog has a side', async () => {
+  it('the approval rule dialog has a contract category that narrows the types', async () => {
     const user = userEvent.setup();
     renderApp('/settings/approval-rules', USER.pet);
     await user.click(await screen.findByRole('button', { name: /New rule|Add rule/ }));
     const dialog = await screen.findByRole('dialog', { name: 'New approval rule' });
-    expect(within(dialog).getByLabelText(/Side/)).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText(/Contract category/), 'Sell');
+    const types = within(within(dialog).getByLabelText(/Contract type/)).getAllByRole('option').map((o) => o.textContent);
+    expect(types).toContain('Customer – sales terms');
+    expect(types).not.toContain('NDA');
     expect(router.pathname).toBe('/settings/approval-rules');
+  });
+
+  it('New contract: the contract category narrows the types and follows the chosen type', async () => {
+    const user = userEvent.setup();
+    renderApp('/contracts/new', USER.jon);
+    await user.click(await screen.findByRole('button', { name: 'Continue without a file' }));
+    const category = await screen.findByLabelText(/Contract category/);
+    const type = screen.getByLabelText('Contract type');
+    const options = () => within(type).getAllByRole('option').map((o) => o.textContent);
+    expect(options()).toContain('NDA');
+    await user.selectOptions(category, 'Sell');
+    expect(options()).toContain('Customer – sales terms');
+    expect(options()).not.toContain('NDA');
+    await user.selectOptions(type, within(type).getByRole('option', { name: 'Customer – sales terms' }));
+    expect(category).toHaveValue('Sell');
+    // Another category clears a type that is not in it.
+    await user.selectOptions(category, 'Buy');
+    expect(type).toHaveValue('');
+  });
+
+  it('a saved view keeps the contract category', () => {
+    const query = queryFromParams(new URLSearchParams('side=Sell'));
+    expect(query).toMatchObject({ side: 'Sell' });
+    expect(paramsFromView({ id: 'v1', query, columns: ['contract', 'side'] }).get('side')).toBe('Sell');
   });
 });
