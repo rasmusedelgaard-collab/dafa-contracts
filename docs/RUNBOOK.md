@@ -117,7 +117,7 @@ Repository secrets (test deployment): `MONSTERASP_WEBDEPLOY_URL`,
 `MONSTERASP_WEBDEPLOY_PASSWORD`, `MONSTERASP_DB_CONNECTION_STRING`,
 `MONSTERASP_DEV_ACCESS_CODE`.
 Optional repository variables: `MONSTERASP_SITE_URL`, `MONSTERASP_ALLOW_UNTRUSTED_CERT`
-(`false` to require a trusted certificate on the Web Deploy endpoint), `PUBLISH_RUNTIME`
+(`true` to skip the certificate check on the Web Deploy endpoint; by default it is checked), `PUBLISH_RUNTIME`
 (default `win-x86`), `PUBLISH_SELF_CONTAINED` (default `false`).
 
 Rollback on the test site: run **Deploy test** manually and enter the ID of an earlier CI run in `ci_run_id`.
@@ -201,9 +201,13 @@ import pipeline. No secret is stored in the database or accepted by the API:
 
 - SQL: the source names a connection configured on the server:
   `Sync:Connections:<name>:Kind` = `Sql`, `Sync:Connections:<name>:ConnectionString` (or
-  `ConnectionStrings:<name>`), optional `:Description`. The query must start with SELECT or WITH;
-  it runs inside a transaction that is rolled back, with a 60 s timeout. The app's own `Default`
-  connection is refused.
+  `ConnectionStrings:<name>`), optional `:Description`. The query must be one statement starting
+  with SELECT or WITH, and may not contain words that write, run procedures or reach other servers
+  (INSERT, UPDATE, DELETE, EXEC, INTO, COMMIT, OPENROWSET, xp_/sp_ and similar; names in [brackets]
+  are fine). It runs with ApplicationIntent=ReadOnly inside a transaction that is rolled back, with a
+  60 s timeout. The app's own `Default` connection is refused. **Use a database login that can only
+  read (db_datareader or SELECT on the needed views) for every sync connection**: that login, not
+  the query check, is the real guarantee that a sync source cannot change the source system.
 - Power BI: `Sync:Connections:<name>:Kind` = `PowerBi` (for the list), token from
   `Suppliers:PowerBi:TenantId` / `ClientId` / `ClientSecret`, or the managed identity
   (`Suppliers:PowerBi:UseManagedIdentity=true`, optional `Suppliers:PowerBi:ManagedIdentityClientId`),

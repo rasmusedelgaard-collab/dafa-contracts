@@ -159,8 +159,9 @@ public class SyncService
             if (!connections.Any(c => c.Name == connectionName && c.Kind == "Sql"))
                 ContractValidator.Add(errors, "sql.connectionName", "Choose a SQL connection configured on the server.");
             var query = sql?.Query?.Trim() ?? "";
-            if (!IsSelect(query))
-                ContractValidator.Add(errors, "sql.query", "The query must start with SELECT or WITH.");
+            var queryProblem = SqlQueryGuard.Problem(query);
+            if (queryProblem is not null)
+                ContractValidator.Add(errors, "sql.query", queryProblem);
             source.ConnectionName = connectionName;
             source.SqlQuery = query;
             source.WorkspaceId = null;
@@ -199,11 +200,7 @@ public class SyncService
         return source;
     }
 
-    public static bool IsSelect(string query)
-    {
-        var text = query.TrimStart();
-        return text.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) || text.StartsWith("WITH", StringComparison.OrdinalIgnoreCase);
-    }
+    public static bool IsSelect(string query) => SqlQueryGuard.Problem(query) is null;
 
     public async Task<SyncSourceDto> CreateAsync(SyncSourceInput input, CancellationToken cancellationToken = default)
     {
@@ -380,5 +377,108 @@ public class SyncService
             await RunAsync(source, "Schedule", cancellationToken);
         }
         return due.Count;
+    }
+}
+
+/// <summary>
+/// Code review 2026-12-13, item 4. A SQL sync source may only read. The reader also runs the query in
+/// a transaction that is rolled back, but a batch can end that transaction itself (COMMIT) or call
+/// procedures with effects of their own, so the query text is checked as well:
+/// - it starts with SELECT or WITH;
+/// - it is one statement (a single trailing semicolon is allowed);
+/// - it contains none of the words that change data, schema, permissions or transactions, run
+///   procedures or reach other servers.
+/// Comments, string literals and [bracketed] or "quoted" names are ignored by the check, so a column
+/// called [Update] still works. The real guarantee remains a read-only database login for the
+/// connection (see RUNBOOK); this check stops mistakes and misuse of the admin screen.
+/// </summary>
+public static class SqlQueryGuard
+{
+    private static readonly string[] ForbiddenWords =
+    {
+        "INSERT", "UPDATE", "DELETE", "MERGE", "TRUNCATE", "DROP", "ALTER", "CREATE", "GRANT", "REVOKE", "DENY",
+        "EXEC", "EXECUTE", "INTO", "COMMIT", "ROLLBACK", "SAVE", "BEGIN", "BACKUP", "RESTORE", "DBCC", "KILL",
+        "SHUTDOWN", "RECONFIGURE", "BULK", "OPENROWSET", "OPENQUERY", "OPENDATASOURCE", "WAITFOR", "USE", "SETUSER"
+    };
+
+    /// <summary>Null when the query may run; otherwise the reason, for the admin.</summary>
+    public static string? Problem(string? query)
+    {
+        var code = StripLiteralsAndComments(query ?? "").Trim();
+        if (!StartsWithWord(code, "SELECT") && !StartsWithWord(code, "WITH"))
+        {
+            return "The query must start with SELECT or WITH.";
+        }
+        var body = code.EndsWith(';') ? code.Substring(0, code.Length - 1) : code;
+        if (body.Contains(';'))
+        {
+            return "The query must be a single SELECT statement.";
+        }
+        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(body, @"[A-Za-z_][A-Za-z0-9_@$#]*"))
+        {
+            var word = match.Value;
+            if (ForbiddenWords.Contains(word, StringComparer.OrdinalIgnoreCase)
+                || word.StartsWith("xp_", StringComparison.OrdinalIgnoreCase)
+                || word.StartsWith("sp_", StringComparison.OrdinalIgnoreCase))
+            {
+                return "The query may only read data: '" + word.ToUpperInvariant() + "' is not allowed.";
+            }
+        }
+        return null;
+    }
+
+    private static bool StartsWithWord(string text, string word) =>
+        text.StartsWith(word, StringComparison.OrdinalIgnoreCase)
+        && (text.Length == word.Length || !(char.IsLetterOrDigit(text[word.Length]) || text[word.Length] == '_'));
+
+    /// <summary>Replaces comments, 'strings', [names] and "names" with a space, so only SQL code remains.</summary>
+    private static string StripLiteralsAndComments(string sql)
+    {
+        var result = new System.Text.StringBuilder(sql.Length);
+        var i = 0;
+        while (i < sql.Length)
+        {
+            var c = sql[i];
+            var next = i + 1 < sql.Length ? sql[i + 1] : '\0';
+            if (c == '-' && next == '-')
+            {
+                while (i < sql.Length && sql[i] != '\n') i++;
+                result.Append(' ');
+            }
+            else if (c == '/' && next == '*')
+            {
+                var depth = 0;
+                while (i < sql.Length)
+                {
+                    if (sql[i] == '/' && i + 1 < sql.Length && sql[i + 1] == '*') { depth++; i += 2; }
+                    else if (sql[i] == '*' && i + 1 < sql.Length && sql[i + 1] == '/') { depth--; i += 2; if (depth == 0) break; }
+                    else i++;
+                }
+                result.Append(' ');
+            }
+            else if (c == '\'' || c == '"' || c == '[')
+            {
+                var close = c == '[' ? ']' : c;
+                i++;
+                while (i < sql.Length)
+                {
+                    if (sql[i] == close)
+                    {
+                        // A doubled closing character is an escaped one inside the literal.
+                        if (i + 1 < sql.Length && sql[i + 1] == close) { i += 2; continue; }
+                        break;
+                    }
+                    i++;
+                }
+                i++;
+                result.Append(' ');
+            }
+            else
+            {
+                result.Append(c);
+                i++;
+            }
+        }
+        return result.ToString();
     }
 }

@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Dafa.Contracts.Core.Abstractions;
+using Dafa.Contracts.Core.Services;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 
@@ -158,13 +159,15 @@ public sealed class LiveSyncSourceReader : ISyncSourceReader
             throw new InvalidOperationException("The connection '" + name + "' has no connection string on the server.");
         }
         var sql = query.SqlQuery ?? "";
-        var trimmed = sql.TrimStart();
-        if (!trimmed.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase) && !trimmed.StartsWith("WITH", StringComparison.OrdinalIgnoreCase))
+        var problem = SqlQueryGuard.Problem(sql);
+        if (problem is not null)
         {
-            throw new InvalidOperationException("Only SELECT queries are allowed.");
+            throw new InvalidOperationException(problem);
         }
+        // Ask for a read-only connection (honoured by read-only replicas; harmless elsewhere).
+        var builder = new SqlConnectionStringBuilder(connectionString) { ApplicationIntent = ApplicationIntent.ReadOnly };
         var data = new TabularData();
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = new SqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
         // Read-only: whatever the statement does is rolled back.
         await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
