@@ -102,6 +102,7 @@ app.Use(async (context, next) =>
     var isAsset = !isApi && Path.HasExtension(context.Request.Path.Value) && !context.Request.Path.Value!.EndsWith(".html", StringComparison.OrdinalIgnoreCase);
     context.Response.OnStarting(() =>
     {
+        SecurityHeaders.Apply(context.Response.Headers, authSettings.HttpsRequired);
         if (!context.Response.Headers.ContainsKey("Cache-Control"))
         {
             if (isApi)

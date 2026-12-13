@@ -395,3 +395,45 @@ public sealed class AccessCodeThrottle
         }
     }
 }
+
+/// <summary>
+/// Browser security headers on every answer (code review 2026-12-13, item 3). Headers an action has
+/// already set (the logo's own Content-Security-Policy) are left as they are.
+/// - Clickjacking: no other site may show the app in a frame (frame-ancestors 'none' + X-Frame-Options).
+/// - HSTS: once the app is reached over https, the browser keeps using https for a year. Only when
+///   the session cookie requires https (outside Development); browsers ignore it on plain http.
+/// - Referrer-Policy: contract addresses are not sent to other sites in the Referer header.
+/// - A full Content-Security-Policy in report-only mode: the browser reports what it would block
+///   in its console but blocks nothing, so it can be checked before it is enforced.
+/// </summary>
+public static class SecurityHeaders
+{
+    public const string FramePolicy = "frame-ancestors 'none'";
+
+    public const string ReportOnlyPolicy =
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+        + "font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; "
+        + "form-action 'self'; frame-ancestors 'none'";
+
+    public const string HstsValue = "max-age=31536000";
+
+    public static void Apply(IHeaderDictionary headers, bool httpsRequired)
+    {
+        SetIfMissing(headers, "Content-Security-Policy", FramePolicy);
+        SetIfMissing(headers, "Content-Security-Policy-Report-Only", ReportOnlyPolicy);
+        SetIfMissing(headers, "X-Frame-Options", "DENY");
+        SetIfMissing(headers, "Referrer-Policy", "strict-origin-when-cross-origin");
+        if (httpsRequired)
+        {
+            SetIfMissing(headers, "Strict-Transport-Security", HstsValue);
+        }
+    }
+
+    private static void SetIfMissing(IHeaderDictionary headers, string name, string value)
+    {
+        if (!headers.ContainsKey(name))
+        {
+            headers[name] = value;
+        }
+    }
+}

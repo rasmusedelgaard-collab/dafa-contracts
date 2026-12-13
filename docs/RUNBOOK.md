@@ -201,9 +201,13 @@ import pipeline. No secret is stored in the database or accepted by the API:
 
 - SQL: the source names a connection configured on the server:
   `Sync:Connections:<name>:Kind` = `Sql`, `Sync:Connections:<name>:ConnectionString` (or
-  `ConnectionStrings:<name>`), optional `:Description`. The query must start with SELECT or WITH;
-  it runs inside a transaction that is rolled back, with a 60 s timeout. The app's own `Default`
-  connection is refused.
+  `ConnectionStrings:<name>`), optional `:Description`. The query must be one statement starting
+  with SELECT or WITH, and may not contain words that write, run procedures or reach other servers
+  (INSERT, UPDATE, DELETE, EXEC, INTO, COMMIT, OPENROWSET, xp_/sp_ and similar; names in [brackets]
+  are fine). It runs with ApplicationIntent=ReadOnly inside a transaction that is rolled back, with a
+  60 s timeout. The app's own `Default` connection is refused. **Use a database login that can only
+  read (db_datareader or SELECT on the needed views) for every sync connection**: that login, not
+  the query check, is the real guarantee that a sync source cannot change the source system.
 - Power BI: `Sync:Connections:<name>:Kind` = `PowerBi` (for the list), token from
   `Suppliers:PowerBi:TenantId` / `ClientId` / `ClientSecret`, or the managed identity
   (`Suppliers:PowerBi:UseManagedIdentity=true`, optional `Suppliers:PowerBi:ManagedIdentityClientId`),
