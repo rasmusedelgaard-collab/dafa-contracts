@@ -49,11 +49,9 @@ jobs:
       DB_CONNECTION_STRING: ${{ secrets.MONSTERASP_DB_CONNECTION_STRING }}
       DEV_ACCESS_CODE: ${{ secrets.MONSTERASP_DEV_ACCESS_CODE }}
       SITE_URL: ${{ vars.MONSTERASP_SITE_URL }}
-      # The Web Deploy certificate is checked by default, so the deploy credentials are only sent
-      # to the real host. monsterasp.net's documented msdeploy command uses -allowUntrusted; if the
-      # deploy fails with a certificate error, set the repository variable
-      # MONSTERASP_ALLOW_UNTRUSTED_CERT to 'true' to go back to that (code review 2026-12-13, item 5).
-      ALLOW_UNTRUSTED_CERT: ${{ vars.MONSTERASP_ALLOW_UNTRUSTED_CERT || 'false' }}
+      # monsterasp.net's documented msdeploy command uses -allowUntrusted. Set the repository
+      # variable MONSTERASP_ALLOW_UNTRUSTED_CERT to 'false' to require a trusted certificate.
+      ALLOW_UNTRUSTED_CERT: ${{ vars.MONSTERASP_ALLOW_UNTRUSTED_CERT || 'true' }}
     steps:
       - name: Check deployment secrets
         id: secrets
@@ -223,7 +221,7 @@ jobs:
           }
           Write-Host "::add-mask::$url"
 
-          $untrusted = if ($env:ALLOW_UNTRUSTED_CERT -eq 'true') { '-allowUntrusted' } else { '' }
+          $untrusted = if ($env:ALLOW_UNTRUSTED_CERT -eq 'false') { '' } else { '-allowUntrusted' }
 
           "MSDEPLOY_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "MSDEPLOY_URL=$url" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

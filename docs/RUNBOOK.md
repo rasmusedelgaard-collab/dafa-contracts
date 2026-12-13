@@ -117,7 +117,7 @@ Repository secrets (test deployment): `MONSTERASP_WEBDEPLOY_URL`,
 `MONSTERASP_WEBDEPLOY_PASSWORD`, `MONSTERASP_DB_CONNECTION_STRING`,
 `MONSTERASP_DEV_ACCESS_CODE`.
 Optional repository variables: `MONSTERASP_SITE_URL`, `MONSTERASP_ALLOW_UNTRUSTED_CERT`
-(`true` to skip the certificate check on the Web Deploy endpoint; by default it is checked), `PUBLISH_RUNTIME`
+(`false` to require a trusted certificate on the Web Deploy endpoint), `PUBLISH_RUNTIME`
 (default `win-x86`), `PUBLISH_SELF_CONTAINED` (default `false`).
 
 Rollback on the test site: run **Deploy test** manually and enter the ID of an earlier CI run in `ci_run_id`.

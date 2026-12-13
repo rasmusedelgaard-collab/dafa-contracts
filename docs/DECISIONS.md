@@ -4,7 +4,7 @@
 - DevOps: test-mode settings are written to `appsettings.Production.json` at deploy time from the secret `MONSTERASP_DB_CONNECTION_STRING`; the file is never committed and the connection string is written under three common key names until the backend key is confirmed.
 - DevOps: deploy secrets are named `MONSTERASP_WEBDEPLOY_URL`, `_SITE`, `_USERNAME`, `_PASSWORD` and `MONSTERASP_DB_CONNECTION_STRING`; a missing secret makes the deploy skip (green) with a message, not fail.
 - DevOps: Deploy test never rebuilds; it deploys the `api-publish` artifact of a successful CI run (triggering run, latest on the branch, or a given run ID for rollback).
-- DevOps: Web Deploy sync skips `App_Data` so locally stored test files survive deployments, and checks the host certificate by default (since 2026-12-13); the vendor's `-allowUntrusted` is used only when the variable `MONSTERASP_ALLOW_UNTRUSTED_CERT=true` is set.
+- DevOps: Web Deploy sync skips `App_Data` so locally stored test files survive deployments, and uses `-allowUntrusted` as in the vendor's command (variable `MONSTERASP_ALLOW_UNTRUSTED_CERT=false` turns it off).
 - DevOps: NuGet caching uses actions/cache keyed on project files, because setup-dotnet's built-in cache requires `packages.lock.json`.
 - DevOps: Azure skeleton targets Linux App Service (`DOTNETCORE|10.0`) in `swedencentral`, system-assigned identity, Azure SQL Entra-only auth with public endpoint plus Allow-Azure-services rule, Key Vault with RBAC; private endpoints deferred; no storage account because files live in SharePoint.
 - DevOps: CI adds a public `wwwroot/build-info.json` (commit, run, build time) to the published app so a deployment can be traced to a commit.
