@@ -280,15 +280,15 @@ function csvCell(value: string | number | boolean | null | undefined): string {
   return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-const DEFAULT_HEADER = ['Contract no', 'Title', 'Counterparty', 'Type', 'Legal entity', 'Department', 'Owner', 'Status', 'Notice deadline', 'Days to notice', 'Annual value', 'Currency', 'Missing data'];
+const DEFAULT_HEADER = ['Document no', 'Title', 'Counterparty', 'Type', 'Legal entity', 'Department', 'Owner', 'Status', 'Notice deadline', 'Days to notice', 'Annual value', 'Currency', 'Missing data'];
 
 /** Export columns by register column key (`columns=`). */
 const COLUMN_CSV: Record<string, { header: string[]; cells: (i: ContractListItem) => (string | number | boolean | null | undefined)[] }> = {
   contract: { header: ['Title'], cells: (i) => [i.title] },
-  contractNo: { header: ['Contract no'], cells: (i) => [i.contractNo] },
+  contractNo: { header: ['Document no'], cells: (i) => [i.contractNo] },
   counterparty: { header: ['Counterparty'], cells: (i) => [i.counterparty] },
   type: { header: ['Type'], cells: (i) => [i.typeName] },
-  side: { header: ['Contract category'], cells: (i) => [SIDE_LABEL[i.side ?? 'Buy']] },
+  side: { header: ['Document category'], cells: (i) => [SIDE_LABEL[i.side ?? 'Buy']] },
   entity: { header: ['Legal entity'], cells: (i) => [i.entityName] },
   department: { header: ['Department'], cells: (i) => [i.departmentName] },
   owner: { header: ['Owner'], cells: (i) => [i.ownerName] },

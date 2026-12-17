@@ -678,7 +678,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (!c.endDate || c.endDate >= t) continue;
         if (c.status === 'NoticeGiven') {
           c.status = 'Terminated';
-          audit('ContractEnded', c.id, 'Contract ended after notice was given', null);
+          audit('ContractEnded', c.id, 'Document ended after notice was given', null);
           result.contractsExpired += 1;
         } else if (c.status === 'Active') {
           if (c.autoRenew && c.renewalMonths && c.renewalDecision !== 'LetExpire') {
@@ -690,7 +690,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
             audit('ContractRenewed', c.id, `Renewed automatically for ${c.renewalMonths} months`, null);
           } else {
             c.status = 'Expired';
-            audit('ContractEnded', c.id, 'Contract expired', null);
+            audit('ContractEnded', c.id, 'Document expired', null);
             result.contractsExpired += 1;
           }
         }
@@ -728,8 +728,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       const recipientId = recipientOf(c);
       const sentAt = historical ? `${due}T07:00:00Z` : now();
       db.reminders.push({ id: newId(), contractId: c.id, kind: 'AnnualReview', dueDate: due, sentAt, recipientId });
-      audit('ReminderSent', c.id, `Annual review reminder sent to ${userName(recipientId)} (open-ended contract)`, null, sentAt);
-      if (!historical) notify(recipientId, `Annual review: ${c.title}`, 'This open-ended contract has its anniversary in 60 days. Check that it is still needed, or give notice.', c.id, 'Mail', 'AnnualReview');
+      audit('ReminderSent', c.id, `Annual review reminder sent to ${userName(recipientId)} (open-ended document)`, null, sentAt);
+      if (!historical) notify(recipientId, `Annual review: ${c.title}`, 'This open-ended document has its anniversary in 60 days. Check that it is still needed, or give notice.', c.id, 'Mail', 'AnnualReview');
       result.annualReviewReminders += 1;
     }
 
@@ -1280,7 +1280,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         // As the hosted site: the web server refuses a query string over 2048 characters (IIS default).
         if (qs(query).length > 2048) throw problem(404, 'Not Found', 'The request URL is too long.');
         const rows = sortRows(filterRows(visible(u).map((c) => toRow(c, u)), query, u.id, { today: today(), customFields: db.customFields }), query.sort);
-        audit('RegisterExported', null, `Exported ${rows.length} contracts to CSV`);
+        audit('RegisterExported', null, `Exported ${rows.length} documents to CSV`);
         const columns = (query as { columns?: string[] }).columns;
         const csv = String.fromCharCode(0xfeff) + toCsv(rows.map((r) => r.item), columns, db.customFields);
         return { blob: new Blob([csv], { type: 'text/csv;charset=utf-8' }), fileName: `dafa-contracts-${today()}.csv` };
@@ -1553,7 +1553,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const mayEdit = [from, to].some((c) => c && sees(u, c) && canEdit(u, c));
         if (!mayEdit) throw forbidden();
         db.links.splice(db.links.indexOf(l), 1);
-        audit('LinkRemoved', l.fromId, `Link to ${to?.title ?? 'contract'} removed`);
+        audit('LinkRemoved', l.fromId, `Link to ${to?.title ?? 'document'} removed`);
       }),
 
     extract: (file) =>
@@ -1633,7 +1633,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           a.status = 'Rejected';
           c.status = 'Draft';
           audit('ApprovalDecision', c.id, `Rejected as ${step.roleLabel}: ${comment}`);
-          notify(c.ownerId, `Rejected: ${c.title}`, `${u.name} rejected the contract: ${comment}`, c.id, 'Mail', 'ApprovalDecided');
+          notify(c.ownerId, `Rejected: ${c.title}`, `${u.name} rejected the document: ${comment}`, c.id, 'Mail', 'ApprovalDecided');
           r3.watchersChanged(c, u, 'rejected the contract');
           return;
         }
@@ -1652,7 +1652,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         c.approvedAt = today();
         addDocument(c, 'Approval log.pdf', 'ApprovalLog', makePdf(approvalLog(a, c)), u.id);
         audit('ApprovalCompleted', c.id, 'Approved by all approvers. Approval log saved to the documents', null);
-        notify(c.ownerId, `Approved: ${c.title}`, 'All approvers have approved. Mark the contract as signed when both parties have signed.', c.id, 'Mail', 'ApprovalDecided');
+        notify(c.ownerId, `Approved: ${c.title}`, 'All approvers have approved. Mark the document as signed when both parties have signed.', c.id, 'Mail', 'ApprovalDecided');
         r3.watchersChanged(c, u, 'approval completed');
       }),
 

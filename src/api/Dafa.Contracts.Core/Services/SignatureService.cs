@@ -79,7 +79,7 @@ public static class SignatureRules
         }
         if (!profile.CanSendForSignature)
         {
-            return "You do not have the right to send contracts for signature. Ask an administrator, or a colleague with signing rights.";
+            return "You do not have the right to send documents for signature. Ask an administrator, or a colleague with signing rights.";
         }
         if (!HasPermissionFor(profile, contract.EntityId))
         {
@@ -88,8 +88,8 @@ public static class SignatureRules
         if (!StatusAllowsSending(contract.Status, settings.RequireApproved))
         {
             return settings.RequireApproved
-                ? "The contract must be approved before it can be sent for signature."
-                : "A contract can be sent for signature while it is a draft, approved or active.";
+                ? "The document must be approved before it can be sent for signature."
+                : "A document can be sent for signature while it is a draft, approved or active.";
         }
         return null;
     }
@@ -469,7 +469,7 @@ public class SignatureService
             var open = await _db.SignatureRequests.AsNoTracking().Where(r => r.ContractId == id).Select(r => r.Status).ToListAsync(cancellationToken);
             if (open.Any(SignatureRules.IsActive))
             {
-                reason = "A signature request is already open for this contract.";
+                reason = "A signature request is already open for this document.";
             }
         }
         var result = new SignaturePermissionsDto { CanSend = reason is null, Reason = reason };
@@ -783,7 +783,7 @@ public class SignatureService
                 NotificationCatalog.SignatureRequested, NotificationCatalog.SignatureRequested, contract.Id,
                 new[] { signatory.UserId!.Value },
                 "Please sign: " + contract.Title,
-                "You are asked to sign contract " + contract.ContractNo + " (" + contract.Title + "). The signing link comes from the e-signature provider."
+                "You are asked to sign document " + contract.ContractNo + " (" + contract.Title + "). The signing link comes from the e-signature provider."
                     + (string.IsNullOrWhiteSpace(message) ? "" : " " + message),
                 data, cancellationToken);
         }
@@ -1045,7 +1045,7 @@ public class SignatureService
         await _dispatcher.DispatchAsync(
             NotificationCatalog.SignatureDeclined, NotificationCatalog.SignatureDeclined, contract.Id, Stakeholders(contract, request),
             "Signature not completed: " + contract.Title,
-            "Contract " + contract.ContractNo + " (" + contract.Title + "): " + text + " Send a new request when the matter is settled.",
+            "Document " + contract.ContractNo + " (" + contract.Title + "): " + text + " Send a new request when the matter is settled.",
             data, cancellationToken);
     }
 
@@ -1125,8 +1125,8 @@ public class SignatureService
         await _dispatcher.DispatchAsync(
             NotificationCatalog.SignatureCompleted, NotificationCatalog.SignatureCompleted, contract.Id, Stakeholders(contract, request),
             "Signed: " + contract.Title,
-            "Contract " + contract.ContractNo + " (" + contract.Title + ") has been signed by everyone. The signed document is in the contract's documents."
-                + (wasApproved ? " The contract is now active." : ""),
+            "Document " + contract.ContractNo + " (" + contract.Title + ") has been signed by everyone. The signed copy is stored under Documents."
+                + (wasApproved ? " The document is now active." : ""),
             data, cancellationToken);
     }
 

@@ -90,7 +90,7 @@ public class CustomerContractsApiTests : IClassFixture<ApiFactory>
         Assert.Contains(documents, p => p.StartsWith("documents/Supplier/", StringComparison.Ordinal));
         Assert.All(documents, p => Assert.Matches("^documents/(Supplier|Customer|Other)/", p));
         using var index = new StreamReader(zip.GetEntry("index.csv")!.Open());
-        Assert.Contains("Contract category", (await index.ReadLineAsync())!);
+        Assert.Contains("Document category", (await index.ReadLineAsync())!);
     }
 
     [Fact]

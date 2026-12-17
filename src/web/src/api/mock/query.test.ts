@@ -105,7 +105,7 @@ describe('CSV export', () => {
     const csv = toCsv([row({ title: 'Lease, "north" hall', daysToNotice: 5, noticeDeadline: '2026-11-27', missingData: ['Notice period', 'Contract value'] }).item]);
     const lines = csv.split('\r\n');
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toMatch(/^Contract no,Title,Counterparty/);
+    expect(lines[0]).toMatch(/^Document no,Title,Counterparty/);
     expect(lines[1]).toContain('"Lease, ""north"" hall"');
     expect(lines[1]).toContain('2026-11-27,5');
     expect(lines[1]).toContain('Notice period; Contract value');
