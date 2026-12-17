@@ -75,7 +75,7 @@ function SubNav({ sections }: { sections: { id: string; label: string }[] }) {
 
 export const LANDING_OPTIONS: { value: LandingPage; label: string }[] = [
   { value: 'home', label: 'My work' },
-  { value: 'contracts', label: 'Contracts' },
+  { value: 'contracts', label: 'Documents' },
   { value: 'renewals', label: 'Renewals' },
   { value: 'approvals', label: 'Approvals' },
   { value: 'overview', label: 'Overview' },

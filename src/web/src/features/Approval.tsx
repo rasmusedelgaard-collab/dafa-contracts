@@ -297,7 +297,7 @@ export function ApprovalDialog({ stepId, onClose }: { stepId: string; onClose: (
             <ApprovalRoute approval={item.instance} />
           </div>
           <Link to={`/contracts/${item.contract.id}`} onClick={onClose} style={{ fontWeight: 600, fontSize: 13, alignSelf: 'flex-start' }}>
-            Open the contract and its {item.contract.documents.length} {item.contract.documents.length === 1 ? 'document' : 'documents'}
+            Open the document and its {item.contract.documents.length} {item.contract.documents.length === 1 ? 'document' : 'documents'}
           </Link>
           <DecisionForm stepId={stepId} onDone={onClose} contract={{ ownerId: item.contract.ownerId, submittedById: item.contract.submittedById, stageApproverIds: stageApproverIds(item.instance, stepId) }} />
         </>

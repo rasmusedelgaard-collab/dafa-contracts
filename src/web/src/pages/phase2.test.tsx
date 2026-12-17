@@ -15,7 +15,7 @@ const rasStep = (api: ReturnType<typeof renderApp>) => api.db.approvals.find((a)
 describe('Approvals', () => {
   it('shows the queue, the key terms, the deviations and the route with parallel steps', async () => {
     renderApp('/approvals');
-    expect(await screen.findByText('1 contract is waiting for your decision')).toBeInTheDocument();
+    expect(await screen.findByText('1 document is waiting for your decision')).toBeInTheDocument();
     const queue = screen.getByRole('list', { name: 'Waiting for your decision' });
     expect(within(queue).getByText('Waiting 2 days')).toBeInTheDocument();
     expect(screen.getByText('Step 2 of 3 · you and Legal in parallel')).toBeInTheDocument();
@@ -28,7 +28,7 @@ describe('Approvals', () => {
     expect(within(route).getByText('Group CFO · Your turn')).toBeInTheDocument();
     expect(within(route).getByText('Legal · Reviewing')).toBeInTheDocument();
     expect(within(route).getByText('Group CEO · Next')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open contract' })).toHaveAttribute('href', `/contracts/${erpOf(createMockApi({ today: TODAY })).id}`);
+    expect(screen.getByRole('link', { name: 'Open document' })).toHaveAttribute('href', `/contracts/${erpOf(createMockApi({ today: TODAY })).id}`);
   });
 
   it('approves with a comment and then shows the empty state', async () => {
@@ -110,11 +110,11 @@ describe('Renewals', () => {
 
     await user.click(marker);
     expect(marker).toHaveAttribute('aria-pressed', 'true');
-    const card = screen.getByRole('region', { name: 'Selected contract' });
+    const card = screen.getByRole('region', { name: 'Selected document' });
     expect(within(card).getByText('Freight framework – Nordics')).toBeInTheDocument();
     expect(within(card).getByText('59')).toBeInTheDocument();
     const id = api.db.contracts.find((c) => c.title === 'Freight framework – Nordics')!.id;
-    expect(within(card).getByRole('link', { name: 'Open contract' })).toHaveAttribute('href', `/contracts/${id}`);
+    expect(within(card).getByRole('link', { name: 'Open document' })).toHaveAttribute('href', `/contracts/${id}`);
 
     await user.keyboard('{ArrowRight}');
     const next = within(timeline).getByRole('button', { pressed: true });
@@ -196,7 +196,7 @@ describe('Settings', () => {
     expect(api.db.approvalRules.some((r) => r.name === 'NDA fast track')).toBe(false);
 
     await user.type(within(dialog).getByLabelText('Name'), 'NDA fast track');
-    await user.selectOptions(within(dialog).getByLabelText(/^Contract type/), 'NDA');
+    await user.selectOptions(within(dialog).getByLabelText(/^Document type/), 'NDA');
     await user.selectOptions(within(dialog).getByLabelText('Stage 1, approver 1: role'), 'Legal');
     await user.click(within(dialog).getByRole('button', { name: 'Add stage' }));
     await user.selectOptions(within(dialog).getByLabelText('Stage 2, approver 1: kind'), 'Specific person');
@@ -261,7 +261,7 @@ describe('Settings', () => {
     renderWith(api, `/settings/audit?contractId=${id}`);
     // Release 5: the contract filter is a type-ahead that shows the chosen contract.
     const table = await screen.findByRole('table', { name: 'Audit log' });
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Contract' })).toHaveValue(ERP));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Document' })).toHaveValue(ERP));
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) expect(within(r).getAllByRole('link', { name: ERP }).length).toBeGreaterThan(0);
@@ -340,7 +340,7 @@ describe('phase 1 gaps and backend contract changes', () => {
     const api = createMockApi({ today: TODAY, userId: USER.emm });
     const get = vi.spyOn(api, 'getContract');
     renderWith(api, '/contracts');
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const table = await screen.findByRole('table', { name: 'Documents' });
     await userEvent.setup().click(within(table).getAllByRole('button', { name: /^Preview / })[0] as HTMLElement);
     await screen.findByRole('region', { name: /^Quick look: / });
     await waitFor(() => expect(get).toHaveBeenCalled());

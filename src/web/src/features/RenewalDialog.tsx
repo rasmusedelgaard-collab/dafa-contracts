@@ -93,13 +93,13 @@ export function RenewalDialog({ contractId, initial, onClose }: { contractId: st
       }
     >
       {contract.isLoading ? (
-        <div className="stack" style={{ gap: 12 }} role="status" aria-label="Loading contract">
+        <div className="stack" style={{ gap: 12 }} role="status" aria-label="Loading document">
           <Skeleton height={56} radius={12} />
           <Skeleton height={56} radius={12} />
           <Skeleton height={56} radius={12} />
         </div>
       ) : contract.isError || !c ? (
-        <ErrorState text="The contract could not be loaded." onRetry={() => void contract.refetch()} />
+        <ErrorState text="The document could not be loaded." onRetry={() => void contract.refetch()} />
       ) : !c.canDecideRenewal ? (
         <p className="banner tone-amber">Only the owner, delegate or responsible person on an active contract can record the renewal decision.</p>
       ) : (

@@ -87,7 +87,7 @@ export function DataRoomDialog({ filter, chips, onClose }: { filter: ContractFil
             <strong>{current.name}</strong>
           </div>
           <p className="secondary">
-            {plural(current.contractCount, 'contract')}, {plural(current.documentCount, 'document')}
+            {plural(current.contractCount, 'document')}, {plural(current.documentCount, 'document')}
             {current.sizeBytes ? `, ${formatFileSize(current.sizeBytes)}` : ''}. {current.error ?? ''}
           </p>
           {current.expiresAt ? <p className="caption">Available until {formatDateTime(current.expiresAt)}.</p> : null}
@@ -95,14 +95,14 @@ export function DataRoomDialog({ filter, chips, onClose }: { filter: ContractFil
       ) : (
         <div className="stack" style={{ gap: 14 }}>
           <div className="banner tone-blue">
-            <strong>Contracts:</strong> {chips.length ? chips.join(' · ') : 'all contracts you can see (excluding ended)'}
+            <strong>Documents:</strong> {chips.length ? chips.join(' · ') : 'all contracts you can see (excluding ended)'}
           </div>
           <Field label="Name" error={error}>
             {(p) => <TextInput {...p} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />}
           </Field>
           <div className="field">
             <span className="field__label">Documents</span>
-            <Segmented mode="radio" ariaLabel="Documents" options={[{ value: 'All', label: 'All documents' }, { value: 'MainOnly', label: 'Main contracts only' }, { value: 'None', label: 'Index only' }]} value={documents} onChange={setDocuments} />
+            <Segmented mode="radio" ariaLabel="Documents" options={[{ value: 'All', label: 'All documents' }, { value: 'MainOnly', label: 'Main documents only' }, { value: 'None', label: 'Index only' }]} value={documents} onChange={setDocuments} />
           </div>
           <div className="field">
             <span className="field__label">Versions</span>
@@ -115,7 +115,7 @@ export function DataRoomDialog({ filter, chips, onClose }: { filter: ContractFil
                 <div key={x.id} className="mini-row">
                   <span className="mini-row__a">{x.name}</span>
                   <span className="caption">
-                    {formatDateTime(x.createdAt)} · {plural(x.contractCount, 'contract')}{' '}
+                    {formatDateTime(x.createdAt)} · {plural(x.contractCount, 'document')}{' '}
                     {x.status === 'Ready' ? (
                       <button type="button" className="link-btn" onClick={() => download.mutate(x.id)}>
                         Download

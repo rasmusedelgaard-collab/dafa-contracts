@@ -103,7 +103,7 @@ function TemplateDialog({ template, existing, onClose }: { template: Template | 
         {(p) => <Select {...p} value={language} placeholder="Not set" onChange={(e) => setLanguage(e.target.value)} options={LANGUAGES} />}
       </Field>
       <fieldset className="fieldset">
-        <legend className="field__label">Contract types</legend>
+        <legend className="field__label">Document types</legend>
         <span className="field__hint">None ticked = every type. The first one is preselected on contracts started from the template.</span>
         <div className="check-grid">
           {lookups.contractTypes.filter((t) => t.isActive !== false || typeIds.includes(t.id)).map((t) => (
@@ -116,7 +116,7 @@ function TemplateDialog({ template, existing, onClose }: { template: Template | 
       </fieldset>
       <label className="check">
         <input type="checkbox" checked={isActive} onChange={(e) => setActive(e.target.checked)} />
-        Active (offered in New contract)
+        Active (offered in New document)
       </label>
     </Modal>
   );

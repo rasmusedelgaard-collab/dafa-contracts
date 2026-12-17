@@ -175,7 +175,7 @@ export function Home() {
               <span className="tile" aria-hidden="true">
                 <Icon name="upload" size={18} stroke={2} />
               </span>
-              Upload a contract
+              Upload a document
             </Link>
             <Link to="/contracts/new?start=template" className="quick-tile lift">
               <span className="tile" aria-hidden="true">
@@ -189,7 +189,7 @@ export function Home() {
           <span className="tile" aria-hidden="true">
             <Icon name="search" size={18} stroke={2} />
           </span>
-          Find a contract
+          Find a document
         </Link>
       </div>
   );
@@ -242,10 +242,10 @@ export function Home() {
           <div className="hero-stat">
             <span className="hero-stat__label">Renewing in 90 days</span>
             <span className="hero-stat__value">{data ? formatMoneyCompact(data.renewingIn90.valueDkk, 'DKK') : '–'}</span>
-            <span className="hero-stat__label">{data ? plural(data.renewingIn90.count, 'contract') : ' '}</span>
+            <span className="hero-stat__label">{data ? plural(data.renewingIn90.count, 'document') : ' '}</span>
           </div>
           <div className="hero-stat">
-            <span className="hero-stat__label">Your contracts</span>
+            <span className="hero-stat__label">Your documents</span>
             <span className="hero-stat__value">{data ? data.myContracts : '–'}</span>
             <span className="hero-stat__label">owner, delegate, responsible</span>
           </div>
@@ -286,7 +286,7 @@ export function Home() {
                 icon="check"
                 title={filter === 'all' ? 'You are all caught up' : filter === 'renewals' ? 'No renewals to decide' : 'No approvals waiting for you'}
                 text={filter === 'all' ? 'Renewals, approvals, tasks and obligations that need you show up here.' : 'Switch to All to see the rest of your tasks.'}
-                action={filter === 'all' ? <ButtonLink to="/contracts" variant="secondary" size="md">Browse contracts</ButtonLink> : undefined}
+                action={filter === 'all' ? <ButtonLink to="/contracts" variant="secondary" size="md">Browse documents</ButtonLink> : undefined}
               />
             ) : (
               <ul>
@@ -336,7 +336,7 @@ export function Home() {
                 {drafts.length > 0 ? <span className="count-chip">{drafts.length}</span> : null}
                 <div className="spacer" />
                 <Link to="/contracts?view=myDrafts" style={{ fontSize: 13, fontWeight: 600 }}>
-                  See in Contracts
+                  See in Documents
                 </Link>
               </div>
               <Card clip className="task-card task-card--drafts">
@@ -405,7 +405,7 @@ export function Home() {
                   ))}
                 </div>
               ) : (
-                <span className="secondary">Contracts you open show up here.</span>
+                <span className="secondary">Documents you open show up here.</span>
               )
             ) : home.isError ? (
               <span className="secondary">Not available.</span>

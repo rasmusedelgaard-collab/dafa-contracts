@@ -78,7 +78,7 @@ function StartStep({ onFile, reading, onTemplate, onManual, preferTemplate }: { 
   const upload = (
     <Card className="start-card" aria-labelledby="start-upload">
       <h2 className="card-title" id="start-upload">
-        Upload a contract
+        Upload a document
       </h2>
       <div className="dropzone" data-over={over} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
         <span className="tile tile--lg" aria-hidden="true">
@@ -128,7 +128,7 @@ function StartStep({ onFile, reading, onTemplate, onManual, preferTemplate }: { 
     <div className="flow__main" style={{ flexBasis: '100%' }}>
       <div className="stack" style={{ gap: 6 }}>
         <h1 className="h1" style={{ fontSize: 28 }}>
-          New contract
+          New document
         </h1>
         <span className="page-sub">Start from the contract file or from a DAFA template. Nothing is saved until the last step.</span>
       </div>
@@ -187,10 +187,10 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
       </div>
 
       <Card pad className="stack" style={{ gap: 14, padding: 18 }} aria-labelledby="links-heading">
-        <CardTitle id="links-heading">Linked contracts</CardTitle>
+        <CardTitle id="links-heading">Linked documents</CardTitle>
         <span className="secondary">Link the framework agreement, the contract this one amends, or a related NDA.</span>
         <div className="inline-form inline-form--link">
-          <Field label="Find a contract" hint="Type at least two letters of the title, counterparty or number.">
+          <Field label="Find a document" hint="Type at least two letters of the title, counterparty or number.">
             {(p) => <TextInput {...p} type="search" value={q} onChange={(e) => setQ(e.target.value)} />}
           </Field>
           <Field label="How are they related">{(p) => <Select {...p} value={kind} onChange={(e) => setKind(e.target.value as LinkKind)} options={LINK_KINDS} />}</Field>
@@ -201,7 +201,7 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
           ) : results.isError ? (
             <span className="field__error" role="alert">The search did not work. Try again.</span>
           ) : found.length === 0 ? (
-            <span className="secondary">No contracts match "{term}".</span>
+            <span className="secondary">No documents match "{term}".</span>
           ) : (
             <ul className="stack" style={{ gap: 6 }} aria-label="Search results">
               {found.map((i) => (
@@ -221,7 +221,7 @@ function LinksStep({ links, setLinks, obligations, setObligations, defaultRespon
           )
         ) : null}
         {links.length > 0 ? (
-          <ul aria-label="Contracts to link">
+          <ul aria-label="Documents to link">
             {links.map((l) => (
               <li key={l.toContractId} className="wide-row">
                 <div className="wide-row__main">
@@ -478,7 +478,7 @@ export function NewContract() {
     return (
       <div className="center-page">
         <Card className="center-card">
-          <EmptyState icon="doc" title="You cannot create contracts" text="Your role is reader or approver. Ask a contract owner in your department, or an administrator, to register the contract." action={<ButtonLink to="/contracts" variant="secondary" size="md">Back to contracts</ButtonLink>} />
+          <EmptyState icon="doc" title="You cannot create documents" text="Your role is reader or approver. Ask a contract owner in your department, or an administrator, to register the contract." action={<ButtonLink to="/contracts" variant="secondary" size="md">Back to documents</ButtonLink>} />
         </Card>
       </div>
     );
@@ -576,7 +576,7 @@ export function NewContract() {
             <div className="flow__main">
               <div className="stack" style={{ gap: 6 }}>
                 <h1 className="h1" style={{ fontSize: 28 }}>
-                  New contract
+                  New document
                 </h1>
                 <span className="page-sub">
                   {source?.kind === 'upload' ? 'We read the uploaded file and filled in what we could. Check each suggestion.' : source?.kind === 'template' ? 'Fill in the details. They are written into the template when you save.' : 'Fill in the details of the contract.'}
@@ -669,13 +669,13 @@ export function NewContract() {
                 </h1>
                 <span className="page-sub">Check the contract and send it for approval, or save it as a draft and submit it later.</span>
               </div>
-              <Card aria-label="Contract summary">
+              <Card aria-label="Document summary">
                 <dl className="facts">
                   {(
                     [
                       ['Title', draft.title],
                       ['Counterparty', draft.counterpartyName],
-                      ['Contract type', typeName ?? '–'],
+                      ['Document type', typeName ?? '–'],
                       ['Legal entity', entityName ?? '–'],
                       ['Department', departmentName ?? '–'],
                       ['Owner', lookups.users.find((u) => u.id === draft.ownerId)?.name ?? '–'],
@@ -695,10 +695,10 @@ export function NewContract() {
                 </dl>
               </Card>
               <Card pad className="stack" style={{ gap: 10, padding: 18 }}>
-                <CardTitle>Saved with the contract</CardTitle>
+                <CardTitle>Saved with the document</CardTitle>
                 <div className="row-flex" style={{ gap: 8 }}>
                   <Pill tone="blue">{source?.kind === 'upload' ? source.result.fileName : source?.kind === 'template' ? `Draft from the ${source.template.name} template` : 'No document'}</Pill>
-                  <Pill>{plural(links.length, 'linked contract')}</Pill>
+                  <Pill>{plural(links.length, 'linked document')}</Pill>
                   <Pill>{plural(obligations.length, 'task or obligation', 'tasks and obligations')}</Pill>
                 </div>
               </Card>

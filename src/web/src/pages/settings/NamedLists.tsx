@@ -238,8 +238,8 @@ export function ContractTypes() {
   return (
     <NamedList
       resource="contract-types"
-      title="Contract types"
-      noun="contract type"
+      title="Document types"
+      noun="document type"
       text="The type decides which approval rule and which retention rule apply to a contract. Its contract category (Supplier, Customer or Other: a fixed list, apart from the counterparty kinds) keeps supplier contracts (spend) and customer contracts (revenue) apart in the register, search, the overview, approvals and the data room, and narrows the type lists when a category is chosen. HR contracts are out of scope."
       list={api.admin.getContractTypes}
       create={api.admin.createContractType}

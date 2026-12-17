@@ -79,7 +79,7 @@ function EntityDialog({ item, currencies, onClose }: { item: LegalEntity | null;
         </Field>
         <label className="check form-grid__full">
           <input type="checkbox" checked={d.isActive} onChange={(e) => setD({ ...d, isActive: e.target.checked })} />
-          Active (offered for new contracts)
+          Active (offered for new documents)
         </label>
         <h3 className="form-section">SharePoint and Entra ID{config.storageMode !== 'SharePoint' ? <Pill tone="gray" small>Used in SharePoint mode</Pill> : null}</h3>
         <Field label="SharePoint site URL" optional error={errors.sharePointSiteUrl} className="form-grid__full" hint="The site that holds this entity's contract libraries.">
@@ -120,7 +120,7 @@ export function LegalEntitiesAdmin() {
               { key: 'n', header: 'Name', render: (r) => <strong>{r.name}</strong> },
               { key: 'c', header: 'Country', render: (r) => r.country },
               { key: 'cur', header: 'Currency', render: (r) => r.currency },
-              { key: 'k', header: 'Contracts', className: 'num', render: (r) => r.contractCount },
+              { key: 'k', header: 'Documents', className: 'num', render: (r) => r.contractCount },
               { key: 'a', header: 'Status', render: (r) => (r.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="gray">Inactive</Pill>) },
               { key: 'l', header: 'SharePoint link', render: (r) => <LinkCell link={r.link} onTest={() => test.mutate(r.id)} testing={test.isPending && test.variables === r.id} name={r.name} /> },
               { key: 'e', header: '', className: 'num', render: (r) => <Button variant="ghost" size="sm" iconOnly icon="edit" aria-label={`Edit ${r.name}`} onClick={(e) => { e.stopPropagation(); setEditing(r); }} /> },
@@ -271,7 +271,7 @@ export function TagsAdmin() {
             columns={[
               { key: 'n', header: 'Tag', render: (r) => <span className={`tag tag--${r.color}`}>{r.name}</span> },
               { key: 'd', header: 'Description', render: (r) => <span className="secondary">{r.description ?? '–'}</span> },
-              { key: 'u', header: 'Used on', className: 'num', render: (r) => plural(r.usageCount, 'contract') },
+              { key: 'u', header: 'Used on', className: 'num', render: (r) => plural(r.usageCount, 'document') },
               {
                 key: 'a',
                 header: '',
@@ -317,7 +317,7 @@ export function TagsAdmin() {
           </div>
         </Modal>
       ) : null}
-      {deleting ? <ConfirmDelete title={`Delete "${deleting.name}"?`} text={`The tag is removed from ${plural(deleting.usageCount, 'contract')}.`} pending={remove.isPending} onConfirm={() => remove.mutate(deleting)} onClose={() => setDeleting(null)} /> : null}
+      {deleting ? <ConfirmDelete title={`Delete "${deleting.name}"?`} text={`The tag is removed from ${plural(deleting.usageCount, 'document')}.`} pending={remove.isPending} onConfirm={() => remove.mutate(deleting)} onClose={() => setDeleting(null)} /> : null}
     </>
   );
 }

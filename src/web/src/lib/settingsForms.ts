@@ -6,8 +6,8 @@ import { SIDE_LABEL } from './sides';
 import { parseAmount, parseWhole } from './validation';
 
 export const APPROVER_ROLES: { value: ApproverRole; label: string; hint: string }[] = [
-  { value: 'DepartmentHead', label: 'Department head', hint: "Head of the contract's department" },
-  { value: 'EntityManager', label: 'Entity management', hint: "Management of the contract's legal entity" },
+  { value: 'DepartmentHead', label: 'Department head', hint: "Head of the document's department" },
+  { value: 'EntityManager', label: 'Entity management', hint: "Management of the document's legal entity" },
   { value: 'GroupCFO', label: 'Group CFO', hint: 'Group CFO' },
   { value: 'GroupCEO', label: 'Group CEO', hint: 'Group CEO' },
   { value: 'Legal', label: 'Legal', hint: 'Legal' },
@@ -143,7 +143,7 @@ export function describeRuleCriteria(rule: Pick<ApprovalRule, 'entityId' | 'type
           ? `Under ${money(rule.maxValue)}`
           : null;
   const parts = [name(lookups.entities, rule.entityId), rule.side ? SIDE_LABEL[rule.side] : null, name(lookups.contractTypes, rule.typeId), name(lookups.departments, rule.departmentId), band].filter((x): x is string => !!x);
-  return parts.length > 0 ? parts.join(' · ') : 'Any contract';
+  return parts.length > 0 ? parts.join(' · ') : 'Any document';
 }
 
 export function describeApprover(a: { userId: string | null; role: ApproverRole | null }, lookups: Lookups): string {

@@ -118,7 +118,7 @@ async function journey(browser, baseUrl, width, height) {
     await page.locator('.shell').waitFor();
     await page.getByRole('heading', { level: 1 }).first().waitFor();
     check((await shellUser()) === 'Emma Nygaard', `After sign-in the shell shows "${await shellUser()}", expected Emma Nygaard.`);
-    check((await canCreate()) === 0, 'A reader is offered "New contract".');
+    check((await canCreate()) === 0, 'A reader is offered "New document".');
     log('signed in as Emma Nygaard (reader): no "New contract"');
     await shot('home-reader');
 
@@ -132,7 +132,7 @@ async function journey(browser, baseUrl, width, height) {
 
     // 3. Create a contract from a template (C1: the counterparty field keeps what is typed).
     await visible(page.locator('a[href="/contracts/new?start=template"], a[href="/contracts/new"]')).click();
-    await page.getByRole('heading', { name: 'New contract' }).waitFor();
+    await page.getByRole('heading', { name: 'New document' }).waitFor();
     await page.getByRole('button', { name: /Supply agreement/ }).click();
     const title = `E2E supply agreement ${width}`;
     await page.getByLabel('Title', { exact: true }).fill(title);
@@ -146,7 +146,7 @@ async function journey(browser, baseUrl, width, height) {
     await page.getByRole('listbox').getByRole('option', { name: /Nordpolymer/ }).first().click();
     const pickedCounterparty = await counterparty.inputValue();
     check(/^Nordpolymer/.test(pickedCounterparty), `The counterparty picker holds "${pickedCounterparty}" after picking.`);
-    await page.getByLabel('Contract type', { exact: true }).selectOption({ label: 'Supplier – direct materials' });
+    await page.getByLabel('Document type', { exact: true }).selectOption({ label: 'Supplier – direct materials' });
     await page.getByLabel('Legal entity', { exact: true }).selectOption({ label: 'DAFA A/S' });
     await page.getByLabel('Department', { exact: true }).selectOption({ label: 'Purchasing' });
     // Owner: type part of the name, then click the match (item C).
@@ -334,7 +334,7 @@ async function journeyR3(browser, baseUrl, width, height) {
 
     // 1. Overview as group management, then drill down by department.
     await openOverview();
-    const cfoCount = Number(await kpi('Contracts'));
+    const cfoCount = Number(await kpi('Documents'));
     const cfoValue = await kpi('Annual spend');
     const bars = page.getByRole('list', { name: 'Annual value by department' });
     const firstBar = bars.getByRole('button').first();
@@ -344,11 +344,11 @@ async function journeyR3(browser, baseUrl, width, height) {
     const crumbs = page.getByRole('navigation', { name: 'Applied drill-downs' });
     await crumbs.getByText(deptName, { exact: true }).waitFor();
     await page.waitForFunction((n) => {
-      const t = [...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.kpi__label')?.textContent === 'Contracts');
+      const t = [...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.kpi__label')?.textContent === 'Documents');
       return t && Number(t.querySelector('.kpi__value')?.textContent) < n;
     }, cfoCount);
-    const drilled = Number(await kpi('Contracts'));
-    await page.getByText(new RegExp(`^${drilled} contracts? match the drill-down$`)).waitFor();
+    const drilled = Number(await kpi('Documents'));
+    await page.getByText(new RegExp(`^${drilled} documents? match the drill-down$`)).waitFor();
     check(drilled > 0 && drilled < cfoCount, `Drilling into ${deptName} gave ${drilled} of ${cfoCount} contracts.`);
     log(`Rasmus Holm (group management): ${cfoCount} contracts, ${cfoValue} a year; drill-down "${deptName}" -> ${drilled} contracts in the list`);
     await shot('overview-cfo-drilled');
@@ -374,17 +374,17 @@ async function journeyR3(browser, baseUrl, width, height) {
         await add();
         await crumbs.waitFor();
         await page.waitForFunction((n) => {
-          const t = [...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.kpi__label')?.textContent === 'Contracts');
+          const t = [...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.kpi__label')?.textContent === 'Documents');
           return t && Number(t.querySelector('.kpi__value')?.textContent) < n;
         }, cfoCount);
-        const entityCount = Number(await kpi('Contracts'));
+        const entityCount = Number(await kpi('Documents'));
         check(new URL(page.url()).searchParams.has('entity'), `Adding an entity with ${added} did not put it in the URL.`);
         await remove();
         await crumbs.waitFor({ state: 'detached' });
         await page.waitForFunction(
           ([n, v]) => {
             const val = (label) => [...document.querySelectorAll('.kpi')].find((k) => k.querySelector('.kpi__label')?.textContent === label)?.querySelector('.kpi__value')?.textContent;
-            return Number(val('Contracts')) === n && val('Annual spend') === v && !document.querySelector('.overview [aria-busy="true"]');
+            return Number(val('Documents')) === n && val('Annual spend') === v && !document.querySelector('.overview [aria-busy="true"]');
           },
           [cfoCount, cfoValue],
         );
@@ -393,7 +393,7 @@ async function journeyR3(browser, baseUrl, width, height) {
         check(!new URL(page.url()).searchParams.has('entity'), `The entity came back in the URL after removing it with ${removed} (added with ${added}).`);
         check(!(await crumbs.count()), `The entity breadcrumb came back after removing it with ${removed} (added with ${added}).`);
         check((await entitySelect.inputValue()) === '', `The Entity filter still shows a value after removing it with ${removed}.`);
-        check(Number(await kpi('Contracts')) === cfoCount && (await kpi('Annual spend')) === cfoValue, `Totals did not return to ${cfoCount} / ${cfoValue} after removing the entity with ${removed}.`);
+        check(Number(await kpi('Documents')) === cfoCount && (await kpi('Annual spend')) === cfoValue, `Totals did not return to ${cfoCount} / ${cfoValue} after removing the entity with ${removed}.`);
         if (!phone) check((await visible(page.getByRole('combobox', { name: 'Legal entity scope' })).inputValue()) === '', `The top-bar entity scope still shows an entity after removing it with ${removed}.`);
         log(`entity added with ${added} (${entityCount} contracts), removed with ${removed}: back to ${cfoCount} contracts, ${cfoValue}`);
       }
@@ -403,7 +403,7 @@ async function journeyR3(browser, baseUrl, width, height) {
     // 2. The same page as a reader shows only her scope (different totals).
     await switchTo('Emma Nygaard');
     await openOverview();
-    const readerCount = Number(await kpi('Contracts'));
+    const readerCount = Number(await kpi('Documents'));
     const readerValue = await kpi('Annual spend');
     check(readerCount > 0 && readerCount < cfoCount, `The reader sees ${readerCount} contracts, group management ${cfoCount}; expected fewer but some.`);
     check(readerValue !== cfoValue, 'The reader sees the same annual spend as group management.');
@@ -417,8 +417,8 @@ async function journeyR3(browser, baseUrl, width, height) {
     // 3. Search finds a document of another owner, inside the user's access.
     await switchTo('Jonas Bak');
     // Phone My work has its own header without the top bar: go to Contracts, where the search box is.
-    if (phone) await visible(page.getByRole('navigation', { name: 'Main, phone' }).getByRole('link', { name: /^Contracts/ })).click();
-    const box = visible(page.getByRole('combobox', { name: /Search contracts, documents and people/ }));
+    if (phone) await visible(page.getByRole('navigation', { name: 'Main, phone' }).getByRole('link', { name: /^Documents/ })).click();
+    const box = visible(page.getByRole('combobox', { name: /Search documents, files and people/ }));
     await box.click();
     await box.pressSequentially('FSC certified', { delay: 10 });
     await box.press('Enter');
@@ -456,9 +456,9 @@ async function journeyR3(browser, baseUrl, width, height) {
       await dialog.waitFor({ state: 'detached' });
       await page.getByText('cf.e2eInsuranceReference').waitFor();
       await visible(page.locator('a[href="/contracts/new"]')).click();
-      await page.getByRole('heading', { name: 'New contract' }).waitFor();
+      await page.getByRole('heading', { name: 'New document' }).waitFor();
       await page.getByRole('button', { name: 'Continue without a file' }).click();
-      await page.getByLabel('Contract type', { exact: true }).selectOption({ label: 'IT and SaaS' });
+      await page.getByLabel('Document type', { exact: true }).selectOption({ label: 'IT and SaaS' });
       await page.getByRole('heading', { name: 'Additional details' }).waitFor();
       await page.getByLabel(/E2E insurance reference/).fill('POL-2027-001');
       await shot('new-contract-custom-field');
@@ -560,7 +560,7 @@ async function journeyR4(browser, baseUrl, width, height) {
     // 3. Register header filter (desktop table; on a phone the register shows cards).
     if (!phone) {
       await go('/contracts?cols=contract,owner,annualValue,status');
-      await page.getByRole('heading', { level: 1, name: 'Contracts' }).waitFor();
+      await page.getByRole('heading', { level: 1, name: 'Documents' }).waitFor();
       await page.locator('table tbody tr').first().waitFor();
       const before = await page.locator('table tbody tr').count();
       await page.getByRole('button', { name: 'Filter Annual value' }).click();
@@ -597,7 +597,7 @@ async function journeyR4(browser, baseUrl, width, height) {
       // beneath a clicked row inside the visible part of the frame and closes on a second click.
       const all = 'contract,contractNo,counterparty,type,entity,department,owner,delegate,responsible,notice,start,end,annualValue,totalValue,status,tags,autoRenew,changeOfControl';
       await go(`/contracts?cols=${all}`);
-      const frame = page.getByRole('region', { name: 'Contracts (scrolls sideways)' });
+      const frame = page.getByRole('region', { name: 'Documents (scrolls sideways)' });
       await frame.waitFor();
       check((await frame.locator('thead th').count()) === all.split(',').length + 1, 'The register does not show every chosen column.');
       await frame.evaluate((el) => { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; });
@@ -915,8 +915,8 @@ async function journeyR5(browser, baseUrl, width, height) {
 
     // 8. Reassign contracts: the picker list in the small dialog is not clipped (item 4).
     await go('/settings/users');
-    await visible(page.getByRole('button', { name: /Reassign contracts/ })).click();
-    const reassign = page.getByRole('dialog', { name: 'Reassign contracts' });
+    await visible(page.getByRole('button', { name: /Reassign documents/ })).click();
+    const reassign = page.getByRole('dialog', { name: 'Reassign documents' });
     await pickPerson(reassign, 'To', 'a', /./);
     await shot('reassign-picker');
     log('Reassign contracts: the person list opens over the dialog, inside the viewport');

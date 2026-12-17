@@ -80,9 +80,9 @@ describe('M1: a refused action shows the reason, not "One or more fields are inv
     // The answer is shaped as the API writes it: a generic detail, the reason at the field.
     vi.spyOn(api.admin, 'updateContractType').mockRejectedValue(new ApiError({ title: 'Validation failed', status: 400, detail: 'One or more fields are invalid.', errors: { name: ['A contract type with this name already exists.'] } }));
     renderWith(api, '/settings/contract-types');
-    const list = await screen.findByRole('list', { name: 'Contract types' });
+    const list = await screen.findByRole('list', { name: 'Document types' });
     await user.click(within(list).getAllByRole('button', { name: /^Edit / })[0]!);
-    const dialog = await screen.findByRole('dialog', { name: 'Edit contract type' });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit document type' });
     await user.type(within(dialog).getByLabelText('Name'), ' 2');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     const alert = await screen.findByRole('alert');
@@ -215,7 +215,7 @@ describe('M7: the session ends while the app is open', () => {
     const getMe = vi.spyOn(api, 'getMe');
     // The session times out on the server; the app does not know yet.
     await api.logout();
-    await user.click(within(nav).getByRole('link', { name: 'Contracts' }));
+    await user.click(within(nav).getByRole('link', { name: 'Documents' }));
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(router.pathname).toBe('/contracts');
     const again = await screen.findByRole('button', { name: /Rasmus Holm/ });
@@ -226,7 +226,7 @@ describe('M7: the session ends while the app is open', () => {
     await user.click(again);
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument();
     expect(router.pathname).toBe('/contracts');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Contracts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Documents' })).toBeInTheDocument();
   });
 
   it('Dev: a save that gets a 401 leads to sign-in too', async () => {
@@ -258,7 +258,7 @@ describe('M7: the session ends while the app is open', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(getMe).toHaveBeenCalledTimes(1);
     signedIn = false;
-    await user.click(within(nav).getByRole('link', { name: 'Contracts' }));
+    await user.click(within(nav).getByRole('link', { name: 'Documents' }));
     await waitFor(() => expect(redirect).toHaveBeenCalledTimes(1));
     expect(redirect).toHaveBeenCalledWith(`/api/auth/login?returnUrl=${encodeURIComponent(window.location.pathname + window.location.search + window.location.hash)}`);
     expect(await screen.findByRole('heading', { name: 'Signing you in' })).toBeInTheDocument();

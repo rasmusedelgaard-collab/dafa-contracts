@@ -160,7 +160,7 @@ function Detail({ item, onDone, onBack }: { item: MyApproval; onDone: () => void
             </span>
           </div>
           <ButtonLink to={`/contracts/${c.id}`} variant="secondary" size="md">
-            Open contract
+            Open document
           </ButtonLink>
         </div>
         {c.summary ? <p className="approval-head__summary">{c.summary}</p> : null}
@@ -193,9 +193,9 @@ function Detail({ item, onDone, onBack }: { item: MyApproval; onDone: () => void
           ))}
         </p>
         <Link to={`/contracts/${c.id}`} className="approval-card__docs">
-          <span className="approval-card__title-wide">Open the contract and its {plural(docs, 'document')}</span>
+          <span className="approval-card__title-wide">Open the document and its {plural(docs, 'document')}</span>
           <span className="approval-card__title-phone" aria-hidden="true">
-            {docs === 0 ? 'Open the contract' : `Open the ${plural(docs, 'document')}`}
+            {docs === 0 ? 'Open the document' : `Open the ${plural(docs, 'document')}`}
           </span>
         </Link>
       </Card>
@@ -228,7 +228,7 @@ export function Approvals() {
         <div className="page-head__text">
           <h1 className="h1">Approvals</h1>
           <span className="page-sub">
-            {mine.isLoading ? <Skeleton width={260} height={16} /> : mine.isError ? 'Contracts waiting for your decision' : items.length === 0 ? 'Nothing is waiting for your decision' : `${plural(items.length, 'contract')} ${items.length === 1 ? 'is' : 'are'} waiting for your decision`}
+            {mine.isLoading ? <Skeleton width={260} height={16} /> : mine.isError ? 'Documents waiting for your decision' : items.length === 0 ? 'Nothing is waiting for your decision' : `${plural(items.length, 'document')} ${items.length === 1 ? 'is' : 'are'} waiting for your decision`}
           </span>
         </div>
       </div>
@@ -250,7 +250,7 @@ export function Approvals() {
             text="When a contract reaches your step in its approval route, it shows up here and on My work."
             action={
               <ButtonLink to="/contracts?view=approval" variant="secondary" size="md">
-                See contracts in approval
+                See documents in approval
               </ButtonLink>
             }
           />

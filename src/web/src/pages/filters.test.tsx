@@ -20,7 +20,7 @@ async function totalOf(api: MockApi, filter: ContractFilter = {}) {
 }
 async function overviewReady() {
   await screen.findByRole('heading', { level: 1, name: 'Overview' });
-  await waitFor(() => expect(kpi('Contracts')).not.toBeNull());
+  await waitFor(() => expect(kpi('Documents')).not.toBeNull());
 }
 const crumbs = () => screen.queryByRole('navigation', { name: 'Applied drill-downs' });
 const scopeSelect = () => screen.getAllByRole('combobox', { name: 'Legal entity scope' })[0]!;
@@ -30,7 +30,7 @@ const entitySelect = () => screen.getByRole('combobox', { name: 'Entity' });
 async function expectUnfiltered(total: string, param = 'entity') {
   await waitFor(() => expect(urlParams().getAll(param)).toEqual([]));
   await waitFor(() => expect(crumbs()).toBeNull());
-  await waitFor(() => expect(kpi('Contracts')).toBe(total));
+  await waitFor(() => expect(kpi('Documents')).toBe(total));
   expect(scopeSelect()).toHaveValue('');
   // Nothing puts it back a moment later.
   await act(() => new Promise((r) => setTimeout(r, 50)));
@@ -59,7 +59,7 @@ describe('Overview: an entity filter can be removed again', () => {
       await user.selectOptions(entitySelect(), DAFA);
       await waitFor(() => expect(urlParams().get('entity')).toBe(DAFA));
       const filtered = await totalOf(api, { entityId: DAFA });
-      await waitFor(() => expect(kpi('Contracts')).toBe(filtered));
+      await waitFor(() => expect(kpi('Documents')).toBe(filtered));
       expect(scopeSelect()).toHaveValue(DAFA);
       await remove(user);
       await expectUnfiltered(total);
@@ -70,7 +70,7 @@ describe('Overview: an entity filter can be removed again', () => {
       const user = userEvent.setup();
       const api = renderApp(`/overview?entity=${DAFA}`);
       await overviewReady();
-      await waitFor(async () => expect(kpi('Contracts')).toBe(await totalOf(api, { entityId: DAFA })));
+      await waitFor(async () => expect(kpi('Documents')).toBe(await totalOf(api, { entityId: DAFA })));
       await remove(user);
       await expectUnfiltered(await totalOf(api));
     });
@@ -135,7 +135,7 @@ describe('Overview: an entity filter can be removed again', () => {
     await overviewReady();
     await user.selectOptions(entitySelect(), DAFA);
     await waitFor(() => expect(urlParams().get('entity')).toBe(DAFA));
-    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^Contracts/ }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: /^Documents/ }));
     await waitFor(() => expect(router.pathname).toBe('/contracts'));
     await waitFor(() => expect(urlParams().get('entity')).toBe(DAFA));
     expect(screen.getByRole('combobox', { name: 'Entity' })).toHaveValue(DAFA);
@@ -324,13 +324,13 @@ describe('Register column header filters (owner item B)', () => {
     await user.type(within(dialog).getByLabelText('From'), '2027-01-01');
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(urlParams().get('endFrom')).toBe('2027-01-01'));
-    await user.click(screen.getByRole('button', { name: 'Filter Contract' }));
-    const text = await screen.findByRole('dialog', { name: 'Filter Contract' });
+    await user.click(screen.getByRole('button', { name: 'Filter Document' }));
+    const text = await screen.findByRole('dialog', { name: 'Filter Document' });
     await user.type(within(text).getByLabelText('Title contains'), 'supply');
     await user.click(within(text).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(urlParams().get('title')).toBe('supply'));
-    await user.click(screen.getByRole('button', { name: 'Filter Contract (active)' }));
-    await user.click(within(await screen.findByRole('dialog', { name: 'Filter Contract' })).getByRole('button', { name: 'Clear' }));
+    await user.click(screen.getByRole('button', { name: 'Filter Document (active)' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Filter Document' })).getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(urlParams().get('title')).toBeNull());
     expect(urlParams().get('endFrom')).toBe('2027-01-01');
   });

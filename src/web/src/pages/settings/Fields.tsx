@@ -134,8 +134,8 @@ function FieldDialog({ item, all, onClose }: { item: CustomFieldDef | null; all:
           {(p) => <Select {...p} value={d.type} options={Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }))} onChange={(e) => setD({ ...d, type: e.target.value as CustomFieldType })} />}
         </Field>
         <ScopePicker
-          legend="Contract types"
-          allLabel="All contract types"
+          legend="Document types"
+          allLabel="All document types"
           items={lookups.contractTypes.filter((t) => t.isActive !== false || d.contractTypeIds.includes(t.id))}
           value={d.contractTypeIds}
           error={errors.contractTypeIds}
@@ -162,7 +162,7 @@ function FieldDialog({ item, all, onClose }: { item: CustomFieldDef | null; all:
           <div className="check-row">
             <label className="check">
               <input type="checkbox" checked={d.required} onChange={(e) => setD({ ...d, required: e.target.checked })} />
-              Required (new contracts and drafts)
+              Required (new documents and drafts)
             </label>
             <label className="check">
               <input type="checkbox" checked={d.showInRegister} onChange={(e) => setD({ ...d, showInRegister: e.target.checked })} />
@@ -297,7 +297,7 @@ export function FieldRulesAdmin() {
       <SectionHead title="Field rules" text="Per contract type: which standard fields are required on top of the usual ones, and the values New contract fills in when the type is chosen." action={<Button loading={save.isPending} onClick={() => save.mutate(rules)}>Save changes</Button>} />
       <div className="rules-layout">
         <Card clip className="rules-layout__nav">
-          <ul aria-label="Contract types">
+          <ul aria-label="Document types">
             {lookups.contractTypes.map((t) => (
               <li key={t.id}>
                 <button type="button" className={`rules-type${t.id === typeId ? ' rules-type--on' : ''}`} aria-current={t.id === typeId || undefined} onClick={() => setTypeId(t.id)}>

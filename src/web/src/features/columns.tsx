@@ -11,11 +11,11 @@ import { useMedia } from '../lib/media';
 import { SIDE_LABEL, SIDE_TONE } from '../lib/sides';
 
 export const COLUMN_LABELS: Record<string, string> = {
-  contract: 'Contract',
-  contractNo: 'Contract no.',
+  contract: 'Document',
+  contractNo: 'Document no.',
   counterparty: 'Counterparty',
   type: 'Type',
-  side: 'Contract category',
+  side: 'Document category',
   entity: 'Entity',
   department: 'Department',
   owner: 'Owner',
@@ -82,7 +82,7 @@ export function TagList({ tags, max = 3 }: { tags: TagRef[] | undefined; max?: n
 export function PersonLink({ id, name, initials, avatar }: { id: string | null | undefined; name: string; initials?: string; avatar?: boolean }) {
   if (!id) return <span>{name}</span>;
   return (
-    <Link to={`/people/${id}`} className="person-link" onClick={(e) => e.stopPropagation()} title={`Contracts of ${name}`}>
+    <Link to={`/people/${id}`} className="person-link" onClick={(e) => e.stopPropagation()} title={`Documents of ${name}`}>
       {avatar && initials ? <Avatar initials={initials} size="sm" /> : null}
       <span className="cell-clip">{name}</span>
     </Link>

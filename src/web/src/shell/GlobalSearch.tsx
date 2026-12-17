@@ -30,7 +30,7 @@ export function GlobalSearch() {
   const scope = useScope();
   const results = useQuery({ queryKey: [...qk.search(q), scope.entityIds], queryFn: () => api.search(q, scope.entityIds), enabled, staleTime: 30_000 });
   // The last option always opens the full search page (contracts, documents, people).
-  const all: SearchResult = { kind: 'Contract', id: '__all__', title: `See all results for "${text.trim()}"`, subtitle: 'Contracts, documents, people and counterparties' };
+  const all: SearchResult = { kind: 'Contract', id: '__all__', title: `See all results for "${text.trim()}"`, subtitle: 'Documents, uploaded files, people and counterparties' };
   const found = enabled ? (results.data ?? []) : [];
   const items = enabled && results.data ? [...found, all] : found;
 
@@ -72,7 +72,7 @@ export function GlobalSearch() {
   return (
     <div className="gsearch" ref={boxRef}>
       <label htmlFor={`${listId}-input`} className="sr-only">
-        Search contracts, documents and people
+        Search documents, files and people
       </label>
       <div className="gsearch__box">
         <Icon name="search" size={18} stroke={2} />
@@ -87,7 +87,7 @@ export function GlobalSearch() {
           aria-autocomplete="list"
           aria-activedescendant={showPop && items[activeIndex] ? `${listId}-${activeIndex}` : undefined}
           autoComplete="off"
-          placeholder="Search contracts, suppliers, documents"
+          placeholder="Search documents, suppliers, files"
           value={text}
           onChange={(e) => {
             setText(e.target.value);

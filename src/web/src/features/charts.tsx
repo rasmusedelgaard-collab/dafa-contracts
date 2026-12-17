@@ -146,7 +146,7 @@ export function Columns({ columns, label, onPick }: { columns: { key: string; la
 
 /** Score 0–100 as a bar with the number (data quality per entity). */
 export function ScoreList({ rows, onPick, label }: { rows: { key: string; label: string; score: number; detail: string }[]; onPick: (key: string) => void; label: string }) {
-  if (rows.length === 0) return <p className="secondary">No contracts in this selection.</p>;
+  if (rows.length === 0) return <p className="secondary">No documents in this selection.</p>;
   return (
     <ol className="blist" aria-label={label}>
       {rows.map((r) => (

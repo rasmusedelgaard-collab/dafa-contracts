@@ -202,7 +202,7 @@ export function NotificationsAdmin() {
           </Field>
         </Card>
         <Card pad className="stack" style={{ gap: 12 }}>
-          <h3 className="card-title">Reminder schedule per contract type</h3>
+          <h3 className="card-title">Reminder schedule per document type</h3>
           <p className="secondary" style={{ fontSize: 13 }}>Types without their own schedule use the general reminder settings.</p>
           {s.reminderSchedules.map((r, i) => (
             <div key={r.typeId} className="schedule-row">
@@ -321,15 +321,15 @@ export function JobsAdmin() {
 const DQ_LABEL: Record<string, string> = {
   noticePeriodDays: 'Notice period',
   contractValue: 'Contract value',
-  signedDate: 'Signed date (live contracts)',
+  signedDate: 'Signed date (live documents)',
   changeOfControl: 'Change of control answered',
-  signedDocument: 'Signed main document (live contracts)',
+  signedDocument: 'Signed main document (live documents)',
   endDate: 'End date (open-ended counts as missing)',
   responsibleId: 'Responsible person',
   paymentTerms: 'Payment terms',
   governingLaw: 'Governing law',
 };
-const ROLE_LABEL: Record<Role, string> = { Admin: 'Administrators', Approver: 'Approvers', ContractOwner: 'Contract owners', Reader: 'Readers' };
+const ROLE_LABEL: Record<Role, string> = { Admin: 'Administrators', Approver: 'Approvers', ContractOwner: 'Document owners', Reader: 'Readers' };
 
 export function GeneralAdmin() {
   const api = useApi();
@@ -371,7 +371,7 @@ export function GeneralAdmin() {
             {(p) => <Select {...p} value={s.dateFormat} options={['d MMM yyyy', 'dd-MM-yyyy', 'dd.MM.yyyy', 'yyyy-MM-dd', 'MM/dd/yyyy'].map((x) => ({ value: x, label: x }))} onChange={(e) => setS({ ...s, dateFormat: e.target.value as AppSettings['dateFormat'] })} />}
           </Field>
           <Field label="Who may create counterparties" hint="In the counterparty picker of New contract and Edit details.">
-            {(p) => <Select {...p} value={s.counterpartyCreation ?? 'AdminOnly'} options={[{ value: 'AdminOnly', label: 'Administrators only' }, { value: 'ContractOwners', label: 'Contract owners and administrators' }, { value: 'AllUsers', label: 'Everyone' }]} onChange={(e) => setS({ ...s, counterpartyCreation: e.target.value as AppSettings['counterpartyCreation'] })} />}
+            {(p) => <Select {...p} value={s.counterpartyCreation ?? 'AdminOnly'} options={[{ value: 'AdminOnly', label: 'Administrators only' }, { value: 'ContractOwners', label: 'Document owners and administrators' }, { value: 'AllUsers', label: 'Everyone' }]} onChange={(e) => setS({ ...s, counterpartyCreation: e.target.value as AppSettings['counterpartyCreation'] })} />}
           </Field>
           <Field label="Number format">
             {(p) => <Select {...p} value={s.numberFormat} options={[{ value: 'en-GB', label: '1,250,000.50' }, { value: 'da-DK', label: '1.250.000,50' }, { value: 'de-DE', label: '1.250.000,50 (German)' }, { value: 'en-US', label: '1,250,000.50 (US)' }]} onChange={(e) => setS({ ...s, numberFormat: e.target.value as AppSettings['numberFormat'] })} />}
@@ -397,7 +397,7 @@ export function GeneralAdmin() {
           </label>
           <label className="check">
             <input type="checkbox" checked={s.features.templates} onChange={(e) => setS({ ...s, features: { ...s.features, templates: e.target.checked } })} />
-            Start new contracts from Word templates
+            Start new documents from Word templates
           </label>
           {/* Review finding L2: the API derives this from the e-signature provider; it cannot be set here. */}
           <p className="secondary" style={{ fontSize: 13 }} aria-label="E-signature">

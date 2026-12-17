@@ -158,7 +158,7 @@ export function Renewals() {
             text={scope.entityIds.length ? 'No active contract in the selected legal entity has a notice deadline in this period. Choose "All entities" in the top bar to see the rest.' : 'Active contracts with an end date and a notice period show up here when their deadline comes within 12 months.'}
             action={
               <ButtonLink to="/contracts" variant="secondary" size="md">
-                Browse contracts
+                Browse documents
               </ButtonLink>
             }
           />
@@ -186,7 +186,7 @@ export function Renewals() {
 
           <Timeline items={items} today={today} grouping={grouping} selectedId={selected.id} onSelect={setSelectedId} />
 
-          <section className="selected-card" aria-label="Selected contract" aria-live="polite">
+          <section className="selected-card" aria-label="Selected document" aria-live="polite">
             <div className="selected-card__days">
               <span className="selected-card__n">{Math.abs(selected.daysToNotice)}</span>
               <span className="selected-card__unit">
@@ -211,7 +211,7 @@ export function Renewals() {
                 </Button>
               ) : null}
               <ButtonLink variant="on-dark" to={`/contracts/${selected.id}`}>
-                Open contract
+                Open document
               </ButtonLink>
             </div>
           </section>
@@ -247,9 +247,9 @@ export function Renewals() {
                         <span className="rlist__btn-long">Decide on renewal</span>
                       </Button>
                     ) : (
-                      <ButtonLink size="sm" variant="secondary" className="rlist__btn rlist__btn--open" to={`/contracts/${i.id}`} aria-label={`Open contract: ${i.title}`}>
+                      <ButtonLink size="sm" variant="secondary" className="rlist__btn rlist__btn--open" to={`/contracts/${i.id}`} aria-label={`Open document: ${i.title}`}>
                         <span className="rlist__btn-short">Open</span>
-                        <span className="rlist__btn-long">Open contract</span>
+                        <span className="rlist__btn-long">Open document</span>
                       </ButtonLink>
                     )}
                   </li>

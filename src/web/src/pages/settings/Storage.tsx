@@ -148,7 +148,7 @@ export function AccessMappingAdmin() {
                 { key: 's', header: 'Site', render: (r) => (r.siteUrl ? <span className="cell-clip mono caption" title={r.siteUrl}>{r.siteUrl.replace(/^https:\/\//, '')}</span> : <Pill tone="red" small>No site</Pill>) },
                 { key: 'l', header: 'Library', render: (r) => r.library ?? <Pill tone="amber" small>No library</Pill> },
                 { key: 'g', header: 'Groups', render: (r) => [r.entityGroupName, r.departmentGroupName].filter(Boolean).join(' · ') || <span className="caption">None</span> },
-                { key: 'c', header: 'Contracts', className: 'num', render: (r) => r.contractCount },
+                { key: 'c', header: 'Documents', className: 'num', render: (r) => r.contractCount },
                 { key: 'w', header: 'Warnings', render: (r) => (r.warnings.length ? <span className="caption fg-amber">{r.warnings.join('; ')}</span> : <span className="caption">–</span>) },
               ]}
             />
@@ -247,7 +247,7 @@ export function StorageHealthAdmin() {
             rowKey={(i) => `${i.kind}:${i.path}:${i.documentId ?? ''}`}
             columns={[
               { key: 'k', header: 'Finding', render: (i) => KIND_LABEL[i.kind] },
-              { key: 'c', header: 'Contract', render: (i) => i.contractNo ?? '–' },
+              { key: 'c', header: 'Document', render: (i) => i.contractNo ?? '–' },
               { key: 'p', header: 'Path', render: (i) => <span className="cell-clip mono caption" title={i.path}>{i.path}</span> },
               { key: 'd', header: 'Detail', render: (i) => i.detail },
             ]}

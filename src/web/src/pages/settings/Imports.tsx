@@ -12,7 +12,7 @@ import { SectionHead } from './common';
 
 const KINDS: { value: ImportKind; label: string }[] = [
   { value: 'counterparties', label: 'Counterparties' },
-  { value: 'contracts', label: 'Contracts' },
+  { value: 'contracts', label: 'Documents' },
   { value: 'users', label: 'Users' },
   { value: 'payment-terms', label: 'Payment terms' },
 ];
@@ -178,8 +178,8 @@ export function ImportWizard({ kind }: { kind: ImportKind }) {
           <div className="form-grid form-grid--flat">
             <Field label="Existing records">{(p) => <Select {...p} value={options.mode} options={MODES} onChange={(e) => setOptions({ ...options, mode: e.target.value as ImportOptions['mode'] })} />}</Field>
             {kind === 'contracts' ? (
-              <Field label="Create contracts as" hint="Active records skip approval; use this for contracts that are already signed.">
-                {(p) => <Select {...p} value={options.contractStatus ?? 'Active'} options={[{ value: 'Active', label: 'Active contracts (already signed)' }, { value: 'Draft', label: 'Drafts' }]} onChange={(e) => setOptions({ ...options, contractStatus: e.target.value as 'Active' | 'Draft' })} />}
+              <Field label="Create documents as" hint="Active records skip approval; use this for contracts that are already signed.">
+                {(p) => <Select {...p} value={options.contractStatus ?? 'Active'} options={[{ value: 'Active', label: 'Active documents (already signed)' }, { value: 'Draft', label: 'Drafts' }]} onChange={(e) => setOptions({ ...options, contractStatus: e.target.value as 'Active' | 'Draft' })} />}
               </Field>
             ) : null}
             <Field label="Dates in the file">

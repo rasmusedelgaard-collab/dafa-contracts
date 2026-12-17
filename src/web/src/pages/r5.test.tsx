@@ -154,8 +154,8 @@ describe('picker dropdowns are rendered in a portal (item 4)', () => {
   it('in a dialog the list is outside the scrolling body and the picker, fixed-positioned, and still inside the dialog', async () => {
     const user = userEvent.setup();
     renderApp('/settings/users', USER.pet);
-    await user.click((await screen.findAllByRole('button', { name: /Reassign contracts/ }))[0]!);
-    const dialog = await screen.findByRole('dialog', { name: 'Reassign contracts' });
+    await user.click((await screen.findAllByRole('button', { name: /Reassign documents/ }))[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Reassign documents' });
     const to = within(dialog).getAllByRole('combobox')[1]!;
     // Focus alone does not open a list over the form.
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -181,7 +181,7 @@ describe('picker dropdowns are rendered in a portal (item 4)', () => {
     expect(await screen.findByRole('listbox')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'Reassign contracts' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Reassign documents' })).toBeInTheDocument();
   });
 
   it('outside a dialog the list is a child of the body, so a card or table cannot clip it', async () => {

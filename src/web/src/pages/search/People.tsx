@@ -63,7 +63,7 @@ export function PersonPage() {
         <Avatar initials={d.person.initials} size="lg" solid />
         <div className="record-head__text">
           <div className="row-flex" style={{ gap: 10 }}>
-            <h1 className="record-title">Contracts of {d.person.name}</h1>
+            <h1 className="record-title">Documents of {d.person.name}</h1>
             {!d.person.isActive ? <Pill tone="gray">Inactive</Pill> : null}
           </div>
           <span className="page-sub">{[d.person.title?.split(' · ')[0], ...d.person.departmentNames, d.person.email].filter(Boolean).join(' · ')}</span>
@@ -75,11 +75,11 @@ export function PersonPage() {
         </div>
       </header>
       <div className="kpis kpis--5">
-        <KpiTile label="Contracts" value={d.counts.total} sub={`${d.counts.active} active`} />
+        <KpiTile label="Documents" value={d.counts.total} sub={`${d.counts.active} active`} />
         <KpiTile label="As owner" value={d.counts.owner} onClick={() => setRole('Owner')} active={role === 'Owner'} />
         <KpiTile label="As delegate" value={d.counts.delegate} onClick={() => setRole('Delegate')} active={role === 'Delegate'} />
         <KpiTile label="As responsible" value={d.counts.responsible} onClick={() => setRole('Responsible')} active={role === 'Responsible'} />
-        <KpiTile label="Annual value" value={dkk(d.annualValueDkk)} sub="Active contracts" />
+        <KpiTile label="Annual value" value={dkk(d.annualValueDkk)} sub="Active documents" />
       </div>
       <Card clip className="register-card">
         <div className="card-list-head card-list-head--row">
@@ -87,7 +87,7 @@ export function PersonPage() {
           <div className="spacer" />
           <Segmented ariaLabel="Role" size="sm" options={[{ value: 'all', label: 'All' }, { value: 'Owner', label: 'Owner' }, { value: 'Delegate', label: 'Delegate' }, { value: 'Responsible', label: 'Responsible' }]} value={role} onChange={setRole} />
         </div>
-        {rows.length === 0 ? <EmptyState compact title="No contracts you can see" text="Only contracts you have access to are listed." /> : <Table fixed caption={`Contracts of ${d.person.name}`} columns={columns} rows={rows} rowKey={(r) => r.id} />}
+        {rows.length === 0 ? <EmptyState compact title="No documents you can see" text="Only contracts you have access to are listed." /> : <Table fixed caption={`Documents of ${d.person.name}`} columns={columns} rows={rows} rowKey={(r) => r.id} />}
       </Card>
       <p className="caption">Only contracts you have access to are listed.</p>
     </div>
@@ -163,8 +163,8 @@ export function CounterpartyPage() {
         </div>
       </header>
       <div className="kpis kpis--5">
-        <KpiTile label="Contracts" value={d.summary.contracts} sub={`${d.summary.live} live`} />
-        <KpiTile label="Annual value" value={dkk(d.summary.annualValueDkk)} sub="Live contracts" />
+        <KpiTile label="Documents" value={d.summary.contracts} sub={`${d.summary.live} live`} />
+        <KpiTile label="Annual value" value={dkk(d.summary.annualValueDkk)} sub="Live documents" />
         <KpiTile label="Total value" value={dkk(d.summary.totalValueDkk)} />
         <KpiTile label="Auto-renewing" value={d.summary.autoRenewing} />
         <KpiTile label="Next notice deadline" value={d.summary.nextNoticeDeadline ? formatDate(d.summary.nextNoticeDeadline) : '–'} />
@@ -172,11 +172,11 @@ export function CounterpartyPage() {
       <div className="split">
         <Card clip className="split__main split__main--wide register-card">
           <div className="card-list-head card-list-head--row">
-            <h2 className="card-title">Contracts</h2>
+            <h2 className="card-title">Documents</h2>
             {sides.length > 1 || side !== 'All' ? (
               <Segmented<ContractSide | 'All'>
                 size="sm"
-                ariaLabel="Show contracts"
+                ariaLabel="Show documents"
                 value={side}
                 onChange={setSide}
                 options={[{ value: 'All', label: 'All' }, ...(['Sell', 'Buy', 'Neutral'] as ContractSide[]).filter((s) => sides.includes(s) || s === side).map((s) => ({ value: s, label: SIDE_LABEL[s] }))]}
@@ -184,9 +184,9 @@ export function CounterpartyPage() {
             ) : null}
           </div>
           {shown.length === 0 ? (
-            <EmptyState compact title={d.contracts.length === 0 ? 'No contracts you can see' : `No contracts under ${SIDE_LABEL[side as ContractSide]} you can see`} />
+            <EmptyState compact title={d.contracts.length === 0 ? 'No documents you can see' : `No contracts under ${SIDE_LABEL[side as ContractSide]} you can see`} />
           ) : (
-            <Table fixed caption="Contracts" columns={columns} rows={shown} rowKey={(r) => r.id} />
+            <Table fixed caption="Documents" columns={columns} rows={shown} rowKey={(r) => r.id} />
           )}
         </Card>
         <aside className="split__aside">

@@ -34,7 +34,7 @@ const SECTIONS: { id: string; label: string; group: string; render: () => ReactN
     </>
   ) },
   { id: 'access-mapping', label: 'Access mapping', group: 'Organization', render: () => <AccessMappingAdmin /> },
-  { id: 'contract-types', label: 'Contract types', group: 'Organization', render: () => <ContractTypes /> },
+  { id: 'contract-types', label: 'Document types', group: 'Organization', render: () => <ContractTypes /> },
   { id: 'users', label: 'Users and access', group: 'Organization', render: () => <UsersAdmin /> },
   { id: 'currencies', label: 'Currencies', group: 'Organization', render: () => <CurrenciesAdmin /> },
   { id: 'tags', label: 'Tags', group: 'Organization', render: () => <TagsAdmin /> },
@@ -79,7 +79,7 @@ function RunJobs() {
     mutationFn: () => api.admin.runJobs(),
     onSuccess: async (r) => {
       await Promise.all([invalidate(), client.invalidateQueries({ queryKey: ['admin'] })]);
-      toast.show(`Jobs run: ${plural(r.remindersCreated, 'reminder')}, ${plural(r.escalations, 'escalation')}, ${plural(r.obligationReminders, 'task and obligation reminder')}, ${plural(r.annualReviewReminders ?? 0, 'annual review reminder')}, ${plural(r.contractsExpired, 'contract')} expired`);
+      toast.show(`Jobs run: ${plural(r.remindersCreated, 'reminder')}, ${plural(r.escalations, 'escalation')}, ${plural(r.obligationReminders, 'task and obligation reminder')}, ${plural(r.annualReviewReminders ?? 0, 'annual review reminder')}, ${plural(r.contractsExpired, 'document')} expired`);
     },
     onError: (e) => toast.error(e, 'The jobs could not be run. Try again.'),
   });

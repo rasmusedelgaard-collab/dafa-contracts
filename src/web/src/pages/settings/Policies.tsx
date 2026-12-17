@@ -215,7 +215,7 @@ function RetentionTable({ rules }: { rules: RetentionRule[] }) {
   return (
     <>
       <Card clip>
-        <ul aria-label="Retention by contract type">
+        <ul aria-label="Retention by document type">
           {lookups.contractTypes.map((t, i) => {
             const d = draftOf(t.id);
             const e = errors[t.id] ?? {};

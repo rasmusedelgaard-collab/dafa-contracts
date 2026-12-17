@@ -29,7 +29,7 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
     mutationFn: () => exportSelected(api, ids, ['contract', 'contractNo', 'counterparty', 'entity', 'department', 'owner', 'notice', 'end', 'annualValue', 'totalValue', 'status', 'tags']),
     onSuccess: (f) => {
       saveBlob(f.blob, f.fileName);
-      toast.show(`${plural(ids.length, 'contract')} exported`);
+      toast.show(`${plural(ids.length, 'document')} exported`);
     },
     onError: (e) => toast.error(e),
   });
@@ -40,7 +40,7 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
       setAction(null);
       if (r.failed.length) setResult(r);
       else {
-        toast.show(`Done for ${plural(r.succeeded, 'contract')}`);
+        toast.show(`Done for ${plural(r.succeeded, 'document')}`);
         onClear();
       }
     },
@@ -61,8 +61,8 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
   const title = action === 'tag' ? 'Add a tag' : action === 'untag' ? 'Remove a tag' : action === 'reassign' ? 'Reassign' : 'Request data completion';
 
   return (
-    <div className="bulkbar" role="region" aria-label="Selected contracts">
-      <strong>{plural(ids.length, 'contract')} selected</strong>
+    <div className="bulkbar" role="region" aria-label="Selected documents">
+      <strong>{plural(ids.length, 'document')} selected</strong>
       <div className="bulkbar__actions">
         <Button variant="on-dark" size="sm" icon="download" loading={exportSel.isPending} onClick={() => exportSel.mutate()}>
           Export selected
@@ -92,7 +92,7 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
       {action ? (
         <Modal
           title={title}
-          subtitle={`${plural(ids.length, 'selected contract')}. Contracts you may not change are skipped and listed afterwards.`}
+          subtitle={`${plural(ids.length, 'selected document')}. Contracts you may not change are skipped and listed afterwards.`}
           onClose={() => setAction(null)}
           onSubmit={submit}
           footer={
@@ -144,8 +144,8 @@ export function BulkBar({ ids, onClear }: { ids: string[]; onClear: () => void }
       ) : null}
       {result ? (
         <Modal
-          title={`Done for ${plural(result.succeeded, 'contract')}`}
-          subtitle={`${plural(result.failed.length, 'contract')} could not be changed.`}
+          title={`Done for ${plural(result.succeeded, 'document')}`}
+          subtitle={`${plural(result.failed.length, 'document')} could not be changed.`}
           onClose={() => {
             setResult(null);
             onClear();

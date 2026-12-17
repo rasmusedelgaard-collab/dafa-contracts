@@ -24,7 +24,7 @@ export function TemplateChooser({ disabled, onPick }: { disabled?: boolean; onPi
   const uncategorised = all.some((t) => !t.categoryId);
   const typeNames = (t: Template) => {
     const ids = t.typeIds?.length ? t.typeIds : t.typeId ? [t.typeId] : [];
-    return ids.length ? ids.map((id) => lookups.contractTypes.find((x) => x.id === id)?.name ?? '').filter(Boolean).join(', ') : 'Any contract type';
+    return ids.length ? ids.map((id) => lookups.contractTypes.find((x) => x.id === id)?.name ?? '').filter(Boolean).join(', ') : 'Any document type';
   };
 
   if (templates.isLoading)

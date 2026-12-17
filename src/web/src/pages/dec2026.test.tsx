@@ -54,10 +54,10 @@ describe('Custom field scope: contract types and departments', () => {
     await user.click(await screen.findByRole('button', { name: 'Add field' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add field' });
     await user.type(within(dialog).getByLabelText('Label'), 'Asset tag');
-    const types = within(dialog).getByRole('group', { name: 'Contract types' });
+    const types = within(dialog).getByRole('group', { name: 'Document types' });
     const typeNames = api.db.contractTypes.slice(0, 2).map((t) => t.name);
     for (const name of typeNames) await user.click(within(types).getByRole('checkbox', { name }));
-    expect(within(types).getByRole('checkbox', { name: 'All contract types' })).not.toBeChecked();
+    expect(within(types).getByRole('checkbox', { name: 'All document types' })).not.toBeChecked();
     const departments = within(dialog).getByRole('group', { name: 'Departments' });
     await user.click(within(departments).getByRole('checkbox', { name: 'IT' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save field' }));

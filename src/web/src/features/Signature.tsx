@@ -176,7 +176,7 @@ export function SendForSignatureDialog({ c, onClose }: { c: ContractDetail; onCl
         <div className="stack" style={{ gap: 16 }}>
           <fieldset className="fieldset">
             <legend className="field__label">Documents to sign</legend>
-            {sendable.length === 0 ? <p className="caption">Upload the contract document first.</p> : null}
+            {sendable.length === 0 ? <p className="caption">Upload the document first.</p> : null}
             <div className="stack" style={{ gap: 6, marginTop: 6 }}>
               {sendable.map((d) => (
                 <label key={d.id} className="check">
