@@ -59,6 +59,9 @@ public static class AppSettingsStore
         return settings;
     }
 
+    /// <summary>The app's name before the rename to DAFADocs.</summary>
+    public const string LegacyAppName = "DAFA Contracts";
+
     private static async Task<AppSettingsDto> LoadStoredAsync(IAppDbContext db, CancellationToken cancellationToken)
     {
         var row = await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == Key, cancellationToken);
@@ -74,7 +77,9 @@ public static class AppSettingsStore
             {
                 return settings;
             }
-            if (!string.IsNullOrWhiteSpace(stored.AppName)) settings.AppName = stored.AppName;
+            // The app was renamed from "DAFA Contracts" to "DAFADocs" (Dec 2026). A stored name that is
+            // still the old default is treated as unset, so existing installations pick up the new name.
+            if (!string.IsNullOrWhiteSpace(stored.AppName) && !string.Equals(stored.AppName.Trim(), LegacyAppName, StringComparison.OrdinalIgnoreCase)) settings.AppName = stored.AppName;
             if (DateFormats.Contains(stored.DateFormat)) settings.DateFormat = stored.DateFormat;
             if (NumberFormats.Contains(stored.NumberFormat)) settings.NumberFormat = stored.NumberFormat;
             foreach (var pair in stored.LandingPageByRole ?? new Dictionary<string, string>())
@@ -322,7 +327,7 @@ public static class NotificationCatalog
         ["contract.counterparty"] = "Nordic Polymer Compounds AB",
         ["recipient.name"] = "Jonas Berg",
         ["actor.name"] = "Mette Holm",
-        ["app.name"] = "DAFA Contracts",
+        ["app.name"] = "DAFADocs",
         ["deadline"] = "1 Mar 2027",
         ["days"] = "45",
         ["step.role"] = "Department head",

@@ -432,7 +432,7 @@ function ApprovalsTab({ c, onSubmit, submitting }: { c: ContractDetail; onSubmit
             <EmptyState
               icon="check"
               title={c.status === 'Draft' ? 'Not submitted yet' : 'No approval on record'}
-              text={c.status === 'Draft' ? 'The approval route is set by the rules in Settings from the legal entity, contract type, department and value.' : 'This contract was registered without an approval in DAFA Contracts, for example because it was imported.'}
+              text={c.status === 'Draft' ? 'The approval route is set by the rules in Settings from the legal entity, contract type, department and value.' : 'This contract was registered without an approval in DAFADocs, for example because it was imported.'}
               action={c.status === 'Draft' && c.canEdit ? <Button size="md" loading={submitting} onClick={onSubmit}>Submit for approval</Button> : undefined}
             />
           ) : (

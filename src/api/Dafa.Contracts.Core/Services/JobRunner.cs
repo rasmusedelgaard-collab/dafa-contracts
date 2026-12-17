@@ -308,7 +308,7 @@ public class DigestService
                 continue;
             }
             var body = new System.Text.StringBuilder();
-            body.AppendLine("Your " + (frequency == "Daily" ? "daily" : "weekly") + " summary from DAFA Contracts.");
+            body.AppendLine("Your " + (frequency == "Daily" ? "daily" : "weekly") + " summary from DAFADocs.");
             if (deadlines.Count > 0)
             {
                 body.AppendLine();
@@ -321,7 +321,7 @@ public class DigestService
             if (waiting > 0) body.AppendLine().AppendLine(waiting + " approval" + (waiting == 1 ? " is" : "s are") + " waiting for you.");
             if (changes > 0) body.AppendLine().AppendLine(changes + " watched contract" + (changes == 1 ? " was" : "s were") + " changed.");
             if (unread > 0) body.AppendLine().AppendLine(unread + " unread notification" + (unread == 1 ? "" : "s") + ".");
-            await _notifier.SendAsync(new Notification(userId, "Digest", "Your DAFA Contracts summary", body.ToString(), null), cancellationToken);
+            await _notifier.SendAsync(new Notification(userId, "Digest", "Your DAFADocs summary", body.ToString(), null), cancellationToken);
             if (preference is null)
             {
                 preference = new UserPreference { UserId = userId, UpdatedAt = now };

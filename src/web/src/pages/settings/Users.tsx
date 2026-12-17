@@ -51,7 +51,7 @@ function UserDialog({ user, onClose }: { user: AdminUser | null; onClose: () => 
     <Modal
       wide
       title={user ? user.name : 'Add user'}
-      subtitle={user ? `${SOURCE[user.source] ?? user.source}${user.lastSignInAt ? ` · last signed in ${formatDateTime(user.lastSignInAt)}` : ''}${user.syncedFields.length ? '. Fields from Entra ID are read-only here; roles and memberships are managed in DAFA Contracts.' : ''}` : 'With Entra ID sign-in the account is linked by e-mail at the first sign-in.'}
+      subtitle={user ? `${SOURCE[user.source] ?? user.source}${user.lastSignInAt ? ` · last signed in ${formatDateTime(user.lastSignInAt)}` : ''}${user.syncedFields.length ? '. Fields from Entra ID are read-only here; roles and memberships are managed in DAFADocs.' : ''}` : 'With Entra ID sign-in the account is linked by e-mail at the first sign-in.'}
       onClose={onClose}
       onSubmit={() => save.mutate()}
       footer={

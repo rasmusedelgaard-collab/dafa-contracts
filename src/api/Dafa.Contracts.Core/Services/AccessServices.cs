@@ -276,7 +276,7 @@ public class AuditService
                 ["contract.url"] = "/contracts/" + contract.Id,
                 ["contract.entity"] = "",
                 ["actor.name"] = actor,
-                ["app.name"] = "DAFA Contracts",
+                ["app.name"] = "DAFADocs",
                 ["comment"] = text
             };
             var preferences = _db.UserPreferences.AsNoTracking().Where(p => watchers.Contains(p.UserId)).ToList();

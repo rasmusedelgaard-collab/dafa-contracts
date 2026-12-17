@@ -135,7 +135,7 @@ export function useLookupsQuery(enabled: boolean) {
 }
 
 const EMPTY_CONFIG: AppConfig = {
-  appName: 'DAFA Contracts',
+  appName: 'DAFADocs',
   dateFormat: 'd MMM yyyy',
   numberFormat: 'en-GB',
   features: { aiSuggestions: true, templates: true, eSign: false },

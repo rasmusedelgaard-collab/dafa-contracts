@@ -1,4 +1,4 @@
-// DAFA Contracts - production skeleton for Azure.
+// DAFADocs - production skeleton for Azure.
 //
 // STATUS: NOT DEPLOYED. This template has been compiled (CI job "infra") but never run against
 // a subscription. Review SKUs, names, networking and region availability before first use.

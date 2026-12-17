@@ -696,7 +696,7 @@ public class ApprovalService
     {
         var culture = CultureInfo.InvariantCulture;
         var text = new StringBuilder();
-        text.AppendLine("DAFA Contracts - approval log");
+        text.AppendLine("DAFADocs - approval log");
         text.AppendLine("=============================");
         text.AppendLine("Contract:      " + contract.ContractNo + " - " + contract.Title);
         text.AppendLine("Counterparty:  " + contract.CounterpartyName);

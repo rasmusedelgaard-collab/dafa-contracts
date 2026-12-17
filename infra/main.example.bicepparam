@@ -10,7 +10,7 @@ param workloadName = 'dafacontracts'
 param sqlAdminGroupName = 'sg-dafa-contracts-sql-admins'
 param sqlAdminGroupObjectId = '00000000-0000-0000-0000-000000000000'
 
-// Application (client) ID of the "DAFA Contracts" app registration.
+// Application (client) ID of the "DAFADocs" app registration.
 param entraClientId = '00000000-0000-0000-0000-000000000000'
 
 param appServiceSkuName = 'P0v3'

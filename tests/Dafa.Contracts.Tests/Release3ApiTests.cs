@@ -243,7 +243,7 @@ public class Release3ApiTests : IClassFixture<ApiFactory>
     {
         var newcomer = await _factory.LoginAsync("nina");
         var config = await newcomer.GetFromJsonAsync<JsonElement>("/api/app-config");
-        Assert.Equal("DAFA Contracts", config.GetProperty("appName").GetString());
+        Assert.Equal("DAFADocs", config.GetProperty("appName").GetString());
         Assert.False(config.GetProperty("canExportDataRoom").GetBoolean());
         Assert.True(config.GetProperty("rates").GetProperty("DKK").GetDecimal() == 1m);
 

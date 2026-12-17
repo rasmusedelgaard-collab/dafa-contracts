@@ -13,7 +13,7 @@
       box.style.cssText = 'max-width:460px;margin:15vh auto;padding:24px;font:16px/1.5 -apple-system,system-ui,sans-serif';
       var title = document.createElement('h1');
       title.style.cssText = 'font-size:20px;margin:0 0 8px';
-      title.appendChild(document.createTextNode('DAFA Contracts could not start in this browser'));
+      title.appendChild(document.createTextNode('DAFADocs could not start in this browser'));
       var text = document.createElement('p');
       text.appendChild(document.createTextNode('Reload the page. If it keeps happening, update the browser or try another one, and tell us this message: ' + detail));
       box.appendChild(title);

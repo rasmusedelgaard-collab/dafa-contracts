@@ -201,7 +201,7 @@ describe('M6: a signed-in account without access (Entra)', () => {
     const api: Api = { ...mock, getDevConfig: () => Promise.resolve({ authMode: 'Entra', accessCodeRequired: false }), getMe: () => Promise.reject(new ApiError({ title: 'Forbidden', status: 403 })) };
     renderWith(api, '/contracts');
     expect(await screen.findByText(NO_ACCESS_MESSAGE)).toBeInTheDocument();
-    expect(NO_ACCESS_MESSAGE).toBe('Your account does not have access to DAFA Contracts. Contact an administrator.');
+    expect(NO_ACCESS_MESSAGE).toBe('Your account does not have access to DAFADocs. Contact an administrator.');
     expect(screen.queryByText(/could not start/)).not.toBeInTheDocument();
     expect(redirect).not.toHaveBeenCalled();
   });

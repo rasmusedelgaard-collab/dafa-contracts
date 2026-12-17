@@ -692,7 +692,7 @@ async function journeyR4(browser, baseUrl, width, height) {
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="32"><rect width="32" height="32" rx="8" fill="#c0392b"/><text x="40" y="22" font-size="16">E2E logo</text></svg>';
       await page.getByLabel('Upload logo', { exact: true }).setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) });
       await page.getByText('Logo saved').waitFor();
-      const img = page.getByRole('navigation', { name: 'Main' }).getByRole('img', { name: 'DAFA Contracts' });
+      const img = page.getByRole('navigation', { name: 'Main' }).getByRole('img', { name: 'DAFADocs' });
       await img.waitFor();
       const box = await img.boundingBox();
       check(box && box.height <= 40.5, `The logo is ${box?.height}px high, expected at most 40.`);

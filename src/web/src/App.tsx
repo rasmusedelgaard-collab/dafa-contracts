@@ -31,7 +31,7 @@ const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => 
 
 function Splash() {
   return (
-    <div className="center-page" role="status" aria-label="Loading DAFA Contracts">
+    <div className="center-page" role="status" aria-label="Loading DAFADocs">
       <div className="stack" style={{ gap: 14, alignItems: 'center' }}>
         <span className="brand__mark" aria-hidden="true">
           <Icon name="doc" size={18} />
@@ -70,7 +70,7 @@ function EntraSignIn() {
     <SignInCard title={signedOut ? 'You are signed out' : looping ? 'Sign-in did not complete' : 'Signing you in'}>
       {signedOut ? (
         <>
-          <p className="secondary">You have signed out of DAFA Contracts.</p>
+          <p className="secondary">You have signed out of DAFADocs.</p>
           <a className="btn btn--block" href={url}>
             Sign in with your DAFA account
           </a>
@@ -292,7 +292,7 @@ function StartError({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
     <div className="center-page">
       <Card className="center-card">
-        <ErrorState title="DAFA Contracts could not start" text={text} onRetry={onRetry} />
+        <ErrorState title="DAFADocs could not start" text={text} onRetry={onRetry} />
       </Card>
     </div>
   );
@@ -352,7 +352,7 @@ export function App() {
               <Route path="/search" element={<Search />} />
               <Route path="/people/:id" element={<PersonPage />} />
               <Route path="/counterparties/:id" element={<CounterpartyPage />} />
-              {/* Deep link from the CRM ("Open in DAFA Contracts"). */}
+              {/* Deep link from the CRM ("Open in DAFADocs"). */}
               <Route path="/customers/by-erp/:erpId" element={<CustomerByErp />} />
               <Route path="/preferences" element={<Preferences />} />
               <Route path="/team-cover" element={<TeamCoverPage />} />

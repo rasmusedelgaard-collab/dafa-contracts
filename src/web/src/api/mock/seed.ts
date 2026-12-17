@@ -420,7 +420,7 @@ function createBaseSeed(today: string): BaseDb {
       addDoc(id, `${s.t} – draft.pdf`, 'Main', 1, s.own, createdAt, 180_000 + i * 9_100);
     } else {
       // Only the flagship contract has its approval on record here (below); the rest were approved before they were imported.
-      if (approvedAt) log(approvedAt, null, 'ApprovalCompleted', id, s.no ? 'Approved by all approvers' : 'Registered as approved (approval on file outside DAFA Contracts)');
+      if (approvedAt) log(approvedAt, null, 'ApprovalCompleted', id, s.no ? 'Approved by all approvers' : 'Registered as approved (approval on file outside DAFADocs)');
       if (signedDate && !missingImport) log(signedDate, s.own, 'ContractSigned', id, 'Marked as signed by both parties');
       // Imported contracts with missing data have no signed copy on file (due-diligence gap).
       if (!missingImport && !NO_SIGNED_COPY.has(s.t)) addDoc(id, `${s.t} – signed.pdf`, 'Main', 1 + (i % 3), s.own, signedDate ?? createdAt, 420_000 + i * 31_700);

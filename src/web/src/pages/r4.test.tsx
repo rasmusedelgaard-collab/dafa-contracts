@@ -84,7 +84,7 @@ describe('Logo (owner item F)', () => {
     await user.upload(input, new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'logo.svg', { type: 'image/svg+xml' }));
     expect(await screen.findByText('Logo saved')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    await waitFor(() => expect(within(nav).getByRole('img', { name: 'DAFA Contracts' })).toHaveAttribute('src', expect.stringMatching(/^data:image\/svg\+xml/)));
+    await waitFor(() => expect(within(nav).getByRole('img', { name: 'DAFADocs' })).toHaveAttribute('src', expect.stringMatching(/^data:image\/svg\+xml/)));
     expect(nav.querySelector('svg.brand-inline')).toBeNull();
   });
 

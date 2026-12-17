@@ -31,7 +31,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
           <Card>
             <div className="empty" role="alert">
               <h2 className="h2">A new version is available</h2>
-              <p className="secondary">DAFA Contracts was updated while this page was open. Reload to continue.</p>
+              <p className="secondary">DAFADocs was updated while this page was open. Reload to continue.</p>
               <Button onClick={() => window.location.reload()}>Reload</Button>
             </div>
           </Card>
