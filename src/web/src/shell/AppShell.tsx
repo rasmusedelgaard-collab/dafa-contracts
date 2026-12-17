@@ -94,8 +94,8 @@ function TopBar({ onUser }: { onUser: () => void }) {
       {/* Pages add their own actions here, beside "New contract" (the register's Export). */}
       <div id="topbar-actions" className="topbar__actions" />
       {permissions(me).canCreate ? (
-        <ButtonLink to="/contracts/new" icon="plus" aria-label="New contract">
-          <span>New contract</span>
+        <ButtonLink to="/contracts/new" icon="plus" aria-label="New document">
+          <span>New document</span>
         </ButtonLink>
       ) : null}
       <button type="button" className="topbar__avatar" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}. ${me.authMode === 'Dev' ? 'Switch demo user' : 'Account'}`}>
@@ -200,7 +200,7 @@ export function AppShell() {
 
   const work: NavItem[] = [
     { to: '/', label: 'My work', icon: 'home', badge: counts.tasks, end: true },
-    { to: '/contracts', label: 'Contracts', icon: 'doc' },
+    { to: '/contracts', label: 'Documents', icon: 'doc' },
     { to: '/renewals', label: 'Renewals', icon: 'calendar' },
     { to: '/approvals', label: 'Approvals', icon: 'check', badge: counts.approvals },
   ];

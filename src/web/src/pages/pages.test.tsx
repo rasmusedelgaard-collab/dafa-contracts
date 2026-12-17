@@ -42,7 +42,7 @@ describe('app shell', () => {
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Overview' })).toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'New contract' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'New document' })).not.toBeInTheDocument();
   });
 
 });
@@ -73,19 +73,19 @@ describe('Contracts register', () => {
   it('shows only what the user may see and filters by view', async () => {
     const user = userEvent.setup();
     renderApp('/contracts', USER.emm);
-    expect(await screen.findByText('2 contracts you can see, across 1 legal entity')).toBeInTheDocument();
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    expect(await screen.findByText('2 documents you can see, across 1 legal entity')).toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'Documents' });
     expect(within(table).getAllByRole('row')).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'In approval' }));
-    expect(await screen.findByText('No contracts match these filters')).toBeInTheDocument();
+    expect(await screen.findByText('No documents match these filters')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(await screen.findByRole('table', { name: 'Contracts' })).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Documents' })).toBeInTheDocument();
   });
 
   it('reads view and search from the URL; the quick look opens beneath a clicked row', async () => {
     const user = userEvent.setup();
     renderApp('/contracts?view=due90&q=insurance');
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const table = await screen.findByRole('table', { name: 'Documents' });
     expect(within(table).getAllByRole('row')).toHaveLength(2);
     expect(screen.queryByRole('region', { name: /^Quick look/ })).not.toBeInTheDocument();
     await user.click(within(table).getByText('Group insurance programme'));
@@ -93,7 +93,7 @@ describe('Contracts register', () => {
     expect(within(quick).getByRole('heading', { name: 'Group insurance programme' })).toBeInTheDocument();
     expect(within(quick).getByText('27')).toBeInTheDocument();
     expect(await within(quick).findByText('Auto, 12 months')).toBeInTheDocument();
-    expect(within(quick).getByRole('link', { name: 'Open contract' })).toHaveAttribute('href', expect.stringMatching(/^\/contracts\/.+/));
+    expect(within(quick).getByRole('link', { name: 'Open document' })).toHaveAttribute('href', expect.stringMatching(/^\/contracts\/.+/));
   });
 });
 
@@ -103,7 +103,7 @@ describe('Contracts register: quick look beneath the row', () => {
 
   it('has nothing open at first', async () => {
     renderWithProbe('/contracts');
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const table = await screen.findByRole('table', { name: 'Documents' });
     expect(within(table).getAllByRole('row').length).toBeGreaterThan(2);
     expect(quickLooks()).toHaveLength(0);
     expect(table.querySelector('.table__detail')).toBeNull();
@@ -114,7 +114,7 @@ describe('Contracts register: quick look beneath the row', () => {
   it('opens beneath the clicked row, closes on a second click, and moves to another row', async () => {
     const user = userEvent.setup();
     renderWithProbe('/contracts?q=supply');
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const table = await screen.findByRole('table', { name: 'Documents' });
     const titles = within(table).getAllByRole('button', { name: /^Preview / }).map((b) => b.textContent ?? '');
     expect(titles.length).toBeGreaterThan(1);
     const [first, second] = titles as [string, string];
@@ -145,14 +145,14 @@ describe('Contracts register: quick look beneath the row', () => {
   it('works from the keyboard: Enter opens, Escape closes and keeps focus on the title', async () => {
     const user = userEvent.setup();
     renderWithProbe('/contracts?q=supply');
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const table = await screen.findByRole('table', { name: 'Documents' });
     const button = within(table).getAllByRole('button', { name: /^Preview / })[0] as HTMLElement;
     button.focus();
     await user.keyboard('{Enter}');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(quickLooks()).toHaveLength(1);
     // Escape from inside the quick look closes it too.
-    within(quickLooks()[0] as HTMLElement).getByRole('link', { name: 'Open contract' }).focus();
+    within(quickLooks()[0] as HTMLElement).getByRole('link', { name: 'Open document' }).focus();
     await user.keyboard('{Escape}');
     expect(quickLooks()).toHaveLength(0);
     expect(button).toHaveFocus();
@@ -165,7 +165,7 @@ describe('Contracts register: quick look beneath the row', () => {
   it('a checkbox click selects the row without opening the quick look', async () => {
     const user = userEvent.setup();
     renderWithProbe('/contracts');
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const table = await screen.findByRole('table', { name: 'Documents' });
     const box = within(table).getAllByRole('checkbox', { name: /^Select (?!all)/ })[0] as HTMLElement;
     await user.click(box);
     expect(box).toBeChecked();
@@ -187,13 +187,13 @@ describe('Contracts register: quick look beneath the row', () => {
     try {
       const cols = [...REGISTER_COLUMNS, 'cf.erpVendorNo', 'cf.riskLevel'];
       renderWithProbe(`/contracts?cols=${cols.join(',')}`);
-      const frame = await screen.findByRole('region', { name: 'Contracts (scrolls sideways)' });
+      const frame = await screen.findByRole('region', { name: 'Documents (scrolls sideways)' });
       expect(frame).toHaveAttribute('tabindex', '0');
-      const table = within(frame).getByRole('table', { name: 'Contracts' });
+      const table = within(frame).getByRole('table', { name: 'Documents' });
       const headers = within(table).getAllByRole('columnheader');
       // The checkbox column plus every chosen column.
       expect(headers).toHaveLength(cols.length + 1);
-      expect(headers.map((h) => h.textContent?.trim())).toEqual(expect.arrayContaining(['Contract', 'Contract no.', 'Counterparty', 'Delegate', 'Responsible', 'Change of control', 'ERP vendor no.', 'Risk level']));
+      expect(headers.map((h) => h.textContent?.trim())).toEqual(expect.arrayContaining(['Document', 'Document no.', 'Counterparty', 'Delegate', 'Responsible', 'Change of control', 'ERP vendor no.', 'Risk level']));
       // Every column keeps its minimum width, so the table is wider than its frame.
       expect(parseFloat(table.style.width)).toBeGreaterThan(1170);
       for (const col of table.querySelectorAll('col')) expect(parseFloat((col as HTMLElement).style.width)).toBeGreaterThanOrEqual(44);
@@ -207,9 +207,9 @@ describe('Contracts register: quick look beneath the row', () => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.classList.contains('table-wrap') ? 1170 : 0; } });
     try {
       renderWithProbe('/contracts');
-      const table = await screen.findByRole('table', { name: 'Contracts' });
+      const table = await screen.findByRole('table', { name: 'Documents' });
       await waitFor(() => expect(table.style.width).toBe('1170px'));
-      expect(screen.queryByRole('region', { name: 'Contracts (scrolls sideways)' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Documents (scrolls sideways)' })).not.toBeInTheDocument();
     } finally {
       if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width);
     }
@@ -222,7 +222,7 @@ describe('Contract record', () => {
     const api = createMockApi({ today: '2026-11-22' });
     const erp = api.db.contracts.find((c) => c.title === 'ERP software subscription')!;
     renderApp(`/contracts/${erp.id}`, USER.emm);
-    expect(await screen.findByText('This contract is not available')).toBeInTheDocument();
+    expect(await screen.findByText('This document is not available')).toBeInTheDocument();
   });
 
   it('lets a person on the contract record the renewal decision', async () => {
@@ -241,7 +241,7 @@ describe('Contract record', () => {
   });
 });
 
-describe('New contract', () => {
+describe('New document', () => {
   it('blocks the details step until the required fields are filled', async () => {
     const user = userEvent.setup();
     renderApp('/contracts/new', USER.jon);
@@ -256,7 +256,7 @@ describe('New contract', () => {
   it('turns an upload into suggestions that are accepted one by one or all at once', async () => {
     const user = userEvent.setup();
     renderApp('/contracts/new', USER.tho);
-    await screen.findByRole('heading', { name: 'New contract' });
+    await screen.findByRole('heading', { name: 'New document' });
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
     await user.upload(input, new File([new Uint8Array(300_000)], 'Freight agreement ScanFreight – draft.pdf', { type: 'application/pdf' }));
     expect(await screen.findByLabelText('Counterparty')).toHaveValue('ScanFreight Logistics A/S');

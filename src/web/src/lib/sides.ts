@@ -5,7 +5,7 @@ import type { Tone } from './format';
  * December 2026: the side of a contract type is shown as its contract category (owner decision).
  * API values stay Buy, Sell and Neutral.
  */
-export const CATEGORY_NAME = 'Contract category';
+export const CATEGORY_NAME = 'Document category';
 
 export const SIDE_LABEL: Record<ContractSide, string> = {
   Buy: 'Supplier',
@@ -14,8 +14,8 @@ export const SIDE_LABEL: Record<ContractSide, string> = {
 };
 
 export const SIDE_HINT: Record<ContractSide, string> = {
-  Buy: 'Supplier contracts: counted as spend',
-  Sell: 'Customer contracts: counted as revenue',
+  Buy: 'Supplier documents: counted as spend',
+  Sell: 'Customer documents: counted as revenue',
   Neutral: 'Neither spend nor revenue (NDA, corporate, R&D, other)',
 };
 

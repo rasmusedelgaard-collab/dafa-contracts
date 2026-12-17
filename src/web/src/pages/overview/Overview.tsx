@@ -40,7 +40,7 @@ const DATE_PRESETS: { value: string; label: string; field: DateField; range: (t:
 ];
 
 function shareText(b: Bucket) {
-  return `${plural(b.count, 'contract')} · ${b.sharePct}% of the annual value`;
+  return `${plural(b.count, 'document')} · ${b.sharePct}% of the annual value`;
 }
 
 function ChartCard({ title, sub, children, wide, id, action }: { title: string; sub?: string; children: React.ReactNode; wide?: boolean; id?: string; action?: React.ReactNode }) {
@@ -108,7 +108,7 @@ function DueDiligence({ data, filter, drill, threshold, setThreshold }: { data: 
             rows={rows.slice(0, 50)}
             rowKey={(r) => r.id}
             columns={[
-              { key: 't', header: 'Contract', width: '34%', render: (r) => <Link to={`/contracts/${r.id}`} className="cell-clip" title={r.title}>{r.title}</Link> },
+              { key: 't', header: 'Document', width: '34%', render: (r) => <Link to={`/contracts/${r.id}`} className="cell-clip" title={r.title}>{r.title}</Link> },
               { key: 'cp', header: 'Counterparty', width: '20%', render: (r) => <span className="cell-clip" title={r.counterparty}>{r.counterparty}</span> },
               { key: 'e', header: 'Entity', className: 'col-hide-sm', width: '18%', render: (r) => <span className="cell-clip">{r.entityName}</span> },
               { key: 'v', header: 'Total value', className: 'num', width: '120px', render: (r) => dkk(r.totalValueDkk || r.annualValueDkk) },
@@ -118,7 +118,7 @@ function DueDiligence({ data, filter, drill, threshold, setThreshold }: { data: 
         )}
       </div>
       <div className="pager">
-        <span className="caption">{rows.length > 50 ? `Showing 50 of ${rows.length}.` : plural(rows.length, 'contract')}</span>
+        <span className="caption">{rows.length > 50 ? `Showing 50 of ${rows.length}.` : plural(rows.length, 'document')}</span>
         <div className="spacer" />
         <Button variant="secondary" size="sm" icon="filter" onClick={() => drill(drillPatch[tab])} disabled={rows.length === 0 || Object.entries(drillPatch[tab]).every(([k, v]) => (filter as Record<string, unknown>)[k] === v)}>
           Show in the list
@@ -224,7 +224,7 @@ export function Overview() {
           <span className="page-sub">
             {data ? (
               <>
-                {data.scope.label} · {plural(data.scope.visibleContracts, 'contract')} you can see. Click any bar or tile to drill down.
+                {data.scope.label} · {plural(data.scope.visibleContracts, 'document')} you can see. Click any bar or tile to drill down.
               </>
             ) : (
               <Skeleton width={320} height={16} />
@@ -349,7 +349,7 @@ export function Overview() {
       ) : (
         <div className="stack" style={{ gap: 16, opacity: analytics.isPlaceholderData ? 0.6 : 1 }} aria-busy={analytics.isPlaceholderData}>
           <div className="kpis kpis--7">
-            <KpiTile label="Contracts" value={data.kpis.count} sub={filter.includeEnded ? 'All statuses' : 'Excluding ended'} />
+            <KpiTile label="Documents" value={data.kpis.count} sub={filter.includeEnded ? 'All statuses' : 'Excluding ended'} />
             {data.kpis.spendAnnualDkk === undefined ? (
               <>
                 <KpiTile label="Annual value" value={dkk(data.kpis.annualValueDkk)} sub="Converted to DKK" />
@@ -357,25 +357,25 @@ export function Overview() {
               </>
             ) : (
               <>
-                <KpiTile label="Annual spend" value={dkk(data.kpis.spendAnnualDkk)} sub={`${SIDE_LABEL.Buy} · ${plural(data.kpis.buyCount ?? 0, 'contract')}`} active={active('side', 'Buy')} onClick={() => drill({ side: 'Buy' })} />
-                <KpiTile label="Annual revenue" value={dkk(data.kpis.revenueAnnualDkk ?? 0)} sub={`${SIDE_LABEL.Sell} · ${plural(data.kpis.sellCount ?? 0, 'contract')}`} active={active('side', 'Sell')} onClick={() => drill({ side: 'Sell' })} />
+                <KpiTile label="Annual spend" value={dkk(data.kpis.spendAnnualDkk)} sub={`${SIDE_LABEL.Buy} · ${plural(data.kpis.buyCount ?? 0, 'document')}`} active={active('side', 'Buy')} onClick={() => drill({ side: 'Buy' })} />
+                <KpiTile label="Annual revenue" value={dkk(data.kpis.revenueAnnualDkk ?? 0)} sub={`${SIDE_LABEL.Sell} · ${plural(data.kpis.sellCount ?? 0, 'document')}`} active={active('side', 'Sell')} onClick={() => drill({ side: 'Sell' })} />
               </>
             )}
             <KpiTile label="Notice in 30 days" value={data.kpis.notice30} sub={`${data.kpis.notice90} within 90 days`} tone={data.kpis.notice30 > 0 ? 'red' : undefined} active={filter.noticeWithinDays === 30} onClick={() => drill({ noticeWithinDays: filter.noticeWithinDays === 30 ? 90 : 30 })} />
             <KpiTile label="In approval" value={data.kpis.inApproval} sub="Waiting for approvers" active={active('status', 'InApproval')} onClick={() => drill({ status: 'InApproval' })} />
-            <KpiTile label="Missing data" value={data.kpis.missingData} sub={data.kpis.missingData ? 'Contracts to complete' : 'All complete'} tone={data.kpis.missingData > 0 ? 'amber' : undefined} active={filter.missingData === true} onClick={() => drill({ missingData: true })} />
-            <KpiTile label="Auto-renewing" value={`${Math.round(data.kpis.autoRenewSharePct)}%`} sub={plural(data.kpis.autoRenewCount, 'contract')} active={filter.autoRenew === true} onClick={() => drill({ autoRenew: true })} />
+            <KpiTile label="Missing data" value={data.kpis.missingData} sub={data.kpis.missingData ? 'Documents to complete' : 'All complete'} tone={data.kpis.missingData > 0 ? 'amber' : undefined} active={filter.missingData === true} onClick={() => drill({ missingData: true })} />
+            <KpiTile label="Auto-renewing" value={`${Math.round(data.kpis.autoRenewSharePct)}%`} sub={plural(data.kpis.autoRenewCount, 'document')} active={filter.autoRenew === true} onClick={() => drill({ autoRenew: true })} />
           </div>
 
           <div className="chart-grid">
             <ChartCard title="Annual value by legal entity" id="c-entity">
-              <BarList label="Annual value by legal entity" empty="No contracts in this selection." rows={data.byEntity.map((b) => ({ key: b.key, label: b.label, value: b.annualValueDkk, text: dkk(b.annualValueDkk), detail: shareText(b), active: active('entityId', b.key) }))} onPick={(r) => drill({ entityId: r.key })} />
+              <BarList label="Annual value by legal entity" empty="No documents in this selection." rows={data.byEntity.map((b) => ({ key: b.key, label: b.label, value: b.annualValueDkk, text: dkk(b.annualValueDkk), detail: shareText(b), active: active('entityId', b.key) }))} onPick={(r) => drill({ entityId: r.key })} />
             </ChartCard>
             <ChartCard title="Annual value by department" id="c-dept">
-              <BarList label="Annual value by department" empty="No contracts in this selection." rows={data.byDepartment.map((b) => ({ key: b.key, label: b.label, value: b.annualValueDkk, text: dkk(b.annualValueDkk), detail: shareText(b), active: active('departmentId', b.key) }))} onPick={(r) => drill({ departmentId: r.key })} />
+              <BarList label="Annual value by department" empty="No documents in this selection." rows={data.byDepartment.map((b) => ({ key: b.key, label: b.label, value: b.annualValueDkk, text: dkk(b.annualValueDkk), detail: shareText(b), active: active('departmentId', b.key) }))} onPick={(r) => drill({ departmentId: r.key })} />
             </ChartCard>
-            <ChartCard title="Annual value by contract type" id="c-type">
-              <BarList label="Annual value by contract type" empty="No contracts in this selection." rows={data.byType.map((b) => ({ key: b.key, label: b.label, value: b.annualValueDkk, text: dkk(b.annualValueDkk), detail: shareText(b), active: active('typeId', b.key) }))} onPick={(r) => drill({ typeId: r.key })} />
+            <ChartCard title="Annual value by document type" id="c-type">
+              <BarList label="Annual value by document type" empty="No documents in this selection." rows={data.byType.map((b) => ({ key: b.key, label: b.label, value: b.annualValueDkk, text: dkk(b.annualValueDkk), detail: shareText(b), active: active('typeId', b.key) }))} onPick={(r) => drill({ typeId: r.key })} />
             </ChartCard>
             <ChartCard
               title={data.topSuppliers ? (topSide === 'customers' ? 'Top 10 customers' : 'Top 10 suppliers') : 'Top 10 counterparties'}
@@ -404,8 +404,8 @@ export function Overview() {
             >
               <BarList
                 label={data.topSuppliers ? (topSide === 'customers' ? 'Top 10 customers by annual revenue' : 'Top 10 suppliers by annual spend') : 'Top 10 counterparties by annual value'}
-                empty={topSide === 'customers' ? 'No customer contracts in this selection.' : 'No contracts in this selection.'}
-                rows={(data.topSuppliers ? (topSide === 'customers' ? (data.topCustomers ?? []) : data.topSuppliers) : data.topCounterparties).map((b) => ({ key: b.key || `name:${b.label}`, label: b.label, value: b.annualValueDkk, text: `${dkk(b.annualValueDkk)} · ${b.sharePct}%`, detail: plural(b.count, 'contract'), active: active('counterpartyId', b.key) }))}
+                empty={topSide === 'customers' ? 'No customer documents in this selection.' : 'No documents in this selection.'}
+                rows={(data.topSuppliers ? (topSide === 'customers' ? (data.topCustomers ?? []) : data.topSuppliers) : data.topCounterparties).map((b) => ({ key: b.key || `name:${b.label}`, label: b.label, value: b.annualValueDkk, text: `${dkk(b.annualValueDkk)} · ${b.sharePct}%`, detail: plural(b.count, 'document'), active: active('counterpartyId', b.key) }))}
                 onPick={(r) => (r.key.startsWith('name:') ? drill({ q: r.label }) : drill({ counterpartyId: r.key }))}
               />
             </ChartCard>
@@ -417,11 +417,11 @@ export function Overview() {
                 onPick={(col, seg) => drill({ dateField: 'notice', ...monthRange(col.key), decided: seg?.key === 'decided' ? true : seg ? false : undefined, noticeWithinDays: undefined })}
               />
             </ChartCard>
-            <ChartCard title="Contracts ending by quarter" sub="By end date; open-ended contracts are not shown" id="c-quarter">
-              <Columns label="Contracts ending by quarter" columns={data.expiringByQuarter.map((q) => ({ key: q.quarter, label: q.quarter.replace('-', ' '), long: q.quarter.replace('-', ' '), value: q.count, text: plural(q.count, 'contract'), detail: `${q.autoRenew} auto-renew · ${dkk(q.annualValueDkk)} a year` }))} onPick={(k) => { const q = data.expiringByQuarter.find((x) => x.quarter === k); if (q) drill({ dateField: 'end', from: q.from, to: q.to }); }} />
+            <ChartCard title="Documents ending by quarter" sub="By end date; open-ended contracts are not shown" id="c-quarter">
+              <Columns label="Documents ending by quarter" columns={data.expiringByQuarter.map((q) => ({ key: q.quarter, label: q.quarter.replace('-', ' '), long: q.quarter.replace('-', ' '), value: q.count, text: plural(q.count, 'document'), detail: `${q.autoRenew} auto-renew · ${dkk(q.annualValueDkk)} a year` }))} onPick={(k) => { const q = data.expiringByQuarter.find((x) => x.quarter === k); if (q) drill({ dateField: 'end', from: q.from, to: q.to }); }} />
             </ChartCard>
-            <ChartCard title="Status" sub="Contracts per lifecycle status" id="c-status">
-              <BarList label="Contracts by status" empty="No contracts." rows={data.statusFunnel.filter((b) => filter.includeEnded || filter.status || (b.key !== 'Expired' && b.key !== 'Terminated')).map((b) => ({ key: b.key, label: b.label, value: b.count, text: String(b.count), detail: dkk(b.annualValueDkk), active: active('status', b.key) }))} onPick={(r) => drill({ status: r.key as ContractStatus })} />
+            <ChartCard title="Status" sub="Documents per lifecycle status" id="c-status">
+              <BarList label="Documents by status" empty="No documents." rows={data.statusFunnel.filter((b) => filter.includeEnded || filter.status || (b.key !== 'Expired' && b.key !== 'Terminated')).map((b) => ({ key: b.key, label: b.label, value: b.count, text: String(b.count), detail: dkk(b.annualValueDkk), active: active('status', b.key) }))} onPick={(r) => drill({ status: r.key as ContractStatus })} />
             </ChartCard>
             <ChartCard title="Data quality by legal entity" sub="Share of contracts with no missing data" id="c-dq">
               <ScoreList label="Data quality by legal entity" rows={data.dataQuality.map((d) => ({ key: d.entityId, label: d.name, score: d.score, detail: `${d.complete} of ${d.contracts} complete` }))} onPick={(k) => drill({ entityId: k, missingData: true })} />
@@ -436,10 +436,10 @@ export function Overview() {
         <div className="card-list-head card-list-head--row">
           <div className="stack" style={{ gap: 4 }}>
             <h2 className="card-title" id="ov-list">
-              {isEmptyFilter(filter) ? 'Contracts' : 'Matching contracts'}
+              {isEmptyFilter(filter) ? 'Contracts' : 'Matching documents'}
             </h2>
             <span className="caption" aria-live="polite">
-              {list.data ? `${plural(total, 'contract')}${isEmptyFilter(filter) ? '' : ' match the drill-down'}` : 'Loading'}
+              {list.data ? `${plural(total, 'document')}${isEmptyFilter(filter) ? '' : ' match the drill-down'}` : 'Loading'}
             </span>
           </div>
           <div className="spacer" />
@@ -448,15 +448,15 @@ export function Overview() {
           </Button>
         </div>
         {list.isLoading ? (
-          <SkeletonRows rows={6} label="Loading contracts" />
+          <SkeletonRows rows={6} label="Loading documents" />
         ) : list.isError ? (
-          <ErrorState text="The contracts could not be loaded." onRetry={() => void list.refetch()} />
+          <ErrorState text="The documents could not be loaded." onRetry={() => void list.refetch()} />
         ) : items.length === 0 ? (
-          <EmptyState icon="search" title="No contracts match" text="Remove a drill-down above to see more." />
+          <EmptyState icon="search" title="No documents match" text="Remove a drill-down above to see more." />
         ) : (
           <>
             <div style={{ opacity: list.isPlaceholderData ? 0.6 : 1 }}>
-              <Table fixed caption="Matching contracts" columns={columns} rows={items} rowKey={(r) => r.id} sort={sort} onSort={(s) => { const p = new URLSearchParams(params); if (s === 'notice') p.delete('sort'); else p.set('sort', s); p.delete('page'); setParams(p, { replace: true }); }} />
+              <Table fixed caption="Matching documents" columns={columns} rows={items} rowKey={(r) => r.id} sort={sort} onSort={(s) => { const p = new URLSearchParams(params); if (s === 'notice') p.delete('sort'); else p.set('sort', s); p.delete('page'); setParams(p, { replace: true }); }} />
             </div>
             <div className="pager">
               <span>

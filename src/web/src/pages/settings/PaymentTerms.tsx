@@ -126,7 +126,7 @@ export function PaymentTermsAdmin() {
               { key: 'c', header: 'Code', render: (r) => <span className="mono secondary">{r.code ?? '–'}</span> },
               { key: 'd', header: 'Days', className: 'num', render: (r) => (r.days === null ? '–' : r.days) },
               { key: 's', header: 'Source', render: (r) => <span className="secondary">{r.source}</span> },
-              { key: 'u', header: 'Used on', className: 'num', render: (r) => plural(r.usageCount, 'contract') },
+              { key: 'u', header: 'Used on', className: 'num', render: (r) => plural(r.usageCount, 'document') },
               { key: 'st', header: 'Status', render: (r) => (r.isActive ? <Pill tone="green" small>Active</Pill> : <Pill tone="gray" small>Inactive</Pill>) },
               {
                 key: 'a',
@@ -147,7 +147,7 @@ export function PaymentTermsAdmin() {
       {deleting ? (
         <ConfirmDelete
           title={`Delete "${deleting.name}"?`}
-          text={deleting.usageCount > 0 ? `${plural(deleting.usageCount, 'contract')} keep this text; it is no longer offered for new contracts. To pause it, make it inactive instead.` : 'It is no longer offered for new contracts.'}
+          text={deleting.usageCount > 0 ? `${plural(deleting.usageCount, 'document')} keep this text; it is no longer offered for new contracts. To pause it, make it inactive instead.` : 'It is no longer offered for new contracts.'}
           pending={remove.isPending}
           onConfirm={() => remove.mutate(deleting)}
           onClose={() => setDeleting(null)}

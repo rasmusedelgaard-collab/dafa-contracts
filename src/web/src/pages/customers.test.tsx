@@ -15,7 +15,7 @@ describe('customer contracts', () => {
     expect(expected.length).toBeGreaterThan(0);
     for (const c of expected) expect((await screen.findAllByText(c.title)).length).toBeGreaterThan(0);
     expect(screen.queryByText('Raw material supply – rubber compounds')).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Contract category' })).toHaveValue('Sell');
+    expect(screen.getByRole('combobox', { name: 'Document category' })).toHaveValue('Sell');
     // The category narrows the type filter to its own types.
     const typeChip = screen.getByRole('combobox', { name: 'Type' });
     const offered = within(typeChip).getAllByRole('option').map((o) => o.textContent);
@@ -29,10 +29,10 @@ describe('customer contracts', () => {
     const nda = api.db.contractTypes.find((t) => t.name === 'NDA')!;
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Type' }), nda.id);
     await waitFor(() => expect(urlParams().getAll('type')).toEqual([nda.id]));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Contract category' }), 'Neutral');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Document category' }), 'Neutral');
     await waitFor(() => expect(urlParams().get('side')).toBe('Neutral'));
     expect(urlParams().getAll('type')).toEqual([nda.id]);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Contract category' }), 'Sell');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Document category' }), 'Sell');
     await waitFor(() => expect(urlParams().get('side')).toBe('Sell'));
     expect(urlParams().getAll('type')).toEqual([]);
   });
@@ -41,7 +41,7 @@ describe('customer contracts', () => {
     const user = userEvent.setup();
     const api = renderApp('/search?q=Bauprofi');
     const spy = vi.spyOn(api, 'searchFull');
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Contract category' }), 'Buy');
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Document category' }), 'Buy');
     await waitFor(() => expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ side: 'Buy' })));
     const offered = within(screen.getByRole('combobox', { name: 'Type' })).getAllByRole('option').map((o) => o.textContent);
     expect(offered).not.toContain('Customer – sales terms');
@@ -93,17 +93,17 @@ describe('customer contracts', () => {
   it('contract types show their side, and an administrator can change it', async () => {
     const user = userEvent.setup();
     const api = renderApp('/settings/contract-types', USER.pet);
-    const list = await screen.findByRole('list', { name: 'Contract types' });
+    const list = await screen.findByRole('list', { name: 'Document types' });
     const nda = within(list).getByText('NDA').closest('li')!;
     expect(within(nda as HTMLElement).getByText('Other')).toBeInTheDocument();
     // The list can be shown by category.
-    await user.click(within(screen.getByRole('group', { name: 'Contract category' })).getByRole('button', { name: /^Customer \(/ }));
+    await user.click(within(screen.getByRole('group', { name: 'Document category' })).getByRole('button', { name: /^Customer \(/ }));
     expect(within(list).queryByText('NDA')).not.toBeInTheDocument();
     expect(within(list).getByText('Customer – sales terms')).toBeInTheDocument();
-    await user.click(within(screen.getByRole('group', { name: 'Contract category' })).getByRole('button', { name: /^All \(/ }));
-    await user.click(within(screen.getByRole('list', { name: 'Contract types' })).getByRole('button', { name: 'Edit NDA' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit contract type' });
-    await user.selectOptions(within(dialog).getByLabelText('Contract category'), 'Sell');
+    await user.click(within(screen.getByRole('group', { name: 'Document category' })).getByRole('button', { name: /^All \(/ }));
+    await user.click(within(screen.getByRole('list', { name: 'Document types' })).getByRole('button', { name: 'Edit NDA' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit document type' });
+    await user.selectOptions(within(dialog).getByLabelText('Document category'), 'Sell');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.db.contractTypes.find((t) => t.name === 'NDA')?.side).toBe('Sell'));
   });
@@ -127,8 +127,8 @@ describe('customer contracts', () => {
     renderApp('/settings/approval-rules', USER.pet);
     await user.click(await screen.findByRole('button', { name: /New rule|Add rule/ }));
     const dialog = await screen.findByRole('dialog', { name: 'New approval rule' });
-    await user.selectOptions(within(dialog).getByLabelText(/Contract category/), 'Sell');
-    const types = within(within(dialog).getByLabelText(/Contract type/)).getAllByRole('option').map((o) => o.textContent);
+    await user.selectOptions(within(dialog).getByLabelText(/Document category/), 'Sell');
+    const types = within(within(dialog).getByLabelText(/Document type/)).getAllByRole('option').map((o) => o.textContent);
     expect(types).toContain('Customer – sales terms');
     expect(types).not.toContain('NDA');
     expect(router.pathname).toBe('/settings/approval-rules');
@@ -138,8 +138,8 @@ describe('customer contracts', () => {
     const user = userEvent.setup();
     renderApp('/contracts/new', USER.jon);
     await user.click(await screen.findByRole('button', { name: 'Continue without a file' }));
-    const category = await screen.findByLabelText(/Contract category/);
-    const type = screen.getByLabelText('Contract type');
+    const category = await screen.findByLabelText(/Document category/);
+    const type = screen.getByLabelText('Document type');
     const options = () => within(type).getAllByRole('option').map((o) => o.textContent);
     expect(options()).toContain('NDA');
     await user.selectOptions(category, 'Sell');

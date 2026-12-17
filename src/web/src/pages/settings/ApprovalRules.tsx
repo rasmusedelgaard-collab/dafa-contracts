@@ -187,15 +187,15 @@ function RuleDialog({ rule, onClose }: { rule: ApprovalRule | null; onClose: () 
             />
           )}
         </Field>
-        {any('Contract type', 'typeId', typesInCategories(lookups.contractTypes, draft.side), 'Any type')}
+        {any('Document type', 'typeId', typesInCategories(lookups.contractTypes, draft.side), 'Any type')}
         {any('Department', 'departmentId', lookups.departments, 'Any department')}
         <Field label="Priority" error={errors.priority} hint="Breaks a tie between rules with the same number of criteria. Higher wins.">
           {(p) => <TextInput {...p} inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />}
         </Field>
-        <Field label="Value from, DKK" optional error={errors.minValue} hint="Contracts at this value or above.">
+        <Field label="Value from, DKK" optional error={errors.minValue} hint="Documents at this value or above.">
           {(p) => <NumberInput {...p} decimals={0} value={draft.minValue.replace(/,/g, '')} placeholder="Any" onValueChange={(v) => set('minValue', v)} />}
         </Field>
-        <Field label="Value below, DKK" optional error={errors.maxValue} hint="Contracts under this value.">
+        <Field label="Value below, DKK" optional error={errors.maxValue} hint="Documents under this value.">
           {(p) => <NumberInput {...p} decimals={0} value={draft.maxValue.replace(/,/g, '')} placeholder="Any" onValueChange={(v) => set('maxValue', v)} />}
         </Field>
       </div>
@@ -225,7 +225,7 @@ function RuleTester() {
         <Field label="Legal entity" optional>
           {(p) => <Select {...p} value={entityId} placeholder="Any entity" onChange={(e) => setEntityId(e.target.value)} options={refs(lookups.entities)} />}
         </Field>
-        <Field label="Contract type" optional>
+        <Field label="Document type" optional>
           {(p) => <Select {...p} value={typeId} placeholder="Any type" onChange={(e) => setTypeId(e.target.value)} options={refs(lookups.contractTypes)} />}
         </Field>
         <Field label="Department" optional>

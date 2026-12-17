@@ -123,7 +123,7 @@ export function validateDraft(d: ContractDraft, pendingSuggestions: Iterable<str
   req('title', 'Enter a title');
   // Release 4: the counterparty must be picked from the master data (no free text).
   if (!d.supplierId && !rules?.counterpartyOptional) e.counterpartyName = d.counterpartyName.trim() ? 'Pick the counterparty from the list' : 'Choose the counterparty';
-  req('typeId', 'Choose a contract type');
+  req('typeId', 'Choose a document type');
   req('entityId', 'Choose a legal entity');
   req('departmentId', 'Choose a department');
   req('ownerId', 'Choose an owner');

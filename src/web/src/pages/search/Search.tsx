@@ -13,19 +13,19 @@ import { CATEGORY_NAME, SIDE_OPTIONS, typesInCategories } from '../../lib/sides'
 
 const GROUPS: { value: SearchGroup | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
-  { value: 'contracts', label: 'Contracts' },
+  { value: 'contracts', label: 'Documents' },
   { value: 'documents', label: 'Documents' },
   { value: 'people', label: 'People' },
   { value: 'counterparties', label: 'Counterparties' },
 ];
 const DOC_KINDS: { value: DocumentKind; label: string }[] = [
-  { value: 'Main', label: 'Main contract' },
+  { value: 'Main', label: 'Main document' },
   { value: 'Appendix', label: 'Appendix' },
   { value: 'Amendment', label: 'Amendment' },
   { value: 'ApprovalLog', label: 'Approval log' },
   { value: 'Other', label: 'Other' },
 ];
-const MATCH_LABEL: Record<string, string> = { title: 'title', contractNo: 'contract no.', counterparty: 'counterparty', owner: 'owner', delegate: 'delegate', responsible: 'responsible', summary: 'summary', obligation: 'task or obligation', tag: 'tag', customField: 'additional details', name: 'file name', text: 'document text' };
+const MATCH_LABEL: Record<string, string> = { title: 'title', contractNo: 'document no.', counterparty: 'counterparty', owner: 'owner', delegate: 'delegate', responsible: 'responsible', summary: 'summary', obligation: 'task or obligation', tag: 'tag', customField: 'additional details', name: 'file name', text: 'document text' };
 
 /** Text with search terms marked. `snippet` comes from the API; plain text is highlighted here. */
 export function Highlight({ text, q, snippet }: { text?: string; q?: string; snippet?: Snippet | null }) {
@@ -231,13 +231,13 @@ export function Search() {
             <Card clip className="search-group" aria-labelledby="g-contracts">
               <div className="card-list-head card-list-head--row">
                 <h2 className="card-title" id="g-contracts">
-                  Contracts <span className="caption">{r.contracts.total}</span>
+                  Documents <span className="caption">{r.contracts.total}</span>
                 </h2>
               </div>
               {r.contracts.items.length ? (
                 <ol className="hits">{r.contracts.items.map((h) => <ContractRow key={h.item.id} h={h} q={q} />)}</ol>
               ) : (
-                <EmptyState compact title="No contracts" />
+                <EmptyState compact title="No documents" />
               )}
               {more('contracts', r.contracts.total, r.contracts.items.length)}
             </Card>
@@ -274,7 +274,7 @@ export function Search() {
                       </Link>
                       <span className="caption">{[p.title?.split(' · ')[0], ...p.departmentNames].filter(Boolean).join(' · ')}</span>
                     </div>
-                    <Pill tone="blue">{plural(p.contractCount, 'contract')}</Pill>
+                    <Pill tone="blue">{plural(p.contractCount, 'document')}</Pill>
                   </li>
                 ))}
               </ol>
@@ -300,7 +300,7 @@ export function Search() {
                       </Link>
                       <span className="caption">{c.country ?? 'Country not given'}</span>
                     </div>
-                    <Pill tone="gray">{plural(c.contractCount, 'contract')}</Pill>
+                    <Pill tone="gray">{plural(c.contractCount, 'document')}</Pill>
                   </li>
                 ))}
               </ol>

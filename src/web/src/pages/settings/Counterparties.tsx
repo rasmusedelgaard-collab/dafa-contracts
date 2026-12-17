@@ -48,7 +48,7 @@ function CounterpartyDialog({ item, onClose }: { item: Counterparty | null; onCl
     <Modal
       wide
       title={item ? `Edit ${item.name}` : 'Add counterparty'}
-      subtitle={item ? `${plural(item.contractCount, 'contract')} · source: ${SOURCE[item.source] ?? item.source}. Renaming also renames it on the contracts.` : undefined}
+      subtitle={item ? `${plural(item.contractCount, 'document')} · source: ${SOURCE[item.source] ?? item.source}. Renaming also renames it on the contracts.` : undefined}
       onClose={onClose}
       onSubmit={() => (d.name.trim() ? save.mutate() : setErrors({ name: 'Enter the name' }))}
       footer={
@@ -93,7 +93,7 @@ function MergeDialog({ onClose }: { onClose: () => void }) {
     mutationFn: ({ g, target }: { g: DuplicateGroup; target: string }) => api.admin.mergeCounterparties({ targetId: target, sourceIds: g.items.map((i) => i.id).filter((id) => id !== target) }),
     onSuccess: async (r) => {
       await Promise.all([refresh(), q.refetch()]);
-      toast.show(`Merged into ${r.target.name}: ${plural(r.movedContracts, 'contract')} moved, ${plural(r.deactivated, 'record')} deactivated`);
+      toast.show(`Merged into ${r.target.name}: ${plural(r.movedContracts, 'document')} moved, ${plural(r.deactivated, 'record')} deactivated`);
     },
     onError: (e) => toast.error(e),
   });
@@ -118,7 +118,7 @@ function MergeDialog({ onClose }: { onClose: () => void }) {
                       <strong>{it.name}</strong>
                       <span className="caption">
                         {' '}
-                        · {[it.vatNo, it.externalId, it.erpCustomerNo, it.country].filter(Boolean).join(' · ') || 'no ids'} · {plural(it.contractCount, 'contract')} · {SOURCE[it.source] ?? it.source}
+                        · {[it.vatNo, it.externalId, it.erpCustomerNo, it.country].filter(Boolean).join(' · ') || 'no ids'} · {plural(it.contractCount, 'document')} · {SOURCE[it.source] ?? it.source}
                       </span>
                     </span>
                   </label>
@@ -197,7 +197,7 @@ export function Counterparties() {
                 { key: 'c', header: 'Country', width: '7%', render: (r) => r.country ?? '–' },
                 { key: 'v', header: 'VAT', width: '12%', render: (r) => <span className="mono">{r.vatNo ?? '–'}</span> },
                 { key: 'x', header: 'ERP no.', width: '11%', render: (r) => <span className="mono" title="Vendor no. / customer no.">{[r.externalId, r.erpCustomerNo ? `C ${r.erpCustomerNo}` : null].filter(Boolean).join(' · ') || '–'}</span> },
-                { key: 'cc', header: 'Contracts', width: '9%', className: 'num', render: (r) => (r.contractCount ? <Link to={`/counterparties/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.contractCount}</Link> : '0') },
+                { key: 'cc', header: 'Documents', width: '9%', className: 'num', render: (r) => (r.contractCount ? <Link to={`/counterparties/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.contractCount}</Link> : '0') },
                 { key: 's', header: 'Source', width: '11%', render: (r) => <span className="caption">{SOURCE[r.source] ?? r.source}</span> },
                 { key: 'u', header: 'Updated', width: '112px', render: (r) => formatDate(r.updatedAt.slice(0, 10)) },
                 { key: 'a', header: 'Status', render: (r) => (r.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="gray">Inactive</Pill>) },

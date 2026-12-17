@@ -319,7 +319,7 @@ public class DigestService
                 }
             }
             if (waiting > 0) body.AppendLine().AppendLine(waiting + " approval" + (waiting == 1 ? " is" : "s are") + " waiting for you.");
-            if (changes > 0) body.AppendLine().AppendLine(changes + " watched contract" + (changes == 1 ? " was" : "s were") + " changed.");
+            if (changes > 0) body.AppendLine().AppendLine(changes + " watched document" + (changes == 1 ? " was" : "s were") + " changed.");
             if (unread > 0) body.AppendLine().AppendLine(unread + " unread notification" + (unread == 1 ? "" : "s") + ".");
             await _notifier.SendAsync(new Notification(userId, "Digest", "Your DAFADocs summary", body.ToString(), null), cancellationToken);
             if (preference is null)

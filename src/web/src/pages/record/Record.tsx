@@ -48,7 +48,7 @@ const LINK_LABEL: Record<string, { out: string; in: string }> = {
   Framework: { out: 'Under framework', in: 'Call-off' },
   Related: { out: 'Related', in: 'Related' },
 };
-const DOC_KIND_LABEL: Record<string, string> = { Main: 'Main contract', Appendix: 'Appendix', Amendment: 'Amendment', ApprovalLog: 'Approval log', Other: 'Other' };
+const DOC_KIND_LABEL: Record<string, string> = { Main: 'Main document', Appendix: 'Appendix', Amendment: 'Amendment', ApprovalLog: 'Approval log', Other: 'Other' };
 
 function reminderLabel(r: ContractReminder): string {
   if (r.kind === 'Escalation') return 'Escalates to owner';
@@ -247,8 +247,8 @@ function Facts({ c }: { c: ContractDetail }) {
     ['Governing law', c.governingLaw ?? '–'],
     ['Change of control', c.changeOfControl === null ? 'Not set' : c.changeOfControl ? 'Yes, has a clause' : 'No clause'],
     ['Liability cap', c.liabilityCap ?? '–'],
-    ['Contract type', c.typeName],
-    ['Contract no.', c.contractNo],
+    ['Document type', c.typeName],
+    ['Document no.', c.contractNo],
     // Always shown, so the grid is 15 cells (five full rows of three) with or without a planned reminder.
     ['Next reminder', c.nextReminderDate ? formatDate(c.nextReminderDate) : 'None planned'],
   ];
@@ -687,10 +687,10 @@ function Overview({ c, open, setTab }: { c: ContractDetail; open: (d: Dialog) =>
                 ) : undefined
               }
             >
-              Linked contracts
+              Linked documents
             </CardTitle>
             {c.links.length === 0 ? (
-              <span className="secondary">No linked contracts.</span>
+              <span className="secondary">No linked documents.</span>
             ) : (
               c.links.map((l) => (
                 <div key={l.id} className="person" style={{ gap: 8 }}>
@@ -734,7 +734,7 @@ function Overview({ c, open, setTab }: { c: ContractDetail; open: (d: Dialog) =>
 
 function RecordSkeleton() {
   return (
-    <div className="page" style={{ paddingTop: 10 }} role="status" aria-label="Loading contract">
+    <div className="page" style={{ paddingTop: 10 }} role="status" aria-label="Loading document">
       <Skeleton width={90} height={14} />
       <div className="record-head">
         <Skeleton width={56} height={56} radius={16} />
@@ -794,13 +794,13 @@ export function Record() {
       <div className="page rise" style={{ paddingTop: 10 }}>
         <Link to="/contracts" className="back-link">
           <Icon name="chevronLeft" size={14} stroke={2.4} />
-          Contracts
+          Documents
         </Link>
         <Card>
           {missing ? (
-            <EmptyState icon="doc" title="This contract is not available" text="It does not exist, or you do not have access to it. Access follows your department, the legal entities you manage and the contracts you are on." action={<ButtonLink to="/contracts" variant="secondary" size="md">Back to contracts</ButtonLink>} />
+            <EmptyState icon="doc" title="This document is not available" text="It does not exist, or you do not have access to it. Access follows your department, the legal entities you manage and the contracts you are on." action={<ButtonLink to="/contracts" variant="secondary" size="md">Back to documents</ButtonLink>} />
           ) : (
-            <ErrorState text="The contract could not be loaded." onRetry={() => void contract.refetch()} />
+            <ErrorState text="The document could not be loaded." onRetry={() => void contract.refetch()} />
           )}
         </Card>
       </div>
@@ -815,7 +815,7 @@ export function Record() {
     <div className="page rise" style={{ paddingTop: 6 }}>
       <Link to="/contracts" className="back-link">
         <Icon name="chevronLeft" size={14} stroke={2.4} />
-        Contracts
+        Documents
       </Link>
       <header className="record-head">
         <span className="tile tile--xl" aria-hidden="true">
@@ -868,7 +868,7 @@ export function Record() {
         </div>
       </header>
 
-      <Segmented mode="tabs" idBase="record" ariaLabel="Contract sections" options={TABS.map((t) => (t.value === 'obligations' && c.obligations.length ? { ...t, label: `Tasks and obligations (${c.obligations.filter((o) => o.status === 'Open').length})` } : t.value === 'comments' && c.commentCount ? { ...t, label: `Comments (${c.commentCount})` } : t))} value={tab} onChange={setTab} />
+      <Segmented mode="tabs" idBase="record" ariaLabel="Document sections" options={TABS.map((t) => (t.value === 'obligations' && c.obligations.length ? { ...t, label: `Tasks and obligations (${c.obligations.filter((o) => o.status === 'Open').length})` } : t.value === 'comments' && c.commentCount ? { ...t, label: `Comments (${c.commentCount})` } : t))} value={tab} onChange={setTab} />
 
       <div role="tabpanel" id={`record-panel-${tab}`} aria-labelledby={`record-tab-${tab}`} className="stack rise" style={{ gap: 16 }} key={tab}>
         {tab === 'overview' ? <Overview c={c} open={setDialog} setTab={setTab} /> : null}

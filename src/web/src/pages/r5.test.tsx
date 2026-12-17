@@ -32,7 +32,7 @@ describe('My settings: notification preferences (item 1)', () => {
 
     // Select all for e-mail: every box the administrator allows is on; a channel that is off stays off and disabled.
     await user.click(screen.getByRole('button', { name: 'Select all: e-mail' }));
-    const watched = screen.getByRole('checkbox', { name: 'Watched contract changed: e-mail' }) as HTMLInputElement;
+    const watched = screen.getByRole('checkbox', { name: 'Watched document changed: e-mail' }) as HTMLInputElement;
     expect(watched).toBeDisabled();
     expect(watched.checked).toBe(false);
     expect((screen.getByRole('checkbox', { name: 'Notice deadline reminder: e-mail' }) as HTMLInputElement).checked).toBe(true);
@@ -154,8 +154,8 @@ describe('picker dropdowns are rendered in a portal (item 4)', () => {
   it('in a dialog the list is outside the scrolling body and the picker, fixed-positioned, and still inside the dialog', async () => {
     const user = userEvent.setup();
     renderApp('/settings/users', USER.pet);
-    await user.click((await screen.findAllByRole('button', { name: /Reassign contracts/ }))[0]!);
-    const dialog = await screen.findByRole('dialog', { name: 'Reassign contracts' });
+    await user.click((await screen.findAllByRole('button', { name: /Reassign documents/ }))[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Reassign documents' });
     const to = within(dialog).getAllByRole('combobox')[1]!;
     // Focus alone does not open a list over the form.
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -181,7 +181,7 @@ describe('picker dropdowns are rendered in a portal (item 4)', () => {
     expect(await screen.findByRole('listbox')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'Reassign contracts' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Reassign documents' })).toBeInTheDocument();
   });
 
   it('outside a dialog the list is a child of the body, so a card or table cannot clip it', async () => {
@@ -484,7 +484,7 @@ describe('Settings > Templates: available form fields (item 11)', () => {
     expect(await screen.findByText('1 field exported for Excel')).toBeInTheDocument();
     const csv = await blobs[0]!.text();
     expect(csv.replace('\ufeff', '').trim().split('\r\n')).toEqual([
-      '"Group";"Placeholder";"Label";"Type";"Example";"Description";"Contract types";"Also filled as"',
+      '"Group";"Placeholder";"Label";"Type";"Example";"Description";"Document types";"Also filled as"',
       '"Counterparty";"{{counterparty.vatNo}}";"Counterparty – VAT number";"Text";"DK12345678";"VAT number from the master record.";"All";""',
     ]);
 

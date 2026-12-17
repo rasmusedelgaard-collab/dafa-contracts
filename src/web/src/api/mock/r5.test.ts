@@ -236,7 +236,7 @@ describe('audit log with from and to (item 9)', () => {
     await api.devLogin(USER.pet);
     const log = await api.admin.getAudit({ contractId: c.id, changesOnly: true });
     expect(log.items).toHaveLength(1);
-    expect(log.items[0]).toMatchObject({ userId: USER.jon, who: 'Jonas Bak', contractNo: c.contractNo, area: 'Contract', actionLabel: 'Contract updated' });
+    expect(log.items[0]).toMatchObject({ userId: USER.jon, who: 'Jonas Bak', contractNo: c.contractNo, area: 'Contract', actionLabel: 'Document updated' });
     expect(log.items[0]?.changes).toEqual(entry.changes);
   });
 
@@ -291,7 +291,7 @@ describe('audit log with from and to (item 9)', () => {
     const file = await api.admin.exportAudit({ contractId: c.id });
     expect(file.fileName).toBe('audit-log-2026-11-22.csv');
     const lines = (await file.blob.text()).replace('\ufeff', '').trim().split('\r\n');
-    expect(lines[0]).toBe('"When";"User";"Area";"Action";"Contract no";"Contract";"Subject";"Field";"From";"To";"Text"');
+    expect(lines[0]).toBe('"When";"User";"Area";"Action";"Document no";"Document";"Subject";"Field";"From";"To";"Text"');
     expect(lines).toHaveLength(4);
     expect(lines.some((l) => l.includes('"End date";"2027-12-31";"2028-12-31"'))).toBe(true);
     expect(lines.some((l) => l.includes('"Payment terms";"";"Net 45 days"'))).toBe(true);

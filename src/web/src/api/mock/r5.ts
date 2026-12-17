@@ -71,13 +71,13 @@ export function typeOfField(field: string, sample?: string | null): AuditValueTy
 const boolText = (v: string | null) => (v === 'Yes' ? 'true' : v === 'No' ? 'false' : v);
 
 const ACTION_LABELS: Record<string, string> = {
-  ContractCreated: 'Contract created', ContractUpdated: 'Contract updated', ContractSubmitted: 'Sent for approval', ContractSigned: 'Contract signed',
+  ContractCreated: 'Document created', ContractUpdated: 'Document updated', ContractSubmitted: 'Sent for approval', ContractSigned: 'Document signed',
   RenewalDecision: 'Renewal decision', DocumentUploaded: 'Document uploaded', DocumentOpened: 'Document opened', ApprovalDecision: 'Approval decision',
   ApprovalDelegated: 'Approval delegated', ReminderSent: 'Reminder sent', SettingsChanged: 'Settings changed', RegisterExported: 'Register exported',
   JobsRun: 'Jobs run', ObligationCreated: 'Task or obligation added', ObligationUpdated: 'Task or obligation changed', ObligationCompleted: 'Task or obligation done',
   ObligationDeleted: 'Task or obligation deleted', 'cover.created': 'Cover set', 'cover.updated': 'Cover changed', 'cover.deleted': 'Cover cancelled',
   'contract.deleted': 'Draft deleted', 'outbox.resent': 'Message resent', 'user.updated': 'User changed', 'user.created': 'User created',
-  'contract.reassigned': 'Contract reassigned', 'contract.bulk': 'Bulk change', 'view.created': 'Shared view created', 'view.updated': 'Shared view changed', 'view.deleted': 'Shared view deleted',
+  'contract.reassigned': 'Document reassigned', 'contract.bulk': 'Bulk change', 'view.created': 'Shared view created', 'view.updated': 'Shared view changed', 'view.deleted': 'Shared view deleted',
 };
 function actionLabel(action: string): string {
   if (ACTION_LABELS[action]) return ACTION_LABELS[action] as string;

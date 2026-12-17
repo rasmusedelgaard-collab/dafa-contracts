@@ -11,12 +11,12 @@ import { problemErrors, useRefreshReference } from './Reference';
 import { PersonPicker } from '../../features/Pickers';
 
 const ROLES: { value: Role; label: string; hint: string }[] = [
-  { value: 'Reader', label: 'Reader', hint: 'Sees contracts through the access rules' },
-  { value: 'ContractOwner', label: 'Contract owner', hint: 'Creates and edits own contracts' },
+  { value: 'Reader', label: 'Reader', hint: 'Sees documents through the access rules' },
+  { value: 'ContractOwner', label: 'Document owner', hint: 'Creates and edits own documents' },
   { value: 'Approver', label: 'Approver', hint: 'Can be chosen as an approver' },
-  { value: 'Admin', label: 'Administrator', hint: 'Settings and every contract' },
+  { value: 'Admin', label: 'Administrator', hint: 'Settings and every document' },
 ];
-const RULE_LABEL: Record<AccessRule, string> = { Department: 'Department', EntityManagement: 'Entity management', GroupManagement: 'Group management', OnContract: 'On the contract', Admin: 'Administrator', CurrentApprover: 'Current approver' };
+const RULE_LABEL: Record<AccessRule, string> = { Department: 'Department', EntityManagement: 'Entity management', GroupManagement: 'Group management', OnContract: 'On the document', Admin: 'Administrator', CurrentApprover: 'Current approver' };
 const SOURCE: Record<string, string> = { Entra: 'Entra ID', Manual: 'Added here', Import: 'Imported', Seed: 'Demo data', PowerBi: 'Sync', Sql: 'Sync' };
 
 function UserDialog({ user, onClose }: { user: AdminUser | null; onClose: () => void }) {
@@ -115,7 +115,7 @@ function UserDialog({ user, onClose }: { user: AdminUser | null; onClose: () => 
         </fieldset>
         <label className="check form-grid__full">
           <input type="checkbox" checked={d.isGroupManagement} onChange={(e) => setD({ ...d, isGroupManagement: e.target.checked })} />
-          Group management (sees all contracts)
+          Group management (sees all documents)
         </label>
         <Field label="Home legal entity" optional hint="Shown next to the name in person pickers." className="form-grid__full">
           {(p) => <Select {...p} value={d.entityId ?? ''} placeholder="Not set" options={lookups.entities.filter((x) => x.isActive !== false || x.id === d.entityId).map((x) => ({ value: x.id, label: x.name }))} onChange={(e) => setD({ ...d, entityId: e.target.value || null })} />}
@@ -158,7 +158,7 @@ function EffectiveAccessDialog({ user, onClose }: { user: AdminUser; onClose: ()
       ) : (
         <div className="stack" style={{ gap: 14 }}>
           <div className="row-flex" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <Pill tone="blue">{plural(d.total, 'contract')}</Pill>
+            <Pill tone="blue">{plural(d.total, 'document')}</Pill>
             {d.rules.map((r) => (
               <Pill key={r.rule} tone="gray">
                 {RULE_LABEL[r.rule]}: {r.count}
@@ -167,19 +167,19 @@ function EffectiveAccessDialog({ user, onClose }: { user: AdminUser; onClose: ()
             {!user.isActive ? <Pill tone="amber">Inactive: sees nothing</Pill> : null}
           </div>
           <label className="search-pill" style={{ maxWidth: 360 }}>
-            <span className="sr-only">Filter contracts</span>
+            <span className="sr-only">Filter documents</span>
             <Icon name="search" size={15} stroke={2.2} />
             <input type="search" placeholder="Filter by title or counterparty" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
           </label>
           {d.contracts.length === 0 ? (
-            <EmptyState compact title="No contracts" />
+            <EmptyState compact title="No documents" />
           ) : (
             <Table
-              caption="Visible contracts"
+              caption="Visible documents"
               rows={d.contracts}
               rowKey={(r) => r.item.id}
               columns={[
-                { key: 't', header: 'Contract', render: (r) => <Link to={`/contracts/${r.item.id}`}>{r.item.title}</Link> },
+                { key: 't', header: 'Document', render: (r) => <Link to={`/contracts/${r.item.id}`}>{r.item.title}</Link> },
                 { key: 'e', header: 'Entity', render: (r) => r.item.entityName },
                 { key: 'd', header: 'Department', render: (r) => r.item.departmentName },
                 { key: 'w', header: 'Why', render: (r) => <span className="tag-list">{r.reasons.map((x, i) => <span key={i} className="tag tag--gray">{x.label}</span>)}</span> },
@@ -217,7 +217,7 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
     mutationFn: () => api.admin.reassign(input),
     onSuccess: async (r) => {
       await invalidate();
-      toast.show(`${plural(r.updated, 'contract')} and ${plural(r.obligationsMoved, 'task or obligation', 'tasks and obligations')} moved${r.skipped.length ? `, ${r.skipped.length} skipped` : ''}`);
+      toast.show(`${plural(r.updated, 'document')} and ${plural(r.obligationsMoved, 'task or obligation', 'tasks and obligations')} moved${r.skipped.length ? `, ${r.skipped.length} skipped` : ''}`);
       onClose();
     },
     onError: (e) => toast.error(e),
@@ -226,7 +226,7 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
   return (
     <Modal
       wide
-      title="Reassign contracts"
+      title="Reassign documents"
       subtitle="When someone leaves or changes job: move their roles on contracts to someone else. Check the list before you move anything."
       onClose={onClose}
       footer={
@@ -235,7 +235,7 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
             Cancel
           </Button>
           <Button disabled={!ready || !preview.data?.contracts} loading={run.isPending} onClick={() => run.mutate()}>
-            Move {preview.data ? plural(preview.data.contracts, 'contract') : ''}
+            Move {preview.data ? plural(preview.data.contracts, 'document') : ''}
           </Button>
         </>
       }
@@ -258,7 +258,7 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
           </label>
           <label className="check">
             <input type="checkbox" checked={input.includeEnded} onChange={(e) => setInput({ ...input, includeEnded: e.target.checked })} />
-            Ended contracts too
+            Ended documents too
           </label>
         </div>
         {!ready ? (
@@ -268,18 +268,18 @@ function ReassignDialog({ from, onClose }: { from: AdminUser | null; onClose: ()
         ) : !preview.data ? (
           <SkeletonRows rows={4} />
         ) : preview.data.rows.length === 0 ? (
-          <EmptyState compact title="No contracts to move" />
+          <EmptyState compact title="No documents to move" />
         ) : (
           <>
             <p className="secondary">
-              {plural(preview.data.contracts, 'contract')} and {plural(preview.data.obligations, 'open task or obligation', 'open tasks and obligations')} will move.
+              {plural(preview.data.contracts, 'document')} and {plural(preview.data.obligations, 'open task or obligation', 'open tasks and obligations')} will move.
             </p>
             <Table
-              caption="Contracts to reassign"
+              caption="Documents to reassign"
               rows={preview.data.rows}
               rowKey={(r) => r.contractId}
               columns={[
-                { key: 'n', header: 'Contract', render: (r) => `${r.title} (${r.contractNo})` },
+                { key: 'n', header: 'Document', render: (r) => `${r.title} (${r.contractNo})` },
                 { key: 'r', header: 'Roles', render: (r) => r.roles.join(', ') },
                 { key: 's', header: 'Result', render: (r) => (r.skipReason ? <Pill tone="amber">Skipped: {r.skipReason}</Pill> : <Pill tone="green">Moves</Pill>) },
               ]}
@@ -311,7 +311,7 @@ export function UsersAdmin() {
         action={
           <div className="row-flex" style={{ gap: 8 }}>
             <Button variant="secondary" icon="users" onClick={() => setReassign('open')}>
-              Reassign contracts
+              Reassign documents
             </Button>
             <ButtonLink variant="secondary" icon="upload" to="/settings/imports?kind=users">
               Import
@@ -359,7 +359,7 @@ export function UsersAdmin() {
                   { key: 'n', header: 'Person', width: '24%', render: (r) => <span className="person-link"><Avatar initials={r.initials} size="sm" /><span className="stack" style={{ gap: 0, minWidth: 0 }}><strong className="cell-clip">{r.name}</strong><span className="caption cell-clip">{r.email}</span></span></span> },
                   { key: 'r', header: 'Roles', width: '16%', render: (r) => <span className="cell-clip">{r.roles.map((x) => ROLES.find((y) => y.value === x)?.label ?? x).join(', ')}</span> },
                   { key: 'a', header: 'Sees', width: '28%', render: (r) => <span className="cell-clip" title={[r.isGroupManagement ? 'Group management' : '', names(r.managedEntityIds, lookups.entities), names(r.departmentIds, lookups.departments)].filter(Boolean).join(' · ')}>{r.isGroupManagement ? 'Everything (group management)' : [names(r.managedEntityIds, lookups.entities), names(r.departmentIds, lookups.departments)].filter(Boolean).join(' · ') || 'Own contracts'}</span> },
-                  { key: 'c', header: 'Contracts', width: '9%', className: 'num', render: (r) => <Link to={`/people/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.contractCount}</Link> },
+                  { key: 'c', header: 'Documents', width: '9%', className: 'num', render: (r) => <Link to={`/people/${r.id}`} onClick={(e) => e.stopPropagation()}>{r.contractCount}</Link> },
                   { key: 's', header: 'Source', width: '10%', render: (r) => <span className="caption">{SOURCE[r.source] ?? r.source}</span> },
                   {
                     key: 'x',

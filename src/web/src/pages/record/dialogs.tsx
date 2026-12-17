@@ -181,7 +181,7 @@ export function SignDialog({ contract, onClose }: DialogProps) {
 }
 
 const DOC_KINDS: { value: DocumentKind; label: string }[] = [
-  { value: 'Main', label: 'Main contract' },
+  { value: 'Main', label: 'Main document' },
   { value: 'Appendix', label: 'Appendix' },
   { value: 'Amendment', label: 'Amendment' },
   { value: 'Other', label: 'Other' },
@@ -331,7 +331,7 @@ export function ObligationDialog({ contract, obligation, onClose }: DialogProps 
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const LINK_KINDS: { value: LinkKind; label: string }[] = [
-  { value: 'Related', label: 'Related contract' },
+  { value: 'Related', label: 'Related document' },
   { value: 'Amendment', label: 'This is an amendment to it' },
   { value: 'Appendix', label: 'This is an appendix to it' },
   { value: 'Framework', label: 'It is the framework for this' },
@@ -355,21 +355,21 @@ export function LinkDialog({ contract, onClose }: DialogProps) {
     mutationFn: () => api.createLink(contract.id, { toContractId: toId, kind }),
     onSuccess: async () => {
       await invalidate();
-      toast.show('Contracts linked');
+      toast.show('Documents linked');
       onClose();
     },
     onError: (e) => toast.error(e),
   });
 
   const submit = () => {
-    if (!toId) return setError('Choose a contract to link to');
+    if (!toId) return setError('Choose a document to link to');
     setError(undefined);
     save.mutate();
   };
 
   return (
     <Modal
-      title="Link a contract"
+      title="Link a document"
       subtitle={contract.title}
       onClose={onClose}
       onSubmit={submit}
@@ -384,7 +384,7 @@ export function LinkDialog({ contract, onClose }: DialogProps) {
         </>
       }
     >
-      <Field label="Find a contract" hint="Search by title, counterparty or contract number.">
+      <Field label="Find a document" hint="Search by title, counterparty or contract number.">
         {(p) => (
           <TextInput
             {...p}
@@ -399,12 +399,12 @@ export function LinkDialog({ contract, onClose }: DialogProps) {
       </Field>
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="field__label" style={{ marginBottom: 6 }}>
-          Contract
+          Document
         </legend>
         {results.isLoading ? (
           <Skeleton height={56} radius={12} />
         ) : options.length === 0 ? (
-          <span className="secondary">{term ? `No other contracts match "${term}".` : 'No other contracts to link to.'}</span>
+          <span className="secondary">{term ? `No other contracts match "${term}".` : 'No other documents to link to.'}</span>
         ) : (
           <div className="stack" style={{ gap: 8 }}>
             {options.map((o) => (

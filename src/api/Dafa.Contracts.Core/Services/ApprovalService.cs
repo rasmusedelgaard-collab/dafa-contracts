@@ -383,13 +383,13 @@ public class ApprovalService
                 {
                     var conflicted = user;
                     user = directory.Substitute(contract.EntityId, excluded);
-                    label += " (instead of " + conflicted.Name + ", who owns or submitted the contract)";
+                    label += " (instead of " + conflicted.Name + ", who owns or submitted the document)";
                 }
                 if (user is null)
                 {
                     throw new ConflictException(
                         "No independent approver could be found for stage " + order + " (" + ApproverDirectory.Label(approver.Kind)
-                            + "). The owner and the submitter cannot approve their own contract.", ProblemTypes.NoApprover);
+                            + "). The owner and the submitter cannot approve their own document.", ProblemTypes.NoApprover);
                 }
                 if (!seen.Add(user.Id))
                 {
@@ -451,7 +451,7 @@ public class ApprovalService
                 step.ApproverId,
                 "ApprovalRequested",
                 "Approval needed: " + contract.Title,
-                "Contract " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
+                "Document " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
                     + " is waiting for your approval as " + step.RoleLabel + ".",
                 contract.Id,
                 new Dictionary<string, string> { ["step.role"] = step.RoleLabel }), cancellationToken);
@@ -560,8 +560,8 @@ public class ApprovalService
                 contract.OwnerId,
                 "ApprovalRejected",
                 "Rejected: " + contract.Title,
-                profile.Name + " rejected contract " + contract.ContractNo + ". Comment: " + trimmed
-                    + " The contract is back in draft.",
+                profile.Name + " rejected document " + contract.ContractNo + ". Comment: " + trimmed
+                    + " The document is back in draft.",
                 contract.Id,
                 new Dictionary<string, string> { ["comment"] = trimmed }), cancellationToken);
             await _db.SaveChangesAsync(cancellationToken);
@@ -640,7 +640,7 @@ public class ApprovalService
             contract.OwnerId,
             "ApprovalCompleted",
             "Approved: " + contract.Title,
-            "Contract " + contract.ContractNo + " is fully approved. Mark it as signed once the signatures are in place.",
+            "Document " + contract.ContractNo + " is fully approved. Mark it as signed once the signatures are in place.",
             contract.Id), cancellationToken);
     }
 
@@ -698,7 +698,7 @@ public class ApprovalService
         var text = new StringBuilder();
         text.AppendLine("DAFADocs - approval log");
         text.AppendLine("=============================");
-        text.AppendLine("Contract:      " + contract.ContractNo + " - " + contract.Title);
+        text.AppendLine("Document:      " + contract.ContractNo + " - " + contract.Title);
         text.AppendLine("Counterparty:  " + contract.CounterpartyName);
         text.AppendLine("Rule:          " + instance.RuleName);
         text.AppendLine("Started (UTC): " + instance.StartedAt.ToString("yyyy-MM-dd HH:mm", culture));
@@ -828,7 +828,7 @@ public class ApprovalService
             target.Id,
             "ApprovalDelegated",
             "Approval delegated to you: " + contract.Title,
-            previousName + "'s approval of contract " + contract.ContractNo + " (" + contract.Title + ") was handed to you.",
+            previousName + "'s approval of document " + contract.ContractNo + " (" + contract.Title + ") was handed to you.",
             contract.Id), cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
     }
@@ -875,7 +875,7 @@ public class ApprovalService
                     deputy.Id,
                     "ApprovalRequested",
                     "Approval needed (holiday cover): " + contract.Title,
-                    "You are covering an approval of contract " + contract.ContractNo + " (" + contract.Title + ").",
+                    "You are covering an approval of document " + contract.ContractNo + " (" + contract.Title + ").",
                     contract.Id), cancellationToken);
             }
         }

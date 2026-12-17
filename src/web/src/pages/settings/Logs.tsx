@@ -34,7 +34,7 @@ function ContractPicker({ value, onChange }: { value: PickOption | null; onChang
     () => () => (results.data ?? []).filter((r) => r.kind === 'Contract').map((r) => ({ id: r.id, label: r.title, sub: r.subtitle })),
     [results.data],
   );
-  return <Combobox ariaLabel="Contract" placeholder="Any contract" value={value} onChange={onChange} options={options} onQuery={setText} loading={results.isFetching} clearLabel="Clear the contract filter" />;
+  return <Combobox ariaLabel="Document" placeholder="Any document" value={value} onChange={onChange} options={options} onQuery={setText} loading={results.isFetching} clearLabel="Clear the document filter" />;
 }
 
 const AUDIT_KEYS = ['contractId', 'userId', 'action', 'field', 'from', 'to', 'q', 'changesOnly'] as const;
@@ -116,7 +116,7 @@ export function AuditLog() {
           <Field label="Search">{(p) => <TextInput {...p} type="search" placeholder="Text, field or value" value={text} onChange={(e) => setText(e.target.value)} />}</Field>
           <div className="field">
             <div className="field__top">
-              <span className="field__label">Contract</span>
+              <span className="field__label">Document</span>
             </div>
             <ContractPicker
               value={query.contractId ? { id: query.contractId, label: contractTitle } : null}
@@ -194,7 +194,7 @@ export function AuditLog() {
                     </th>
                     <th scope="col">What</th>
                     <th scope="col" className="col-hide-sm">
-                      Contract or subject
+                      Document or subject
                     </th>
                   </tr>
                 </thead>
@@ -303,7 +303,7 @@ function MessageDialog({ id, onClose }: { id: string; onClose: () => void }) {
         <>
           {m?.contractId ? (
             <Link className="link-btn" to={`/contracts/${m.contractId}`} onClick={onClose}>
-              Open contract {m.contractNo ?? ''}
+              Open document {m.contractNo ?? ''}
             </Link>
           ) : null}
           <div className="spacer" />

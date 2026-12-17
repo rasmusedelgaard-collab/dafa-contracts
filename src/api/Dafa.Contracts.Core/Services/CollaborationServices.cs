@@ -323,7 +323,7 @@ public class CollaborationService
             await _notifier.SendAsync(new Notification(
                 userId, NotificationCatalog.Mention,
                 profile.Name + " mentioned you on " + contract.Title,
-                profile.Name + " wrote on contract " + contract.ContractNo + " (" + contract.Title + "): " + data["comment"],
+                profile.Name + " wrote on document " + contract.ContractNo + " (" + contract.Title + "): " + data["comment"],
                 contract.Id, data), cancellationToken);
         }
         await _db.SaveChangesAsync(cancellationToken);
@@ -353,7 +353,7 @@ public class CollaborationService
             await _notifier.SendAsync(new Notification(
                 userId, NotificationCatalog.Mention,
                 profile.Name + " mentioned you on " + contract.Title,
-                profile.Name + " wrote on contract " + contract.ContractNo + " (" + contract.Title + "): " + data["comment"],
+                profile.Name + " wrote on document " + contract.ContractNo + " (" + contract.Title + "): " + data["comment"],
                 contract.Id, data), cancellationToken);
         }
         await _db.SaveChangesAsync(cancellationToken);
@@ -665,7 +665,7 @@ public class CollaborationService
                 {
                     if (!canEdit)
                     {
-                        result.Failed.Add(new BulkFailureDto { ContractId = id, Title = contract.Title, Reason = "You cannot change this contract" });
+                        result.Failed.Add(new BulkFailureDto { ContractId = id, Title = contract.Title, Reason = "You cannot change this document" });
                         continue;
                     }
                     var contractId = contract.Id;
@@ -687,7 +687,7 @@ public class CollaborationService
                 {
                     if (!canEdit)
                     {
-                        result.Failed.Add(new BulkFailureDto { ContractId = id, Title = contract.Title, Reason = "You cannot change this contract" });
+                        result.Failed.Add(new BulkFailureDto { ContractId = id, Title = contract.Title, Reason = "You cannot change this document" });
                         continue;
                     }
                     if (contract.Status == ContractStatus.InApproval)
@@ -697,7 +697,7 @@ public class CollaborationService
                     }
                     if (role == "Owner" && (target!.Roles & (AppRole.ContractOwner | AppRole.Admin)) == AppRole.None)
                     {
-                        result.Failed.Add(new BulkFailureDto { ContractId = id, Title = contract.Title, Reason = target.Name + " does not have the contract owner role" });
+                        result.Failed.Add(new BulkFailureDto { ContractId = id, Title = contract.Title, Reason = target.Name + " does not have the document owner role" });
                         continue;
                     }
                     var before = role == "Owner" ? contract.OwnerId : role == "Delegate" ? contract.DelegateId : contract.ResponsibleId;
@@ -728,7 +728,7 @@ public class CollaborationService
                     await _notifier.SendAsync(new Notification(
                         contract.OwnerId, NotificationCatalog.DataCompletionRequested,
                         "Please complete the data of " + contract.Title,
-                        profile.Name + " asks you to complete contract " + contract.ContractNo + " (" + contract.Title + "). Missing: "
+                        profile.Name + " asks you to complete document " + contract.ContractNo + " (" + contract.Title + "). Missing: "
                             + data["missing"] + "." + (message.Length > 0 ? " " + message : ""),
                         contract.Id, data), cancellationToken);
                     _audit.Record("contract.data-completion-requested", "Requested data completion: " + data["missing"], contract.Id);

@@ -520,7 +520,7 @@ public class Release5AuditTests
         var page = await log.QueryAsync(new AuditQuery { ContractId = contract.Id, Action = new List<string> { "contract.updated" } });
         var updated = Assert.Single(page.Items);
         Assert.Equal("Contract", updated.Area);
-        Assert.Equal("Contract updated", updated.ActionLabel);
+        Assert.Equal("Document updated", updated.ActionLabel);
         Assert.Equal(world.Owner, updated.UserId);
         Assert.Equal(contract.ContractNo, updated.ContractNo);
         var title = Release5Helpers.Change(updated, "title");
@@ -696,7 +696,7 @@ public class Release5AuditTests
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes.Take(3).ToArray());
         var csv = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
         var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("\"When\";\"User\";\"Area\";\"Action\";\"Contract no\";\"Contract\";\"Subject\";\"Field\";\"From\";\"To\";\"Text\"", lines[0]);
+        Assert.Equal("\"When\";\"User\";\"Area\";\"Action\";\"Document no\";\"Document\";\"Subject\";\"Field\";\"From\";\"To\";\"Text\"", lines[0]);
         // Two changes on the department (name, active) + one row for each event without changes.
         Assert.Equal(1 + 2 + 2, lines.Length);
         Assert.Contains(lines, l => l.Contains("\"Name\";\"IT\";\"IT and data\""));

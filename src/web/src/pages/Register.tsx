@@ -18,7 +18,7 @@ import { useNarrow, usePhone } from '../lib/media';
 import { CATEGORY_NAME, SIDE_OPTIONS, keepTypesInCategories, typesInCategories } from '../lib/sides';
 
 const VIEWS: { value: ContractView; label: string }[] = [
-  { value: 'all', label: 'All contracts' },
+  { value: 'all', label: 'All documents' },
   { value: 'due90', label: 'Notice in 90 days' },
   { value: 'approval', label: 'In approval' },
   { value: 'mine', label: 'Mine' },
@@ -90,14 +90,14 @@ function QuickLook({ item }: { item: ContractListItem }) {
           <dd className="kv__v">{item.ownerName}</dd>
         </div>
         <div className="kv">
-          <dt className="kv__k">Contract no.</dt>
+          <dt className="kv__k">Document no.</dt>
           <dd className="kv__v">{item.contractNo}</dd>
         </div>
       </dl>
       <div className="peek__actions">
         {item.tags?.length ? <TagList tags={item.tags} max={6} /> : null}
         {item.missingData.length > 0 ? <p className="banner tone-amber">Missing: {item.missingData.join(', ').toLowerCase()}</p> : null}
-        <ButtonLink to={`/contracts/${item.id}`}>Open contract</ButtonLink>
+        <ButtonLink to={`/contracts/${item.id}`}>Open document</ButtonLink>
       </div>
     </section>
   );
@@ -288,12 +288,12 @@ export function Register() {
     <div className="page rise" style={{ paddingTop: 10 }}>
       <div className="page-head">
         <div className="page-head__text">
-          <h1 className="h1">Contracts</h1>
+          <h1 className="h1">Documents</h1>
           <span className="page-sub">
             {all.data ? (
-              `${plural(all.data.total, 'contract')} you can see${entityCount ? `, across ${plural(entityCount, 'legal entity', 'legal entities')}` : ''}`
+              `${plural(all.data.total, 'document')} you can see${entityCount ? `, across ${plural(entityCount, 'legal entity', 'legal entities')}` : ''}`
             ) : all.isError ? (
-              'Contracts you can see'
+              'Documents you can see'
             ) : (
               <Skeleton width={260} height={16} />
             )}
@@ -323,7 +323,7 @@ export function Register() {
           </>
         )}
         <label className="search-pill">
-          <span className="sr-only">Search contracts</span>
+          <span className="sr-only">Search documents</span>
           <Icon name="search" size={15} stroke={2.2} />
           <input type="search" placeholder="Search" value={text} onChange={(e) => setText(e.target.value)} />
         </label>
@@ -399,13 +399,13 @@ export function Register() {
 
       <Card clip className="register-card">
         {list.isLoading ? (
-          <SkeletonRows rows={8} label="Loading contracts" />
+          <SkeletonRows rows={8} label="Loading documents" />
         ) : list.isError ? (
-          <ErrorState text="The contracts could not be loaded." onRetry={() => void list.refetch()} />
+          <ErrorState text="The documents could not be loaded." onRetry={() => void list.refetch()} />
         ) : items.length === 0 ? (
           <EmptyState
             icon="search"
-            title={hasFilters ? 'No contracts match these filters' : 'No contracts yet'}
+            title={hasFilters ? 'No documents match these filters' : 'No documents yet'}
             text={hasFilters ? 'Try another view, or clear the search and filters.' : 'Contracts you have access to show up here.'}
             action={hasFilters ? <Button variant="secondary" size="md" onClick={clear}>Clear filters</Button> : undefined}
           />
@@ -416,7 +416,7 @@ export function Register() {
                 fixed
                 fit={!phone}
                 stickyColumns={phone ? 0 : 2}
-                caption="Contracts"
+                caption="Documents"
                 columns={columns}
                 rows={items}
                 rowKey={(r) => r.id}

@@ -251,8 +251,8 @@ export function createR4(ctx: MockCtx) {
     c.status = 'Active';
     c.signedDate = ctx.today();
     c.signingMethod = 'E-signature';
-    ctx.audit('signature.completed', c.id, `Signed by all parties; ${doc.name} stored and the contract is active`, u.id);
-    for (const id of [c.ownerId, c.delegateId].filter((x): x is Id => !!x)) ctx.notify(id, `Signed: ${c.title}`, `Every party has signed "${c.title}". The signed document is stored on the contract.`, c.id, 'Mail', 'SignatureCompleted' as never, `/contracts/${c.id}`);
+    ctx.audit('signature.completed', c.id, `Signed by all parties; ${doc.name} stored and the document is active`, u.id);
+    for (const id of [c.ownerId, c.delegateId].filter((x): x is Id => !!x)) ctx.notify(id, `Signed: ${c.title}`, `Every party has signed "${c.title}". The signed document is stored on the document.`, c.id, 'Mail', 'SignatureCompleted' as never, `/contracts/${c.id}`);
   }
   function advance(r: SignatureRequest) {
     if (r.order !== 'Sequential') return;

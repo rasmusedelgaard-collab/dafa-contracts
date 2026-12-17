@@ -126,7 +126,7 @@ function SourceDialog({ item, onClose }: { item: SyncSource | null; onClose: () 
                 options={[
                   { value: 'counterparties', label: 'Counterparties' },
                   { value: 'users', label: 'Users' },
-                  { value: 'contracts', label: 'Contracts' },
+                  { value: 'contracts', label: 'Documents' },
                   { value: 'payment-terms', label: 'Payment terms' },
                 ]}
                 onChange={(e) => setD({ ...d, target: e.target.value as ImportKind, mapping: {} })}

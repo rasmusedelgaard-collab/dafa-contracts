@@ -26,13 +26,13 @@ public static class AuditCatalog
 
     private static readonly Dictionary<string, string> Labels = new(StringComparer.Ordinal)
     {
-        ["contract.created"] = "Contract created",
-        ["contract.updated"] = "Contract updated",
+        ["contract.created"] = "Document created",
+        ["contract.updated"] = "Document updated",
         ["contract.deleted"] = "Draft deleted",
-        ["contract.viewed"] = "Contract opened",
-        ["contract.signed"] = "Contract signed",
-        ["contract.expired"] = "Contract expired",
-        ["contract.terminated"] = "Contract terminated",
+        ["contract.viewed"] = "Document opened",
+        ["contract.signed"] = "Document signed",
+        ["contract.expired"] = "Document expired",
+        ["contract.terminated"] = "Document terminated",
         ["contract.reassigned"] = "People reassigned",
         ["contract.tags-changed"] = "Tags changed",
         ["contract.watch"] = "Watch changed",
@@ -40,10 +40,10 @@ public static class AuditCatalog
         ["contract.approved-terms-changed"] = "Approved terms changed",
         ["contract.missing-data-completed"] = "Missing data completed",
         ["contract.data-completion-requested"] = "Data completion requested",
-        ["contracts.exported"] = "Contracts exported",
+        ["contracts.exported"] = "Documents exported",
         ["renewal.decided"] = "Renewal decision recorded",
-        ["renewal.renewed"] = "Contract renewed",
-        ["renewal.automatic"] = "Contract renewed automatically",
+        ["renewal.renewed"] = "Document renewed",
+        ["renewal.automatic"] = "Document renewed automatically",
         ["reminders.reset"] = "Reminders reset",
         ["obligation.created"] = "Task or obligation added",
         ["obligation.updated"] = "Task or obligation changed",
@@ -87,9 +87,9 @@ public static class AuditCatalog
         ["admin.approvalRule.created"] = "Approval rule created",
         ["admin.approvalRule.updated"] = "Approval rule changed",
         ["admin.approvalRule.deleted"] = "Approval rule deleted",
-        ["admin.contractType.created"] = "Contract type created",
-        ["admin.contractType.updated"] = "Contract type changed",
-        ["admin.contractType.deleted"] = "Contract type deleted",
+        ["admin.contractType.created"] = "Document type created",
+        ["admin.contractType.updated"] = "Document type changed",
+        ["admin.contractType.deleted"] = "Document type deleted",
         ["admin.department.created"] = "Department created",
         ["admin.department.updated"] = "Department changed",
         ["admin.department.deleted"] = "Department deleted",
@@ -443,7 +443,7 @@ public class AuditLogService
         return "\"" + text.Replace("\"", "\"\"") + "\"";
     }
 
-    public static readonly string[] ExportHeaders = { "When", "User", "Area", "Action", "Contract no", "Contract", "Subject", "Field", "From", "To", "Text" };
+    public static readonly string[] ExportHeaders = { "When", "User", "Area", "Action", "Document no", "Document", "Subject", "Field", "From", "To", "Text" };
 
     /// <summary>CSV (UTF-8 with BOM, ";" separated, CRLF): one row per change; an event without changes gives one row.</summary>
     public async Task<byte[]> ExportCsvAsync(AuditQuery query, CancellationToken cancellationToken = default)

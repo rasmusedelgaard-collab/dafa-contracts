@@ -19,7 +19,7 @@ export function WatchButton({ c }: { c: ContractDetail }) {
     mutationFn: () => (watching ? api.unwatchContract(c.id) : api.watchContract(c.id)),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: ['contracts'] });
-      toast.show(watching ? 'You no longer watch this contract' : 'Watching. Changes show up in your notifications and on My work.');
+      toast.show(watching ? 'You no longer watch this document' : 'Watching. Changes show up in your notifications and on My work.');
     },
     onError: (e) => toast.error(e),
   });

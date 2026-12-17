@@ -214,7 +214,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
 
   return (
     <div className={`form-grid${flat ? ' form-grid--flat' : ''}`}>
-      <h2 className="form-section">Contract</h2>
+      <h2 className="form-section">Document</h2>
       {text('title', 'Title', { full: true, placeholder: 'For example: Freight framework – Nordics' })}
       <Field
         label="Counterparty"
@@ -260,11 +260,11 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
           />
         )}
       </Field>
-      <Field label="Contract type" error={errors.typeId} tag={ai('typeId', 'Contract type').tag} after={ai('typeId', 'Contract type').after}>
+      <Field label="Document type" error={errors.typeId} tag={ai('typeId', 'Document type').tag} after={ai('typeId', 'Document type').after}>
         {(p) => (
           <Select
             {...p}
-            suggested={ai('typeId', 'Contract type').suggested}
+            suggested={ai('typeId', 'Document type').suggested}
             disabled={locked('typeId')}
             value={draft.typeId}
             placeholder="Choose"

@@ -41,7 +41,7 @@ export function groupFields(catalog: TemplateFieldCatalog, text = '', group: Tem
     .filter((g) => g.fields.length > 0);
 }
 
-export const TEMPLATE_FIELDS_CSV_HEADER = ['Group', 'Placeholder', 'Label', 'Type', 'Example', 'Description', 'Contract types', 'Also filled as'];
+export const TEMPLATE_FIELDS_CSV_HEADER = ['Group', 'Placeholder', 'Label', 'Type', 'Example', 'Description', 'Document types', 'Also filled as'];
 
 export function templateFieldRows(groups: FieldGroup[]): string[][] {
   return groups.flatMap((g) =>

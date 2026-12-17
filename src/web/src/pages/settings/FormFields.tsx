@@ -118,7 +118,7 @@ export function FormFieldsReference() {
           <input type="search" placeholder="Search by name, placeholder or description" value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <Select className="ff__filter" aria-label="Group" value={group} placeholder="All groups" options={(q.data?.groups ?? []).map((g) => ({ value: g.key, label: g.label }))} onChange={(e) => setGroup(e.target.value as TemplateFieldGroup | '')} />
-        <Select className="ff__filter" aria-label="Contract type" value={typeId} placeholder="All contract types" options={lookups.contractTypes.filter((t) => t.isActive !== false).map((t) => ({ value: t.id, label: t.name }))} onChange={(e) => setTypeId(e.target.value)} />
+        <Select className="ff__filter" aria-label="Document type" value={typeId} placeholder="All document types" options={lookups.contractTypes.filter((t) => t.isActive !== false).map((t) => ({ value: t.id, label: t.name }))} onChange={(e) => setTypeId(e.target.value)} />
         <div className="spacer" />
         <span className="caption" aria-live="polite">
           {q.data ? `${plural(count, 'field')}${filtered ? ` of ${q.data.fields.length}` : ''}` : ''}

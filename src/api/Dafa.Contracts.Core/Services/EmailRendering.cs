@@ -359,23 +359,23 @@ public class EmailRenderer
 
     public static string ReasonFor(string eventName) => eventName switch
     {
-        NotificationCatalog.NoticeReminder => "you receive the reminders of this contract",
-        NotificationCatalog.AnnualReview => "you receive the reminders of this contract",
-        NotificationCatalog.Escalation => "you are the owner of this contract and no renewal decision has been recorded",
+        NotificationCatalog.NoticeReminder => "you receive the reminders of this document",
+        NotificationCatalog.AnnualReview => "you receive the reminders of this document",
+        NotificationCatalog.Escalation => "you are the owner of this document and no renewal decision has been recorded",
         NotificationCatalog.ObligationDue => "you are responsible for this task or obligation",
         NotificationCatalog.ApprovalRequested => "an approval is waiting for you",
         NotificationCatalog.ApprovalDelegated => "an approval was handed to you",
-        NotificationCatalog.ApprovalDecided => "you are on a contract whose approval was decided",
+        NotificationCatalog.ApprovalDecided => "you are on a document whose approval was decided",
         NotificationCatalog.Mention => "you were mentioned in a comment",
-        NotificationCatalog.DataCompletionRequested => "you were asked to complete the data of this contract",
-        NotificationCatalog.SignatureRequested => "you were asked to sign this contract",
-        NotificationCatalog.SignatureCompleted => "you are on a contract that has been signed",
-        NotificationCatalog.SignatureDeclined => "you are on a contract whose signature request was not completed",
+        NotificationCatalog.DataCompletionRequested => "you were asked to complete the data of this document",
+        NotificationCatalog.SignatureRequested => "you were asked to sign this document",
+        NotificationCatalog.SignatureCompleted => "you are on a document that has been signed",
+        NotificationCatalog.SignatureDeclined => "you are on a document whose signature request was not completed",
         NotificationCatalog.SyncFailed => "you are an administrator",
         NotificationCatalog.ImportFinished => "you are an administrator",
         "Digest" => "you have chosen a daily or weekly summary",
         "StorageProblem" => "you are an administrator",
-        _ => "of your role on a contract or your notification settings"
+        _ => "of your role on a document or your notification settings"
     };
 
     /// <summary>
@@ -406,8 +406,8 @@ public class EmailRenderer
             {
                 var entityId = contract.EntityId;
                 var entityName = await _db.LegalEntities.AsNoTracking().Where(e => e.Id == entityId).Select(e => e.Name).FirstOrDefaultAsync(cancellationToken);
-                model.Facts.Add(new EmailFact("Contract no", contract.ContractNo));
-                model.Facts.Add(new EmailFact("Contract", contract.Title));
+                model.Facts.Add(new EmailFact("Document no", contract.ContractNo));
+                model.Facts.Add(new EmailFact("Document", contract.Title));
                 model.Facts.Add(new EmailFact("Counterparty", contract.CounterpartyName));
                 model.Facts.Add(new EmailFact("Legal entity", entityName ?? ""));
                 var path = NotificationRouting.LinkFor(eventName, contract.Id) ?? "/contracts/" + contract.Id;
@@ -447,8 +447,8 @@ public class EmailRenderer
         var info = NotificationCatalog.Find(eventName);
         if (info is not null && info.Placeholders.Contains("contract.no"))
         {
-            model.Facts.Add(new EmailFact("Contract no", Sample("contract.no")));
-            model.Facts.Add(new EmailFact("Contract", Sample("contract.title")));
+            model.Facts.Add(new EmailFact("Document no", Sample("contract.no")));
+            model.Facts.Add(new EmailFact("Document", Sample("contract.title")));
             model.Facts.Add(new EmailFact("Counterparty", Sample("contract.counterparty")));
             model.Facts.Add(new EmailFact("Legal entity", Sample("contract.entity")));
             model.ActionUrl = Sample("contract.url");

@@ -201,7 +201,7 @@ describe('template form fields (item 11)', () => {
   it('exports the shown fields as Excel-compatible CSV', () => {
     const csv = templateFieldsCsv(groupFields(catalog, 'cost centre'));
     const lines = csv.slice(1).trim().split('\r\n');
-    expect(lines[0]).toBe('"Group";"Placeholder";"Label";"Type";"Example";"Description";"Contract types";"Also filled as"');
+    expect(lines[0]).toBe('"Group";"Placeholder";"Label";"Type";"Example";"Description";"Document types";"Also filled as"');
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe('"Custom fields";"{{custom.costCentre}}";"Cost centre";"Text";"Text";"Where the cost is booked.";"All";"{{cf.costCentre}}"');
     expect(templateFieldsCsv(groupFields(catalog)).split('\r\n').length - 2).toBe(catalog.fields.length);

@@ -194,7 +194,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
     /// <summary>Register column keys usable in the export (CONTRACT_V3 REGISTER_COLUMNS) and their headers.</summary>
     public static readonly (string Key, string Header)[] ExportColumns =
     {
-        ("contract", "Title"), ("contractNo", "Contract no"), ("counterparty", "Counterparty"), ("type", "Type"), ("side", "Contract category"),
+        ("contract", "Title"), ("contractNo", "Document no"), ("counterparty", "Counterparty"), ("type", "Type"), ("side", "Document category"),
         ("entity", "Entity"), ("department", "Department"), ("owner", "Owner"), ("delegate", "Delegate"),
         ("responsible", "Responsible"), ("notice", "Notice deadline"), ("start", "Start date"), ("end", "End date"),
         ("annualValue", "Annual value"), ("totalValue", "Total value"), ("status", "Status"), ("tags", "Tags"),
@@ -223,7 +223,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
         }
         csv.AppendLine(string.Join(",", new[]
         {
-            "Contract no", "Title", "Counterparty", "Type", "Entity", "Department", "Owner", "Status",
+            "Document no", "Title", "Counterparty", "Type", "Entity", "Department", "Owner", "Status",
             "Start date", "End date", "Notice period (days)", "Notice deadline", "Days to notice",
             "Auto-renew", "Annual value", "Total value", "Currency", "Missing data"
         }));

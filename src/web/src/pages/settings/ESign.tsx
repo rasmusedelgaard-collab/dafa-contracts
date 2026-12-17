@@ -60,7 +60,7 @@ export function ESignAdmin() {
           ) : null}
           <label className="check">
             <input type="checkbox" checked={s.requireApproved} onChange={(e) => setS({ ...s, requireApproved: e.target.checked })} />
-            Only approved contracts can be sent
+            Only approved documents can be sent
           </label>
         </Card>
         <Card pad className="stack" style={{ gap: 14 }}>

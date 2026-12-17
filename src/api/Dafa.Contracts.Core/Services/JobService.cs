@@ -141,7 +141,7 @@ public class JobService
                 contract.Status = ContractStatus.Terminated;
                 contract.UpdatedAt = now;
                 result.ContractsEnded++;
-                _audit.Record("contract.terminated", "Contract ended after notice", contract.Id);
+                _audit.Record("contract.terminated", "Document ended after notice", contract.Id);
             }
             else if (contract.AutoRenew && contract.RenewalMonths is > 0 && contract.RenewalDecision != RenewalDecision.LetExpire)
             {
@@ -174,7 +174,7 @@ public class JobService
                 contract.Status = ContractStatus.Expired;
                 contract.UpdatedAt = now;
                 result.ContractsEnded++;
-                _audit.Record("contract.expired", "Contract expired", contract.Id);
+                _audit.Record("contract.expired", "Document expired", contract.Id);
             }
         }
         await _db.SaveChangesAsync(cancellationToken);
@@ -276,7 +276,7 @@ public class JobService
                         ContractPeople.ReminderRecipientId(contract),
                         ContractCalculations.AnnualReviewKind,
                         "Annual review: " + contract.Title,
-                        "Contract " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
+                        "Document " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
                             + " is open-ended and has its anniversary on " + anniversary.Value.ToString("d MMM yyyy", culture)
                             + ". Review whether it should continue. To end it, record 'Give notice' in DAFADocs ("
                             + Math.Max(0, contract.NoticePeriodDays ?? 0) + " days' notice).",
@@ -311,7 +311,7 @@ public class JobService
                         ContractPeople.ReminderRecipientId(contract),
                         kind,
                         "Renewal decision needed: " + contract.Title,
-                        "Contract " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
+                        "Document " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
                             + " has its notice deadline on " + deadlineText + " (" + daysLeft + " days). "
                             + (contract.AutoRenew ? "It renews automatically unless notice is given. " : "")
                             + "Record a renewal decision in DAFADocs.",
@@ -333,7 +333,7 @@ public class JobService
                         contract.OwnerId,
                         ContractCalculations.EscalationKind,
                         "Escalation: no renewal decision for " + contract.Title,
-                        "Contract " + contract.ContractNo + " (" + contract.Title + ") has its notice deadline on " + deadlineText
+                        "Document " + contract.ContractNo + " (" + contract.Title + ") has its notice deadline on " + deadlineText
                             + " and no renewal decision has been recorded. As owner, please decide now.",
                         contract.Id),
                     result, cancellationToken);
@@ -391,7 +391,7 @@ public class JobService
                     obligation.ResponsibleId,
                     ContractCalculations.ObligationKind,
                     "Task or obligation due: " + obligation.Description,
-                    "The task or obligation \"" + obligation.Description + "\" on contract " + contract.ContractNo + " (" + contract.Title
+                    "The task or obligation \"" + obligation.Description + "\" on document " + contract.ContractNo + " (" + contract.Title
                         + ") is due on " + due.ToString("d MMM yyyy", culture) + ".",
                     contract.Id),
                 result, cancellationToken);

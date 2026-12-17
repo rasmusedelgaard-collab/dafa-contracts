@@ -27,8 +27,8 @@ describe('Search page (release 3)', () => {
     const user = userEvent.setup();
     renderApp('/search?q=Mette&group=people');
     await user.click(await screen.findByRole('link', { name: /Mette\s+Kjær/ }));
-    expect(await screen.findByRole('heading', { name: 'Contracts of Mette Kjær' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Contracts of Mette Kjær' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Documents of Mette Kjær' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Documents of Mette Kjær' })).toBeInTheDocument();
   });
 });
 
@@ -39,7 +39,7 @@ describe('Custom fields in forms (release 3)', () => {
     api.db.customFields.push({ id: 'x1', key: 'insuranceRef', label: 'Insurance reference', type: 'Text', contractTypeIds: [typeId(TYP.direct)], required: true, helpText: 'Policy number', order: 99, options: [], showInRegister: true, showInFilters: false, isActive: true });
     await user.click(await screen.findByRole('button', { name: 'Continue without a file' }));
     expect(screen.queryByRole('textbox', { name: /Insurance reference/ })).not.toBeInTheDocument();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Contract type' }), typeId(TYP.direct));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Document type' }), typeId(TYP.direct));
     const input = await screen.findByRole('textbox', { name: /Insurance reference/ });
     expect(input).toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Continue' })[0]!);
@@ -50,7 +50,7 @@ describe('Custom fields in forms (release 3)', () => {
     const user = userEvent.setup();
     renderApp('/contracts/new', USER.sor);
     await user.click(await screen.findByRole('button', { name: 'Continue without a file' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Contract type' }), typeId(TYP.it));
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Document type' }), typeId(TYP.it));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Notice period (days)' })).toHaveValue('90'));
     expect(screen.getByRole('combobox', { name: 'Reminders go to' })).toHaveValue('Responsible');
   });
@@ -60,7 +60,7 @@ describe('Register views and bulk actions (release 3)', () => {
   it('saves the current filters as a view and applies it again', async () => {
     const user = userEvent.setup();
     renderApp('/contracts?status=Active&type=' + typeId(TYP.it), USER.ras);
-    await screen.findByRole('table', { name: 'Contracts' });
+    await screen.findByRole('table', { name: 'Documents' });
     await user.click(screen.getByRole('button', { name: 'Save view' }));
     const dialog = await screen.findByRole('dialog', { name: 'Save view' });
     await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Active IT');
@@ -73,9 +73,9 @@ describe('Register views and bulk actions (release 3)', () => {
   it('selects rows and adds a tag to them', async () => {
     const user = userEvent.setup();
     const api = renderApp('/contracts?q=Adhesive', USER.jon);
-    const table = await screen.findByRole('table', { name: 'Contracts' });
+    const table = await screen.findByRole('table', { name: 'Documents' });
     await user.click(within(table).getByRole('checkbox', { name: 'Select Adhesive supply agreement' }));
-    const bar = screen.getByRole('region', { name: 'Selected contracts' });
+    const bar = screen.getByRole('region', { name: 'Selected documents' });
     await user.click(within(bar).getByRole('button', { name: 'Add tag' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a tag' });
     await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Tag' }), 'ESG review');

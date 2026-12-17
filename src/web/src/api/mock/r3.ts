@@ -435,7 +435,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         else (c as unknown as Record<string, unknown>)[k] = v;
       }
       if (d.signedDate) c.signedDate = d.signedDate as string;
-      ctx.audit('import.contract-updated', c.id, `Contract updated from ${fileName}`, actor.id);
+      ctx.audit('import.contract-updated', c.id, `Document updated from ${fileName}`, actor.id);
       return;
     }
     const t = ctx.today();
@@ -458,7 +458,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       deviations: [],
     };
     db.contracts.push(c);
-    ctx.audit('import.contract-created', c.id, `Contract imported from ${fileName}`, actor.id);
+    ctx.audit('import.contract-created', c.id, `Document imported from ${fileName}`, actor.id);
   }
 
   function runPlans(kind: ImportKind, plans: RowPlan[], options: ImportOptions, fileName: string, actor: UserRec, source: ImportResult['source']): ImportResult {
@@ -1162,7 +1162,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         };
         db.dataRoom.unshift(rec);
         buildDataRoom(rec, u);
-        ctx.audit('dataroom.exported', null, `Data room export "${name}" with ${rec.contractCount} contracts`, u.id);
+        ctx.audit('dataroom.exported', null, `Data room export "${name}" with ${rec.contractCount} documents`, u.id);
         return toExport(rec);
       }),
     getDataRoomExports: () =>
@@ -1306,7 +1306,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
           s.isActive = false;
         }
         target.updatedAt = ctx.now();
-        ctx.audit('counterparty.merged', null, `Merged ${sources.map((s) => s?.name).join(', ')} into ${target.name} (${moved} contracts moved)`, u.id);
+        ctx.audit('counterparty.merged', null, `Merged ${sources.map((s) => s?.name).join(', ')} into ${target.name} (${moved} documents moved)`, u.id);
         return { target: counterpartyOut(target), movedContracts: moved, deactivated: sources.length };
       }),
 

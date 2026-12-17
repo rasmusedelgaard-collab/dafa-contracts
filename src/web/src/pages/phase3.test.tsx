@@ -81,7 +81,7 @@ describe('H1: switching demo user', () => {
     const getMe = vi.spyOn(api, 'getMe');
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(within(nav).queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'New contract' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'New document' })).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: /Emma/ })).toBeInTheDocument();
 
     await user.click(within(nav).getByRole('button', { name: /Emma Nygaard/ }));
@@ -95,7 +95,7 @@ describe('H1: switching demo user', () => {
     expect(within(nav2).queryByRole('button', { name: /Emma Nygaard/ })).not.toBeInTheDocument();
     expect(within(nav2).getByRole('link', { name: 'Settings' })).toBeInTheDocument();
     expect(within(nav2).getByRole('link', { name: 'Overview' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'New contract' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New document' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: /Peter/ })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1, name: /Emma/ })).not.toBeInTheDocument();
     // `me` comes from the dev/login response and is the new user.
@@ -116,7 +116,7 @@ describe('H1: switching demo user', () => {
     const nav2 = await screen.findByRole('navigation', { name: 'Main' });
     await waitFor(() => expect(within(nav2).queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument());
     expect(within(nav2).getByRole('button', { name: /Emma Nygaard/ })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'New contract' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'New document' })).not.toBeInTheDocument();
     // The switch lands on My work, loaded again as Emma.
     expect(await screen.findByRole('heading', { level: 1, name: /Emma/ })).toBeInTheDocument();
     await waitFor(() => expect(home).toHaveBeenCalled());
@@ -388,7 +388,7 @@ describe('other QA findings', () => {
     const list = (await screen.findByRole('heading', { name: /in date order/ })).parentElement!;
     const rows = within(list).getAllByRole('listitem');
     const mine = rows.filter((r) => within(r).queryByRole('button', { name: /^Decide on renewal/ }));
-    const others = rows.filter((r) => within(r).queryByRole('link', { name: /^Open contract/ }));
+    const others = rows.filter((r) => within(r).queryByRole('link', { name: /^Open document/ }));
     expect(mine.length).toBeGreaterThan(0);
     expect(others.length).toBeGreaterThan(0);
     expect(mine.length + others.length).toBe(rows.length);
@@ -417,8 +417,8 @@ describe('other QA findings', () => {
 
   it('M7 and L1: the subtitle counts the entities the user sees, and a page past the end goes to the last page', async () => {
     renderApp('/contracts?page=99', USER.lou);
-    expect(await screen.findByText('1 contract you can see, across 1 legal entity')).toBeInTheDocument();
-    expect(await screen.findByRole('table', { name: 'Contracts' })).toBeInTheDocument();
+    expect(await screen.findByText('1 document you can see, across 1 legal entity')).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Documents' })).toBeInTheDocument();
     expect(screen.queryByText('No contracts yet')).not.toBeInTheDocument();
   });
 
@@ -428,7 +428,7 @@ describe('other QA findings', () => {
     await user.click(await screen.findByRole('button', { name: 'Continue without a file' }));
     await user.type(await screen.findByLabelText('Title'), 'Test');
     await user.type(screen.getByLabelText('Counterparty'), 'Someone ApS');
-    await user.selectOptions(screen.getByLabelText('Contract type'), screen.getAllByRole('option', { name: 'NDA' })[0]!);
+    await user.selectOptions(screen.getByLabelText('Document type'), screen.getAllByRole('option', { name: 'NDA' })[0]!);
     await user.click(screen.getAllByRole('button', { name: 'Continue' })[0]!);
     const summary = await screen.findByText(/need(s)? your attention\./);
     expect(summary.textContent).toMatch(/^(One field needs your attention\. It is marked|\d+ fields need your attention\. They are marked) in red below\.$/);
@@ -437,7 +437,7 @@ describe('other QA findings', () => {
   it('the last step of New contract has one primary "Submit for approval" and one "Save as draft"', async () => {
     const user = userEvent.setup();
     renderApp('/contracts/new', USER.tho);
-    await screen.findByRole('heading', { name: 'New contract' });
+    await screen.findByRole('heading', { name: 'New document' });
     await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, new File([new Uint8Array(300_000)], 'Freight agreement ScanFreight – draft.pdf', { type: 'application/pdf' }));
     await user.click(await screen.findByRole('button', { name: 'Accept all suggestions' }));
     await user.selectOptions(screen.getByLabelText('Department'), screen.getAllByRole('option', { name: 'Supply chain and logistics' })[0]!);

@@ -55,7 +55,7 @@ export function summarizeChanges(changes: AuditChange[] | undefined, max = 2): s
   return list.length > max ? `${head} and ${list.length - max} more` : head;
 }
 
-export const AUDIT_CSV_HEADER = ['When', 'User', 'Area', 'Action', 'Contract no', 'Contract', 'Subject', 'Field', 'From', 'To', 'Text'];
+export const AUDIT_CSV_HEADER = ['When', 'User', 'Area', 'Action', 'Document no', 'Document', 'Subject', 'Field', 'From', 'To', 'Text'];
 
 /** One row per change; an event without changes gives one row with empty field columns. */
 export function auditCsvRows(events: AuditEvent[], format: (value: string | null, change: AuditChange) => string = (v) => v ?? ''): string[][] {
