@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useLookups } from '../../app/context';
-import type { ApprovalRule, ApproverRole } from '../../api/types';
+import type { ApprovalRule, ApproverRoleDef } from '../../api/types';
 import { Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, NumberInput, Pill, Select, SkeletonRows, TextInput, useToast } from '../../components';
 import { RoutePreview } from '../../features/Approval';
 import {
-  APPROVER_ROLES,
   describeApprover,
   describeRuleCriteria,
   draftToRuleInput,
@@ -15,6 +14,7 @@ import {
   ruleHasErrors,
   ruleToDraft,
   validateRuleDraft,
+  roleOptions,
   type ApproverDraft,
   type RuleDraft,
   type RuleErrors,
@@ -28,7 +28,8 @@ import { PersonPicker } from '../../features/Pickers';
 
 const NO_ERRORS: RuleErrors = { stage: {}, approver: {} };
 
-function StagesEditor({ stages, errors, onChange }: { stages: StageDraft[]; errors: RuleErrors; onChange: (stages: StageDraft[]) => void }) {
+function StagesEditor({ stages, errors, roles, onChange }: { stages: StageDraft[]; errors: RuleErrors; roles: ApproverRoleDef[] | undefined; onChange: (stages: StageDraft[]) => void }) {
+  const options = roleOptions(roles, stages.flatMap((s) => s.approvers.map((a) => a.role)));
   const setStage = (si: number, approvers: ApproverDraft[]) => onChange(stages.map((s, i) => (i === si ? { ...s, approvers } : s)));
   const setApprover = (si: number, ai: number, patch: Partial<ApproverDraft>) => setStage(si, (stages[si]?.approvers ?? []).map((a, i) => (i === ai ? { ...a, ...patch } : a)));
   const move = (si: number, by: number) => {
@@ -41,7 +42,7 @@ function StagesEditor({ stages, errors, onChange }: { stages: StageDraft[]; erro
   return (
     <fieldset className="stages">
       <legend className="field__label">Stages</legend>
-      <p className="field__hint">Stages run in order. The approvers of one stage act in parallel, and the stage is done when all of them have approved.</p>
+      <p className="field__hint">Stages run in order. The approvers of one stage act in parallel, and the stage is done when all of them have approved. Who holds each role is set in Settings &gt; Approver roles.</p>
       {errors.stages ? (
         <span className="field__error" role="alert">
           {errors.stages}
@@ -77,7 +78,7 @@ function StagesEditor({ stages, errors, onChange }: { stages: StageDraft[]; erro
                       ]}
                     />
                     {a.kind === 'role' ? (
-                      <Select aria-label={`${label}: role`} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} value={a.role} placeholder="Choose a role" onChange={(e) => setApprover(si, ai, { role: e.target.value as ApproverRole | '' })} options={APPROVER_ROLES.map((r) => ({ value: r.value, label: r.label }))} />
+                      <Select aria-label={`${label}: role`} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} value={a.role} placeholder="Choose a role" onChange={(e) => setApprover(si, ai, { role: e.target.value })} options={options} />
                     ) : (
                       <PersonPicker ariaLabel={`${label}: person`} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} value={a.userId || null} clearLabel={`Clear ${label}: person`} onChange={(id) => setApprover(si, ai, { userId: id ?? '' })} />
                     )}
@@ -115,6 +116,7 @@ function RuleDialog({ rule, onClose }: { rule: ApprovalRule | null; onClose: () 
   const client = useQueryClient();
   const toast = useToast();
   const [draft, setDraft] = useState<RuleDraft>(() => (rule ? ruleToDraft(rule) : emptyRuleDraft()));
+  const roles = useQuery({ queryKey: qk.admin('approver-roles'), queryFn: () => api.admin.getApproverRoles() });
   const [tried, setTried] = useState(false);
   const errors = tried ? validateRuleDraft(draft) : NO_ERRORS;
   const set = <K extends keyof RuleDraft>(key: K, value: RuleDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -122,7 +124,7 @@ function RuleDialog({ rule, onClose }: { rule: ApprovalRule | null; onClose: () 
   const save = useMutation({
     mutationFn: () => (rule ? api.admin.updateApprovalRule(rule.id, draftToRuleInput(draft)) : api.admin.createApprovalRule(draftToRuleInput(draft))),
     onSuccess: async (saved) => {
-      await Promise.all([client.invalidateQueries({ queryKey: qk.admin('approval-rules') }), client.invalidateQueries({ queryKey: qk.approvals }), client.invalidateQueries({ queryKey: qk.admin('audit') })]);
+      await Promise.all([client.invalidateQueries({ queryKey: qk.admin('approval-rules') }), client.invalidateQueries({ queryKey: qk.admin('approver-roles') }), client.invalidateQueries({ queryKey: qk.approvals }), client.invalidateQueries({ queryKey: qk.admin('audit') })]);
       toast.show(rule ? `Saved rule "${saved.name}"` : `Added rule "${saved.name}"`);
       onClose();
     },
@@ -199,7 +201,7 @@ function RuleDialog({ rule, onClose }: { rule: ApprovalRule | null; onClose: () 
           {(p) => <NumberInput {...p} decimals={0} value={draft.maxValue.replace(/,/g, '')} placeholder="Any" onValueChange={(v) => set('maxValue', v)} />}
         </Field>
       </div>
-      <StagesEditor stages={draft.stages} errors={errors} onChange={(stages) => set('stages', stages)} />
+      <StagesEditor stages={draft.stages} errors={errors} roles={roles.data} onChange={(stages) => set('stages', stages)} />
     </Modal>
   );
 }
@@ -262,6 +264,7 @@ export function ApprovalRules() {
   const [editing, setEditing] = useState<ApprovalRule | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ApprovalRule | null>(null);
   const rules = useQuery({ queryKey: qk.admin('approval-rules'), queryFn: () => api.admin.getApprovalRules() });
+  const roles = useQuery({ queryKey: qk.admin('approver-roles'), queryFn: () => api.admin.getApproverRoles() });
 
   const del = useMutation({
     mutationFn: (rule: ApprovalRule) => api.admin.deleteApprovalRule(rule.id),
@@ -314,7 +317,7 @@ export function ApprovalRules() {
                             {si + 1}
                           </span>
                           <span className="sr-only">Stage {si + 1}: </span>
-                          {s.approvers.map((a) => describeApprover(a, lookups)).join(' + ')}
+                          {s.approvers.map((a) => describeApprover(a, lookups, roles.data)).join(' + ')}
                         </li>
                       ))}
                   </ol>

@@ -139,6 +139,8 @@ type R4AdminKeys = 'getAuditFacets' | 'exportAudit' | 'getOutboxMessages' | 'get
 declare function _legacyAdminKeys(): Pick<
   Api['admin'],
   | 'getApprovalRules' | 'createApprovalRule' | 'updateApprovalRule' | 'deleteApprovalRule'
+  | 'getApproverRoles' | 'createApproverRole' | 'updateApproverRole' | 'deleteApproverRole'
+  | 'addApproverRoleHolder' | 'removeApproverRoleHolder' | 'addApproverRoleGroup' | 'removeApproverRoleGroup'
   | 'getRetentionRules' | 'createRetentionRule' | 'updateRetentionRule' | 'deleteRetentionRule'
   | 'getDepartments' | 'createDepartment' | 'updateDepartment' | 'deleteDepartment'
   | 'getContractTypes' | 'createContractType' | 'updateContractType' | 'deleteContractType'

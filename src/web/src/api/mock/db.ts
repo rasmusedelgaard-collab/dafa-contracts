@@ -299,7 +299,7 @@ export interface Db {
   holidayCover: HolidayCoverRec[];
   uploads: UploadRec[];
   /** Who fills each role resolver. DepartmentHead is per department. */
-  roleHolders: Record<Exclude<ApproverRole, 'DepartmentHead' | 'EntityManager'>, Id>;
+  roleHolders: Record<Exclude<ApproverRole, 'DepartmentHead' | 'EntityManager' | 'Role'>, Id>;
   departmentHeads: Record<Id, Id>;
   /** Recently opened contract ids per user, newest first. */
   recent: Record<Id, Id[]>;
@@ -310,6 +310,10 @@ export interface Db {
   tags: TagRec[];
   /** Payment terms master data (December 2026); created on first use by `paymentTermsOf`. */
   paymentTerms?: import('./paymentTerms').PaymentTermRec[];
+  /** December 2026: Settings > Approver roles (created on first use). */
+  approverRoles?: import('./approverRoles').ApproverRoleRec[];
+  approverRoleHolders?: import('./approverRoles').RoleHolderRec[];
+  approverRoleGroups?: import('./approverRoles').RoleGroupRec[];
   watchers: { contractId: Id; userId: Id }[];
   comments: CommentRec[];
   notifications: NotificationRec[];

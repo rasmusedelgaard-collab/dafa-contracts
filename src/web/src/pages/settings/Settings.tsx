@@ -7,6 +7,7 @@ import { Button, useToast } from '../../components';
 import { plural } from '../../lib/format';
 import { NoAccess, NotFound } from '../NotFound';
 import { ApprovalRules } from './ApprovalRules';
+import { ApproverRolesAdmin } from './ApproverRoles';
 import { AuditLog, Outbox } from './Logs';
 import { ContractTypes, Departments } from './NamedLists';
 import { Counterparties } from './Counterparties';
@@ -45,6 +46,7 @@ const SECTIONS: { id: string; label: string; group: string; render: () => ReactN
   { id: 'custom-fields', label: 'Custom fields', group: 'Data', render: () => <CustomFields /> },
   { id: 'field-rules', label: 'Field rules', group: 'Data', render: () => <FieldRulesAdmin /> },
   { id: 'approval-rules', label: 'Approval rules', group: 'Rules', render: () => <ApprovalRules /> },
+  { id: 'approver-roles', label: 'Approver roles', group: 'Rules', render: () => <ApproverRolesAdmin /> },
   { id: 'reminders', label: 'Reminders', group: 'Rules', render: () => <Reminders /> },
   { id: 'notifications', label: 'Notifications', group: 'Rules', render: () => <NotificationsAdmin /> },
   { id: 'retention', label: 'Retention', group: 'Rules', render: () => <Retention /> },
