@@ -19,7 +19,10 @@ public enum ApprovalStatus { Pending, Approved, Rejected }
 public enum ApprovalStepStatus { Waiting, Pending, Approved, Rejected, Delegated }
 
 /// <summary>How an approver in a rule stage is determined.</summary>
-public enum ApproverKind { User, DepartmentHead, EntityManager, GroupCFO, GroupCEO, Legal }
+public enum ApproverKind { User, DepartmentHead, EntityManager, GroupCFO, GroupCEO, Legal, Role }
+
+/// <summary>December 2026: where an approver role is held. Group = one set of holders; Entity / Department = holders per legal entity or department.</summary>
+public enum ApproverRoleScope { Group, Entity, Department }
 
 /// <summary>Group-level function of a user, used by the approval role resolvers.</summary>
 public enum GroupFunction { None, GroupCFO, GroupCEO, Legal }

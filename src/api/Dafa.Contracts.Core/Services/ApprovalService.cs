@@ -68,24 +68,45 @@ public static class ApprovalRuleMatcher
     }
 }
 
-/// <summary>In-memory snapshot of users and their functions, used to resolve approvers.</summary>
+/// <summary>The outcome of resolving one approver slot of a rule for one document.</summary>
+public sealed record ResolvedApprover(AppUser? User, string Label);
+
+/// <summary>
+/// In-memory snapshot of users, approver roles and their holders, used to resolve approvers.
+/// December 2026: a role's holders are, in this order, the people set by hand in Settings >
+/// Approver roles, the members of its mapped Entra groups (synced), and for the built-in roles the
+/// older sources (department head flag, entity management, group function). Only active people with
+/// the Approver or Admin role count. A role nobody holds escalates along its fallback roles; it never
+/// goes to an arbitrary administrator.
+/// </summary>
 public sealed class ApproverDirectory
 {
     private readonly List<AppUser> _users;
     private readonly List<UserDepartment> _userDepartments;
     private readonly List<UserEntityManagement> _entityManagers;
     private readonly List<HolidayCover> _covers;
+    private readonly Dictionary<Guid, ApproverRole> _roles;
+    private readonly List<ApproverRoleHolder> _holders;
 
     public ApproverDirectory(
         IEnumerable<AppUser> users,
         IEnumerable<UserDepartment> userDepartments,
         IEnumerable<UserEntityManagement> entityManagers,
-        IEnumerable<HolidayCover> covers)
+        IEnumerable<HolidayCover> covers,
+        IEnumerable<ApproverRole>? roles = null,
+        IEnumerable<ApproverRoleHolder>? holders = null)
     {
         _users = users.ToList();
         _userDepartments = userDepartments.ToList();
         _entityManagers = entityManagers.ToList();
         _covers = covers.ToList();
+        // The built-in roles always exist, also in a database that has not stored them yet.
+        _roles = BuiltInApproverRoles.Defaults().ToDictionary(r => r.Id);
+        foreach (var role in roles ?? Enumerable.Empty<ApproverRole>())
+        {
+            _roles[role.Id] = role;
+        }
+        _holders = (holders ?? Enumerable.Empty<ApproverRoleHolder>()).ToList();
     }
 
     public static async Task<ApproverDirectory> LoadAsync(IAppDbContext db, CancellationToken cancellationToken = default)
@@ -94,7 +115,9 @@ public sealed class ApproverDirectory
             await db.Users.AsNoTracking().ToListAsync(cancellationToken),
             await db.UserDepartments.AsNoTracking().ToListAsync(cancellationToken),
             await db.UserEntityManagements.AsNoTracking().ToListAsync(cancellationToken),
-            await db.HolidayCovers.AsNoTracking().ToListAsync(cancellationToken));
+            await db.HolidayCovers.AsNoTracking().ToListAsync(cancellationToken),
+            await db.ApproverRoles.AsNoTracking().ToListAsync(cancellationToken),
+            await db.ApproverRoleHolders.AsNoTracking().ToListAsync(cancellationToken));
     }
 
     public AppUser? Find(Guid? userId)
@@ -105,46 +128,144 @@ public sealed class ApproverDirectory
 
     public string NameOf(Guid? userId) => Find(userId)?.Name ?? "Unknown user";
 
-    private AppUser? FirstActive(IEnumerable<Guid> userIds)
+    public IReadOnlyCollection<ApproverRole> Roles => _roles.Values;
+
+    public ApproverRole? Role(Guid? roleId) => roleId is not null && _roles.TryGetValue(roleId.Value, out var role) ? role : null;
+
+    /// <summary>The role an approver slot names: its RoleId for an administrator-defined role, the built-in role for the older kinds. Null for a named user.</summary>
+    public ApproverRole? RoleOf(ApproverDefinition approver)
     {
-        var ids = new HashSet<Guid>(userIds);
-        return _users.Where(u => u.IsActive && ids.Contains(u.Id)).OrderBy(u => u.Name, StringComparer.Ordinal).FirstOrDefault();
+        if (approver.Kind == ApproverKind.User) return null;
+        var id = approver.RoleId ?? BuiltInApproverRoles.IdOf(approver.Kind);
+        return Role(id);
     }
 
+    /// <summary>The scope a role is held in for a document: null for group-wide, else its entity or department (null when the document has none).</summary>
+    public static Guid? ScopeFor(ApproverRole role, Guid? entityId, Guid? departmentId) => role.Scope switch
+    {
+        ApproverRoleScope.Entity => entityId,
+        ApproverRoleScope.Department => departmentId,
+        _ => null
+    };
+
+    /// <summary>
+    /// Everyone who holds a role in a scope, in priority order (manual, Entra, older built-in
+    /// sources; then by name), whether or not they can approve. Empty for a scoped role without a scope.
+    /// </summary>
+    public List<(AppUser User, string Source)> HoldersOf(ApproverRole role, Guid? scopeId)
+    {
+        var result = new List<(AppUser, string)>();
+        if (role.Scope != ApproverRoleScope.Group && scopeId is null)
+        {
+            return result;
+        }
+        var seen = new HashSet<Guid>();
+        void Add(IEnumerable<Guid> ids, string source)
+        {
+            foreach (var user in _users.Where(u => ids.Contains(u.Id)).OrderBy(u => u.Name, StringComparer.Ordinal))
+            {
+                if (seen.Add(user.Id)) result.Add((user, source));
+            }
+        }
+        var scoped = _holders.Where(h => h.RoleId == role.Id && h.ScopeId == scopeId).ToList();
+        Add(scoped.Where(h => h.Source != ApproverRoleSources.Entra).Select(h => h.UserId).ToHashSet(), ApproverRoleSources.Manual);
+        Add(scoped.Where(h => h.Source == ApproverRoleSources.Entra).Select(h => h.UserId).ToHashSet(), ApproverRoleSources.Entra);
+        switch (role.BuiltIn)
+        {
+            case ApproverKind.DepartmentHead:
+                Add(_userDepartments.Where(d => d.IsHead && d.DepartmentId == scopeId).Select(d => d.UserId).ToHashSet(), "DepartmentHeadFlag");
+                break;
+            case ApproverKind.EntityManager:
+                Add(_entityManagers.Where(m => m.EntityId == scopeId).Select(m => m.UserId).ToHashSet(), "EntityManagement");
+                break;
+            case ApproverKind.GroupCFO:
+                Add(_users.Where(u => u.GroupFunction == GroupFunction.GroupCFO).Select(u => u.Id).ToHashSet(), "GroupFunction");
+                break;
+            case ApproverKind.GroupCEO:
+                Add(_users.Where(u => u.GroupFunction == GroupFunction.GroupCEO).Select(u => u.Id).ToHashSet(), "GroupFunction");
+                break;
+            case ApproverKind.Legal:
+                Add(_users.Where(u => u.GroupFunction == GroupFunction.Legal).Select(u => u.Id).ToHashSet(), "GroupFunction");
+                break;
+        }
+        return result;
+    }
+
+    /// <summary>The holders of a role in a scope who can approve (active, Approver or Admin role), in priority order.</summary>
+    public List<AppUser> EligibleHolders(ApproverRole role, Guid? scopeId) =>
+        role.IsActive ? HoldersOf(role, scopeId).Select(h => h.User).Where(u => u.IsActive && CanApprove(u)).ToList() : new List<AppUser>();
+
+    /// <summary>The first person who can approve for a slot, without exclusions or escalation. Null when nobody holds it.</summary>
     public AppUser? Resolve(ApproverDefinition approver, Guid? entityId, Guid? departmentId)
     {
-        switch (approver.Kind)
+        if (approver.Kind == ApproverKind.User)
         {
-            case ApproverKind.User:
-                var user = Find(approver.UserId);
-                return user is not null && user.IsActive ? user : null;
-            case ApproverKind.DepartmentHead:
-                if (departmentId is null) return null;
-                return FirstActive(_userDepartments.Where(d => d.IsHead && d.DepartmentId == departmentId.Value).Select(d => d.UserId));
-            case ApproverKind.EntityManager:
-                if (entityId is null) return null;
-                return FirstActive(_entityManagers.Where(m => m.EntityId == entityId.Value).Select(m => m.UserId));
-            case ApproverKind.GroupCFO:
-                return FirstActive(_users.Where(u => u.GroupFunction == GroupFunction.GroupCFO).Select(u => u.Id));
-            case ApproverKind.GroupCEO:
-                return FirstActive(_users.Where(u => u.GroupFunction == GroupFunction.GroupCEO).Select(u => u.Id));
-            case ApproverKind.Legal:
-                return FirstActive(_users.Where(u => u.GroupFunction == GroupFunction.Legal).Select(u => u.Id));
-            default:
-                return null;
+            var user = Find(approver.UserId);
+            return user is not null && user.IsActive ? user : null;
         }
+        var role = RoleOf(approver);
+        return role is null ? null : EligibleHolders(role, ScopeFor(role, entityId, departmentId)).FirstOrDefault();
     }
 
-    public AppUser? FallbackAdmin() => FallbackAdmin(null);
+    /// <summary>
+    /// Resolves one approver slot for a document. In order: the named user or the first eligible
+    /// holder who is not excluded (owner, submitter, already in the stage); if every holder is
+    /// excluded, a separation-of-duties substitute; if nobody holds the role (or the named user is
+    /// inactive), the fallback roles in turn. User is null when nobody can be found.
+    /// </summary>
+    public ResolvedApprover ResolveFor(ApproverDefinition approver, Guid? entityId, Guid? departmentId, ICollection<Guid> excluded)
+    {
+        var label = LabelOf(approver);
+        List<AppUser> candidates;
+        ApproverRole? role = null;
+        if (approver.Kind == ApproverKind.User)
+        {
+            var named = Find(approver.UserId);
+            candidates = named is not null && named.IsActive ? new List<AppUser> { named } : new List<AppUser>();
+        }
+        else
+        {
+            role = RoleOf(approver);
+            candidates = role is null ? new List<AppUser> () : EligibleHolders(role, ScopeFor(role, entityId, departmentId));
+        }
+
+        if (candidates.Count > 0)
+        {
+            var free = candidates.FirstOrDefault(u => !excluded.Contains(u.Id));
+            if (free is not null)
+            {
+                return new ResolvedApprover(free, label);
+            }
+            var conflicted = candidates[0];
+            var substitute = Substitute(entityId, excluded);
+            return new ResolvedApprover(substitute, label + " (instead of " + conflicted.Name + ", who owns or submitted the document)");
+        }
+
+        // Nobody holds the slot: escalate along the fallback roles. A named user who is inactive
+        // escalates to the Group CFO role.
+        var visited = new HashSet<Guid>();
+        var next = role is null ? Role(BuiltInApproverRoles.GroupCFO) : Role(role.FallbackRoleId);
+        if (role is not null) visited.Add(role.Id);
+        while (next is not null && visited.Add(next.Id))
+        {
+            var holder = EligibleHolders(next, ScopeFor(next, entityId, departmentId)).FirstOrDefault(u => !excluded.Contains(u.Id));
+            if (holder is not null)
+            {
+                return new ResolvedApprover(holder, label + " (not assigned, escalated to " + next.Name + ")");
+            }
+            next = Role(next.FallbackRoleId);
+        }
+        return new ResolvedApprover(null, label);
+    }
+
+    private AppUser? FirstEligible(ApproverRole? role, Guid? scopeId, ICollection<Guid> excluded) =>
+        role is null ? null : EligibleHolders(role, scopeId).FirstOrDefault(u => !excluded.Contains(u.Id));
 
     /// <summary>The first active administrator who is not excluded.</summary>
     public AppUser? FallbackAdmin(ICollection<Guid>? excluded) =>
         _users.Where(u => u.IsActive && (u.Roles & AppRole.Admin) == AppRole.Admin && (excluded is null || !excluded.Contains(u.Id)))
             .OrderBy(u => u.Name, StringComparer.Ordinal)
             .FirstOrDefault();
-
-    private AppUser? FirstActiveExcept(IEnumerable<Guid> userIds, ICollection<Guid> excluded) =>
-        FirstActive(userIds.Where(id => !excluded.Contains(id)).ToList());
 
     /// <summary>
     /// Separation of duties: who approves instead of someone who may not (the contract owner or the
@@ -156,10 +277,10 @@ public sealed class ApproverDirectory
         AppUser? user = null;
         if (entityId is not null)
         {
-            user = FirstActiveExcept(_entityManagers.Where(m => m.EntityId == entityId.Value).Select(m => m.UserId), excluded);
+            user = FirstEligible(Role(BuiltInApproverRoles.EntityManager), entityId, excluded);
         }
-        user ??= FirstActiveExcept(_users.Where(u => u.GroupFunction == GroupFunction.GroupCFO).Select(u => u.Id), excluded);
-        user ??= FirstActiveExcept(_users.Where(u => u.GroupFunction == GroupFunction.GroupCEO).Select(u => u.Id), excluded);
+        user ??= FirstEligible(Role(BuiltInApproverRoles.GroupCFO), null, excluded);
+        user ??= FirstEligible(Role(BuiltInApproverRoles.GroupCEO), null, excluded);
         user ??= FallbackAdmin(excluded);
         return user;
     }
@@ -187,6 +308,13 @@ public sealed class ApproverDirectory
     public static bool CanApprove(AppUser user) =>
         (user.Roles & AppRole.Approver) == AppRole.Approver || (user.Roles & AppRole.Admin) == AppRole.Admin;
 
+    /// <summary>The label of a slot: the role's current name (as renamed in Settings), or "Approver" for a named user.</summary>
+    public string LabelOf(ApproverDefinition approver)
+    {
+        if (approver.Kind == ApproverKind.User) return "Approver";
+        return RoleOf(approver)?.Name ?? "Unknown role";
+    }
+
     public static string Label(ApproverKind kind) => kind switch
     {
         ApproverKind.DepartmentHead => "Department head",
@@ -194,6 +322,7 @@ public sealed class ApproverDirectory
         ApproverKind.GroupCFO => "Group CFO",
         ApproverKind.GroupCEO => "Group CEO",
         ApproverKind.Legal => "Legal",
+        ApproverKind.Role => "Approver role",
         _ => "Approver"
     };
 }
@@ -287,12 +416,7 @@ public class ApprovalService
             var names = new List<string>();
             foreach (var approver in stage.Approvers)
             {
-                var label = ApproverDirectory.Label(approver.Kind);
-                var user = directory.Resolve(approver, entityId, departmentId);
-                if (user is not null && excluded.Contains(user.Id))
-                {
-                    user = directory.Substitute(entityId, excluded);
-                }
+                var (user, label) = directory.ResolveFor(approver, entityId, departmentId, excluded);
                 // "Role · Name", the format the UI shows as it is.
                 var text = label + " \u00B7 " + (user is null ? "not assigned" : user.Name);
                 if (!names.Contains(text))
@@ -372,24 +496,19 @@ public class ApprovalService
             var seen = new HashSet<Guid>();
             foreach (var approver in stage.Approvers)
             {
-                var label = ApproverDirectory.Label(approver.Kind);
-                var user = directory.Resolve(approver, contract.EntityId, contract.DepartmentId);
+                var (user, label) = directory.ResolveFor(approver, contract.EntityId, contract.DepartmentId, excluded);
                 if (user is null)
                 {
-                    user = directory.FallbackAdmin(excluded);
-                    label += " (not assigned, sent to administrator)";
-                }
-                else if (excluded.Contains(user.Id))
-                {
-                    var conflicted = user;
-                    user = directory.Substitute(contract.EntityId, excluded);
-                    label += " (instead of " + conflicted.Name + ", who owns or submitted the document)";
-                }
-                if (user is null)
-                {
+                    // December 2026: never sent to an arbitrary administrator. Nobody holds the role,
+                    // nor any of its fallback roles, or only the owner or submitter does.
+                    var role = directory.RoleOf(approver);
                     throw new ConflictException(
-                        "No independent approver could be found for stage " + order + " (" + ApproverDirectory.Label(approver.Kind)
-                            + "). The owner and the submitter cannot approve their own document.", ProblemTypes.NoApprover);
+                        "No approver could be found for stage " + order + " (" + label + "). "
+                            + (role is null
+                                ? "The named approver is inactive and nobody holds the Group CFO role. "
+                                : "Nobody who can approve holds this role or its fallback role for this document. ")
+                            + "Ask an administrator to assign the role in Settings > Approver roles. The owner and the submitter cannot approve their own document.",
+                        ProblemTypes.NoApprover);
                 }
                 if (!seen.Add(user.Id))
                 {

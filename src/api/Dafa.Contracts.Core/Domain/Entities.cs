@@ -283,6 +283,8 @@ public class ApproverDefinition
     public ApproverKind Kind { get; set; }
     /// <summary>Only used when Kind is User.</summary>
     public Guid? UserId { get; set; }
+    /// <summary>December 2026: the approver role, when Kind is Role (an administrator-defined role). Built-in roles keep their Kind.</summary>
+    public Guid? RoleId { get; set; }
 }
 
 public class ApprovalInstance : IVersioned

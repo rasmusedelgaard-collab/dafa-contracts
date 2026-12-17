@@ -559,21 +559,20 @@ public class SeparationOfDutiesTests
     public async Task TheSubmitter_IsExcludedToo_EvenWhenNotTheOwner()
     {
         using var world = new TestWorld();
-        // Entity B has no manager, so the slot would fall back to an administrator: the only
-        // administrator is the one submitting.
-        world.AddRule("entity manager", null, null, null, 0, new[] { ApproverKind.EntityManager });
-        var contract = world.AddContract(c =>
+        world.AddRule("legal", null, null, null, 0, new[] { ApproverKind.Legal });
+        // The administrator is the first holder of Legal (set by hand); the Legal user is the second.
+        using (var db = world.NewDb())
         {
-            c.Status = ContractStatus.Draft;
-            c.EntityId = world.EntityB;
-        });
+            db.ApproverRoleHolders.Add(new ApproverRoleHolder { Id = Guid.NewGuid(), RoleId = BuiltInApproverRoles.Legal, UserId = world.Admin });
+            db.SaveChanges();
+        }
+        var contract = world.AddContract(c => c.Status = ContractStatus.Draft);
 
-        await Assert.ThrowsAsync<ConflictException>(() => world.As(world.Admin).Commands.SubmitAsync(contract.Id));
-        Assert.Equal(ContractStatus.Draft, ReviewTestHelpers.Reload(world, contract.Id).Status);
-
-        // Submitted by the owner, the administrator is an acceptable fallback.
-        await world.As(world.Owner).Commands.SubmitAsync(contract.Id);
-        Assert.Equal(world.Admin, Assert.Single(ReviewTestHelpers.Steps(world, contract.Id)).ApproverId);
+        // The administrator submits a document owned by someone else: the next holder approves it.
+        await world.As(world.Admin).Commands.SubmitAsync(contract.Id);
+        var step = Assert.Single(ReviewTestHelpers.Steps(world, contract.Id));
+        Assert.Equal(world.Legal, step.ApproverId);
+        Assert.Equal("Legal", step.RoleLabel);
     }
 
     [Fact]

@@ -525,6 +525,18 @@ public class DatabaseInitializer
                 });
             }
         }
+        // December 2026: the five built-in approver roles always exist (administrators may rename
+        // them and change their fallback, never delete them). Only missing rows are added.
+        var roleIds = await _db.ApproverRoles.AsNoTracking().Select(r => r.Id).ToListAsync(cancellationToken);
+        var roleNames = await _db.ApproverRoles.AsNoTracking().Select(r => r.Name).ToListAsync(cancellationToken);
+        foreach (var role in BuiltInApproverRoles.Defaults().Where(r => !roleIds.Contains(r.Id)))
+        {
+            if (roleNames.Contains(role.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                role.Name += " (built-in)";
+            }
+            _db.ApproverRoles.Add(role);
+        }
         if (!await _db.PaymentTerms.AnyAsync(cancellationToken))
         {
             // A starter list (December 2026); administrators replace it from Settings, a file or the ERP.
