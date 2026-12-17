@@ -5,8 +5,8 @@ import { useApi } from '../../app/context';
 import { Card, ErrorState, Skeleton } from '../../components';
 import { NoAccess } from '../NotFound';
 
-/** Shown when the ERP id does not match a counterparty in DAFA Contracts. */
-export const CUSTOMER_NOT_FOUND = 'Customer not found in DAFA Contracts';
+/** Shown when the ERP id does not match a counterparty in DAFADocs. */
+export const CUSTOMER_NOT_FOUND = 'Customer not found in DAFADocs';
 
 /**
  * Deep link from the CRM: `/customers/by-erp/:erpId`. Resolves the ERP customer number (customers only) to the
@@ -36,13 +36,13 @@ export function CustomerByErp() {
 
   const status = q.error instanceof ApiError ? q.error.status : erpId.trim().length > 0 ? 0 : 404;
   if (status === 403) {
-    return <NoAccess title="No access" text="You do not have access to this customer in DAFA Contracts. Ask an administrator if you need it." />;
+    return <NoAccess title="No access" text="You do not have access to this customer in DAFADocs. Ask an administrator if you need it." />;
   }
   if (status === 404) {
     return (
       <NoAccess
         title={CUSTOMER_NOT_FOUND}
-        text={`No active customer in DAFA Contracts has the ERP customer number "${erpId}". Check the number in the ERP, or ask an administrator to add it to the customer under Settings > Counterparties.`}
+        text={`No active customer in DAFADocs has the ERP customer number "${erpId}". Check the number in the ERP, or ask an administrator to add it to the customer under Settings > Counterparties.`}
       />
     );
   }
@@ -50,7 +50,7 @@ export function CustomerByErp() {
     return (
       <NoAccess
         title="More than one customer matches"
-        text={`Several customers in DAFA Contracts have the ERP customer number "${erpId}". An administrator must merge or correct them under Settings > Counterparties.`}
+        text={`Several customers in DAFADocs have the ERP customer number "${erpId}". An administrator must merge or correct them under Settings > Counterparties.`}
       />
     );
   }

@@ -1,4 +1,4 @@
-# DAFA Contracts
+# DAFADocs
 
 Internal contract management web app for DAFA Group: one register for the contracts of all
 nine legal entities, with owners, approvals, renewal and notice reminders, obligations, document

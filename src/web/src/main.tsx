@@ -39,7 +39,7 @@ function showStartError(error: unknown): void {
   box.style.cssText = 'max-width:460px;margin:15vh auto;padding:24px;font:16px/1.5 system-ui,sans-serif';
   const title = document.createElement('h1');
   title.style.cssText = 'font-size:20px;margin:0 0 8px';
-  title.textContent = 'DAFA Contracts could not start';
+  title.textContent = 'DAFADocs could not start';
   const text = document.createElement('p');
   text.textContent = `Reload the page. If it keeps happening, tell us this message: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`;
   box.append(title, text);

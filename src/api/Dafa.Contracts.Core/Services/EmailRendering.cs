@@ -14,13 +14,13 @@ public sealed record EmailFact(string Label, string Value);
 /// <summary>Everything the e-mail layout needs. Every text here is PLAIN text; the layout encodes it.</summary>
 public sealed class EmailModel
 {
-    public string AppName { get; set; } = "DAFA Contracts";
+    public string AppName { get; set; } = "DAFADocs";
     public string Subject { get; set; } = "";
     /// <summary>The rendered body: plain text. A blank line starts a new paragraph, a newline a new line.</summary>
     public string Body { get; set; } = "";
     /// <summary>Absolute address of the contract (or page) the message is about; null = no button.</summary>
     public string? ActionUrl { get; set; }
-    public string ActionLabel { get; set; } = "Open in DAFA Contracts";
+    public string ActionLabel { get; set; } = "Open in DAFADocs";
     public List<EmailFact> Facts { get; set; } = new();
     /// <summary>"You receive this e-mail because ...": the part after "because".</summary>
     public string Reason { get; set; } = "of your notification settings";
@@ -128,7 +128,7 @@ public static class EmailLayout
 
     public static RenderedEmail Render(EmailModel model)
     {
-        var appName = string.IsNullOrWhiteSpace(model.AppName) ? "DAFA Contracts" : model.AppName.Trim();
+        var appName = string.IsNullOrWhiteSpace(model.AppName) ? "DAFADocs" : model.AppName.Trim();
         var actionUrl = IsSafeUrl(model.ActionUrl) ? model.ActionUrl : null;
         var preferencesUrl = IsSafeUrl(model.PreferencesUrl) ? model.PreferencesUrl : null;
         var facts = model.Facts.Where(f => !string.IsNullOrWhiteSpace(f.Value)).ToList();
@@ -395,7 +395,7 @@ public class EmailRenderer
             Body = body ?? "",
             Reason = ReasonFor(eventName),
             PreferencesUrl = Absolute("/preferences"),
-            ActionLabel = "Open in " + (string.IsNullOrWhiteSpace(settings.AppName) ? "DAFA Contracts" : settings.AppName)
+            ActionLabel = "Open in " + (string.IsNullOrWhiteSpace(settings.AppName) ? "DAFADocs" : settings.AppName)
         };
         if (contractId is not null)
         {
@@ -442,7 +442,7 @@ public class EmailRenderer
             Body = body ?? "",
             Reason = ReasonFor(eventName),
             PreferencesUrl = Absolute("/preferences") ?? "https://contracts.example/preferences",
-            ActionLabel = "Open in " + (string.IsNullOrWhiteSpace(settings.AppName) ? "DAFA Contracts" : settings.AppName)
+            ActionLabel = "Open in " + (string.IsNullOrWhiteSpace(settings.AppName) ? "DAFADocs" : settings.AppName)
         };
         var info = NotificationCatalog.Find(eventName);
         if (info is not null && info.Placeholders.Contains("contract.no"))

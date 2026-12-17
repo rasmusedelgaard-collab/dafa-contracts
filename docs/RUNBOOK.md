@@ -1,4 +1,4 @@
-# DAFA Contracts - runbook
+# DAFADocs - runbook
 
 Operations and handover guide. Audience: DAFA IT (owner after go-live), the CFO as business
 owner, and anyone doing technical due diligence.
@@ -270,7 +270,7 @@ Rules worth knowing:
    the list). Turn on versioning. Do **not** add users or department groups to the site.
 3. **Grant the app access to the site** (a SharePoint or Global administrator):
    `POST https://graph.microsoft.com/v1.0/sites/{site-id}/permissions` with role `write` for the
-   app's client id, or `Grant-PnPAzureADAppSitePermission -AppId <client id> -DisplayName "DAFA Contracts" -Site <site url> -Permissions Write`.
+   app's client id, or `Grant-PnPAzureADAppSitePermission -AppId <client id> -DisplayName "DAFADocs" -Site <site url> -Permissions Write`.
    Without this step the app gets "access denied" for the new site, because `Sites.Selected`
    gives access to nothing by itself.
 4. **App, Settings > Legal entities > New:** name, default currency, the site address and the
@@ -506,7 +506,7 @@ private endpoints (SQL and Key Vault are reachable on public endpoints, protecte
 
 ### 5.2 Entra app registration
 
-1. Register a single-tenant app "DAFA Contracts". Platform: Web. Redirect URI
+1. Register a single-tenant app "DAFADocs". Platform: Web. Redirect URI
    `https://<host>/signin-oidc`, front-channel logout `https://<host>/signout-oidc`.
 2. Credential for Microsoft Graph, chosen with `Graph:Auth`:
    - `ManagedIdentity` (preferred on Azure App Service): no secret at all. Give the app

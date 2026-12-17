@@ -278,7 +278,7 @@ public class JobService
                         "Annual review: " + contract.Title,
                         "Contract " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
                             + " is open-ended and has its anniversary on " + anniversary.Value.ToString("d MMM yyyy", culture)
-                            + ". Review whether it should continue. To end it, record 'Give notice' in DAFA Contracts ("
+                            + ". Review whether it should continue. To end it, record 'Give notice' in DAFADocs ("
                             + Math.Max(0, contract.NoticePeriodDays ?? 0) + " days' notice).",
                         contract.Id),
                     result, cancellationToken);
@@ -314,7 +314,7 @@ public class JobService
                         "Contract " + contract.ContractNo + " (" + contract.Title + ") with " + contract.CounterpartyName
                             + " has its notice deadline on " + deadlineText + " (" + daysLeft + " days). "
                             + (contract.AutoRenew ? "It renews automatically unless notice is given. " : "")
-                            + "Record a renewal decision in DAFA Contracts.",
+                            + "Record a renewal decision in DAFADocs.",
                         contract.Id),
                     result, cancellationToken);
                 if (noticeSent)

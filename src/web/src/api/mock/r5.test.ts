@@ -357,7 +357,7 @@ describe('e-mail as HTML and the outbox (item 10)', () => {
     const p = await api.admin.previewNotificationTemplate({ event: 'NoticeReminder', subject: 'Reminder: {{contract.title}}', body: 'Hi {{recipient.name}},\n\nDeadline {{deadline}}. {{nope}}' });
     expect(p.unknown).toEqual(['nope']);
     expect(p.html).toContain('Reminder: Raw material supply – rubber compounds');
-    expect(p.html).toContain('Open in DAFA Contracts');
+    expect(p.html).toContain('Open in DAFADocs');
     expect(p.html).toContain('Change your notification settings');
     expect(p.text).toContain('Hi Mette Kjær,');
   });

@@ -43,7 +43,7 @@ function Sidebar({ work, manage, onUser }: { work: NavItem[]; manage: NavItem[];
   );
   return (
     <nav className="sidebar" aria-label="Main">
-      <Link to="/" className="brand" aria-label="DAFA Contracts, home">
+      <Link to="/" className="brand" aria-label="DAFADocs, home">
         <BrandMark branding={config.branding} />
       </Link>
       <span className="nav-group">Work</span>
@@ -77,7 +77,7 @@ function TopBar({ onUser }: { onUser: () => void }) {
   return (
     <header className="topbar">
       {/* Phone: the sidebar with the logo is hidden, so the compact logo leads the header. */}
-      <Link to="/" className="topbar__logo" aria-label="DAFA Contracts: My work">
+      <Link to="/" className="topbar__logo" aria-label="DAFADocs: My work">
         <CompactLogo branding={config.branding} />
       </Link>
       <GlobalSearch />

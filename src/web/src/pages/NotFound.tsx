@@ -6,7 +6,7 @@ export function NotFound() {
     <div className="page rise" style={{ paddingTop: 10 }}>
       <Card className="coming">
         <h1 className="h2">Page not found</h1>
-        <p className="secondary">The address does not match a page in DAFA Contracts.</p>
+        <p className="secondary">The address does not match a page in DAFADocs.</p>
         <Link to="/" className="btn btn--md">
           Go to My work
         </Link>

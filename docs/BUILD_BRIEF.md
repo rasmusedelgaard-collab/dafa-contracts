@@ -1,4 +1,4 @@
-# DAFA Contracts — build brief (source of truth for all build agents)
+# DAFADocs — build brief (source of truth for all build agents)
 
 Internal contract management web app for DAFA Group (Danish manufacturer, 9 legal entities).
 English UI only. ~800 active contracts, internal users only. Files will live in SharePoint in

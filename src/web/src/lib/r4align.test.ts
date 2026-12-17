@@ -34,7 +34,7 @@ describe('M1: the real validation sentence of a 400', () => {
     expect(errorMessage(new ApiError({ title: 'Feature off', status: 400, detail: 'Templates are turned off in Settings.' }))).toBe('Templates are turned off in Settings.');
     expect(errorMessage(new ApiError({ title: 'Conflict', status: 409, detail: 'Only a draft can be submitted.', errors: { x: ['no'] } }))).toBe('Only a draft can be submitted.');
     expect(errorMessage(new ApiError({ title: 'Unauthorized', status: 401 }))).toBe(SESSION_ENDED_MESSAGE);
-    expect(NO_ACCESS_MESSAGE).toBe('Your account does not have access to DAFA Contracts. Contact an administrator.');
+    expect(NO_ACCESS_MESSAGE).toBe('Your account does not have access to DAFADocs. Contact an administrator.');
   });
 
   it('maps the API field names onto the form field names', () => {

@@ -833,7 +833,7 @@ public class Release5MailTests
         var contract = world.AddContract();
         var actor = world.As(world.Owner);
         await actor.MailDispatcher.SendAsync(new Notification(world.Legal, "ApprovalRequested", "Approval needed: " + contract.Title, "Please approve.", contract.Id));
-        await actor.Mail.SendAsync(new Notification(world.Owner, "Digest", "Your DAFA Contracts summary", "Nothing new.", null));
+        await actor.Mail.SendAsync(new Notification(world.Owner, "Digest", "Your DAFADocs summary", "Nothing new.", null));
         await actor.Db.SaveChangesAsync();
         Guid oldId = Guid.NewGuid();
         using (var db = world.NewDb())

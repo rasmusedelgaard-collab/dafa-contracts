@@ -31,7 +31,7 @@ export function isThrottled(error: unknown): boolean {
 }
 
 export const SESSION_ENDED_MESSAGE = 'Your session has ended. Sign in again.';
-export const NO_ACCESS_MESSAGE = 'Your account does not have access to DAFA Contracts. Contact an administrator.';
+export const NO_ACCESS_MESSAGE = 'Your account does not have access to DAFADocs. Contact an administrator.';
 
 /** 401: nobody is signed in (any more). */
 export function isUnauthorized(error: unknown): boolean {

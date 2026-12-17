@@ -942,7 +942,7 @@ public class FeatureTogglesDto
 
 public class AppSettingsDto
 {
-    public string AppName { get; set; } = "DAFA Contracts";
+    public string AppName { get; set; } = "DAFADocs";
     // Release 4 (CONTRACT_V4 section 4): Danish formats for new installations; stored settings are kept.
     public string DateFormat { get; set; } = "dd-MM-yyyy";
     public string NumberFormat { get; set; } = "da-DK";

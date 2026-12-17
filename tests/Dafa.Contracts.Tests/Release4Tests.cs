@@ -781,7 +781,7 @@ public class Release4SettingsTests
         using var world = new TestWorld();
         var admin = world.As(world.Admin);
 
-        Assert.Equal("DAFA Contracts", (await admin.Settings.GetAppSettingsAsync()).AppName);
+        Assert.Equal("DAFADocs", (await admin.Settings.GetAppSettingsAsync()).AppName);
         Assert.Equal(NotificationCatalog.All.Count, (await admin.Settings.GetNotificationSettingsAsync()).Events.Count);
         Assert.Equal(JobKeys.All.Length, (await admin.Settings.GetJobsAsync()).Count);
         Assert.Equal("None", (await admin.Signatures.GetSettingsAsync()).Provider);
@@ -894,5 +894,22 @@ public class Release4SchemaTests
         Assert.Single(result.Statements);          // only the SchemaVersion table itself
         Assert.Empty(result.Warnings);
         Assert.Empty((await new SchemaUpgrader(db).UpgradeAsync()).Statements);
+    }
+
+    [Fact]
+    public async Task StoredLegacyAppName_IsReadAsTheNewName_ButACustomNameIsKept()
+    {
+        // Installations that saved General settings before the rename have "DAFA Contracts" stored.
+        using var world = new TestWorld();
+        var admin = world.As(world.Admin);
+        var settings = await admin.Settings.GetAppSettingsAsync();
+
+        settings.AppName = "DAFA Contracts";
+        await admin.Settings.UpdateAppSettingsAsync(settings);
+        Assert.Equal("DAFADocs", (await world.As(world.Admin).Settings.GetAppSettingsAsync()).AppName);
+
+        settings.AppName = "Group Contracts";
+        await admin.Settings.UpdateAppSettingsAsync(settings);
+        Assert.Equal("Group Contracts", (await world.As(world.Admin).Settings.GetAppSettingsAsync()).AppName);
     }
 }

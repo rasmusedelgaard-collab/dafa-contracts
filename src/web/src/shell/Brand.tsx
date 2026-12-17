@@ -22,7 +22,7 @@ export function BrandMark({ branding, subtitle = 'Group workspace' }: { branding
           <Icon name="doc" size={18} />
         </span>
         <span className="stack">
-          <span className="brand__name">DAFA Contracts</span>
+          <span className="brand__name">DAFADocs</span>
           <span className="caption">{subtitle}</span>
         </span>
       </>
@@ -30,7 +30,7 @@ export function BrandMark({ branding, subtitle = 'Group workspace' }: { branding
   }
   return (
     <span className="brand__logo-wrap">
-      <img className="brand__logo brand__logo--light" src={logo} alt="DAFA Contracts" />
+      <img className="brand__logo brand__logo--light" src={logo} alt="DAFADocs" />
       <img className="brand__logo brand__logo--dark" src={dark ?? logo} alt="" aria-hidden="true" />
       {compact ? <img className="brand__logo brand__logo--compact" src={compact} alt="" aria-hidden="true" /> : null}
       <span className="caption brand__sub">{subtitle}</span>

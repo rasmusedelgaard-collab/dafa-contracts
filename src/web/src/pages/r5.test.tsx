@@ -407,7 +407,7 @@ describe('notification outbox (item 10)', () => {
     await user.click(within(dialog).getByRole('tab', { name: 'Headers' }));
     const headers = within(dialog).getByRole('tabpanel');
     expect(headers).toHaveTextContent('ToThomas Riis <thomas.riis@dafa.example>');
-    expect(headers).toHaveTextContent(/FromDAFA Contracts <no-reply@dafa.example>/);
+    expect(headers).toHaveTextContent(/FromDAFADocs <no-reply@dafa.example>/);
     expect(headers).toHaveTextContent(/StatusFailed · 3 attempts/);
     expect(headers).toHaveTextContent(/ErrorMailbox unavailable/);
 
@@ -441,7 +441,7 @@ describe('notification outbox (item 10)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Notice deadline reminder' });
     const frame = (await within(dialog).findByTitle(/^Preview of the e-mail: Reminder: Raw material supply/)) as HTMLIFrameElement;
     expect(frame.getAttribute('sandbox')).toBe('');
-    expect(frame.getAttribute('srcdoc')).toContain('Open in DAFA Contracts');
+    expect(frame.getAttribute('srcdoc')).toContain('Open in DAFADocs');
     // The preview follows the text.
     const subject = within(dialog).getByLabelText('Subject');
     await user.clear(subject);
@@ -513,7 +513,7 @@ describe('Settings headings and the phone header', () => {
 
   it('the header has the compact logo (the default mark when none is uploaded) linking to My work', async () => {
     renderApp('/contracts', USER.jon);
-    const link = await screen.findByRole('link', { name: 'DAFA Contracts: My work' });
+    const link = await screen.findByRole('link', { name: 'DAFADocs: My work' });
     expect(link).toHaveClass('topbar__logo');
     expect(link.querySelector('.compact-logo')).not.toBeNull();
   });

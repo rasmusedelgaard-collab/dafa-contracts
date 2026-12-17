@@ -1,4 +1,4 @@
-// Deep link from the CRM: "Open in DAFA Contracts" opens /customers/by-erp/{erpCustomerId}.
+// Deep link from the CRM: "Open in DAFADocs" opens /customers/by-erp/{erpCustomerId}.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -31,7 +31,7 @@ describe('CRM deep link /customers/by-erp/:erpId', () => {
     renderWith(api, `/customers/by-erp/${customerNo}`);
     await waitFor(() => expect(router.pathname).toBe(`/counterparties/${customerOf(api).id}`));
     renderWith(createMockApi({ today: TODAY, userId: USER.ras }), '/customers/by-erp/V10040');
-    expect(await screen.findByRole('heading', { name: 'Customer not found in DAFA Contracts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Customer not found in DAFADocs' })).toBeInTheDocument();
   });
 
   it('opens a supplier that is also a customer by its customer number', async () => {
@@ -53,9 +53,9 @@ describe('CRM deep link /customers/by-erp/:erpId', () => {
     await waitFor(() => expect(router.pathname).toBe(`/counterparties/${id}`));
   });
 
-  it('says "Customer not found in DAFA Contracts" for an unknown ERP id', async () => {
+  it('says "Customer not found in DAFADocs" for an unknown ERP id', async () => {
     renderApp('/customers/by-erp/NO-SUCH-ID');
-    expect(await screen.findByRole('heading', { name: 'Customer not found in DAFA Contracts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Customer not found in DAFADocs' })).toBeInTheDocument();
     expect(screen.getByText(/NO-SUCH-ID/)).toBeInTheDocument();
     expect(router.pathname).toBe('/customers/by-erp/NO-SUCH-ID');
   });
@@ -64,7 +64,7 @@ describe('CRM deep link /customers/by-erp/:erpId', () => {
     const api = createMockApi({ today: TODAY, userId: USER.ras });
     customerOf(api).isActive = false;
     renderWith(api, `/customers/by-erp/${customerNo}`);
-    expect(await screen.findByRole('heading', { name: 'Customer not found in DAFA Contracts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Customer not found in DAFADocs' })).toBeInTheDocument();
   });
 
   it('reports duplicates instead of guessing', async () => {
