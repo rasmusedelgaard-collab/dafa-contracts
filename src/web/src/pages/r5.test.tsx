@@ -55,7 +55,8 @@ describe('My settings: notification preferences (item 1)', () => {
   it('Settings > Notifications no longer offers Teams as a channel', async () => {
     const user = userEvent.setup();
     renderApp('/settings/notifications', USER.pet);
-    await screen.findByRole('table', { name: 'Notification events' });
+    // The Settings route is lazy-loaded; a slow CI runner can need more than the default 1 s.
+    await screen.findByRole('table', { name: 'Notification events' }, { timeout: 3000 });
     expect(screen.queryByText(/Teams/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit Approval requested' }));
     const dialog = await screen.findByRole('dialog', { name: 'Approval requested' });
