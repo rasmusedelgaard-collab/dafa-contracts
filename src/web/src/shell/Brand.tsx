@@ -5,35 +5,31 @@ import type { Branding } from '../api/types';
 import { Icon } from '../components';
 
 /**
- * The logo at the top of the menu and on the sign-in screen (owner item F). An uploaded logo is
- * shown as an <img> (never inlined, so an SVG cannot run anything), on a transparent background
- * with no tile behind it, max 40 px high, aspect ratio kept. A dark-theme logo is used in the dark
- * theme when there is one (item I); otherwise the normal one.
+ * The logo at the top of the menu and on the sign-in screen (owner item F), with the app name
+ * underneath (General settings; DAFADocs by default). An uploaded logo is shown as an <img> (never
+ * inlined, so an SVG cannot run anything), on a transparent background with no tile behind it,
+ * max 40 px high, aspect ratio kept. A dark-theme logo is used in the dark theme when there is
+ * one (item I); otherwise the normal one. The collapsed menu shows only the compact logo or mark.
  */
-export function BrandMark({ branding, subtitle = 'Group workspace' }: { branding?: Branding | null; subtitle?: string }) {
+export function BrandMark({ branding, appName = 'DAFADocs' }: { branding?: Branding | null; appName?: string }) {
   const api = useApi();
   const logo = branding?.logoUrl ? api.assetUrl(branding.logoUrl) : null;
   const dark = branding?.darkLogoUrl ? api.assetUrl(branding.darkLogoUrl) : logo;
   const compact = branding?.compactLogoUrl ? api.assetUrl(branding.compactLogoUrl) : null;
-  if (!logo) {
-    return (
-      <>
+  return (
+    <span className="brand__stack">
+      {logo ? (
+        <>
+          <img className="brand__logo brand__logo--light" src={logo} alt={appName} />
+          <img className="brand__logo brand__logo--dark" src={dark ?? logo} alt="" aria-hidden="true" />
+          {compact ? <img className="brand__logo brand__logo--compact" src={compact} alt="" aria-hidden="true" /> : null}
+        </>
+      ) : (
         <span className="brand__mark" aria-hidden="true">
           <Icon name="doc" size={18} />
         </span>
-        <span className="stack">
-          <span className="brand__name">DAFADocs</span>
-          <span className="caption">{subtitle}</span>
-        </span>
-      </>
-    );
-  }
-  return (
-    <span className="brand__logo-wrap">
-      <img className="brand__logo brand__logo--light" src={logo} alt="DAFADocs" />
-      <img className="brand__logo brand__logo--dark" src={dark ?? logo} alt="" aria-hidden="true" />
-      {compact ? <img className="brand__logo brand__logo--compact" src={compact} alt="" aria-hidden="true" /> : null}
-      <span className="caption brand__sub">{subtitle}</span>
+      )}
+      <span className="brand__name">{appName}</span>
     </span>
   );
 }

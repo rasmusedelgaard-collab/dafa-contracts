@@ -25,14 +25,31 @@ function useNavCounts() {
   return { tasks: home.data?.tasks.length ?? 0, approvals: home.data?.approvalsWaiting ?? 0 };
 }
 
+const COLLAPSED_KEY = 'dafa.sidebar.collapsed';
+
+/** The menu's expanded or collapsed state, remembered per user on this device. */
+function useSidebarCollapsed(userId: string): [boolean, () => void] {
+  const key = `${COLLAPSED_KEY}.${userId}`;
+  const [collapsed, setCollapsed] = useState(() => localStore.get(key) === '1');
+  useEffect(() => setCollapsed(localStore.get(key) === '1'), [key]);
+  const toggle = () =>
+    setCollapsed((was) => {
+      localStore.set(key, was ? '0' : '1');
+      return !was;
+    });
+  return [collapsed, toggle];
+}
+
 function Sidebar({ work, manage, onUser }: { work: NavItem[]; manage: NavItem[]; onUser: () => void }) {
   const me = useMe();
   const lookups = useLookups();
   const config = useAppConfig();
+  const [collapsed, toggle] = useSidebarCollapsed(me.id);
+  const appName = config.appName?.trim() || 'DAFADocs';
   const link = (item: NavItem) => (
-    <NavLink key={item.to} to={item.to} end={item.end} className="nav-link">
+    <NavLink key={item.to} to={item.to} end={item.end} className="nav-link" title={collapsed ? item.label : undefined} aria-label={collapsed ? item.label + (item.badge ? `, ${item.badge} open` : '') : undefined}>
       <Icon name={item.icon} />
-      {item.label}
+      <span className="nav-label">{item.label}</span>
       {item.badge ? (
         <span className="nav-badge">
           {item.badge}
@@ -42,16 +59,26 @@ function Sidebar({ work, manage, onUser }: { work: NavItem[]; manage: NavItem[];
     </NavLink>
   );
   return (
-    <nav className="sidebar" aria-label="Main">
-      <Link to="/" className="brand" aria-label="DAFADocs, home">
-        <BrandMark branding={config.branding} />
+    <nav className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`} aria-label="Main">
+      <button
+        type="button"
+        className="sidebar__toggle"
+        onClick={toggle}
+        aria-expanded={!collapsed}
+        aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+        title={collapsed ? 'Expand menu' : 'Collapse menu'}
+      >
+        <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} stroke={2.2} />
+      </button>
+      <Link to="/" className="brand" aria-label={`${appName}, home`}>
+        <BrandMark branding={config.branding} appName={appName} />
       </Link>
       <span className="nav-group">Work</span>
       {work.map(link)}
       {manage.length > 0 ? <span className="nav-group">Manage</span> : null}
       {manage.map(link)}
       <div style={{ flex: '1 1 auto', minHeight: 24 }} />
-      <button type="button" className="user-card" onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}, ${accessLabel(me, lookups)}. ${me.authMode === 'Dev' ? 'Switch demo user' : 'Account'}`}>
+      <button type="button" className="user-card" title={collapsed ? me.name : undefined} onClick={onUser} aria-haspopup="dialog" aria-label={`${me.name}, ${accessLabel(me, lookups)}. ${me.authMode === 'Dev' ? 'Switch demo user' : 'Account'}`}>
         <Avatar initials={me.initials} solid />
         <span className="stack" style={{ minWidth: 0 }}>
           <span className="user-card__name truncate">{me.name}</span>
@@ -61,7 +88,7 @@ function Sidebar({ work, manage, onUser }: { work: NavItem[]; manage: NavItem[];
           <Icon name="chevronDown" size={14} stroke={2.4} />
         </span>
       </button>
-      {me.authMode === 'Dev' ? <span className="mode-note">{apiMode === 'mock' ? 'Dev mode · sample data in the browser' : 'Dev mode · test data'}</span> : null}
+      {me.authMode === 'Dev' && !collapsed ? <span className="mode-note">{apiMode === 'mock' ? 'Dev mode · sample data in the browser' : 'Dev mode · test data'}</span> : null}
     </nav>
   );
 }
@@ -77,7 +104,7 @@ function TopBar({ onUser }: { onUser: () => void }) {
   return (
     <header className="topbar">
       {/* Phone: the sidebar with the logo is hidden, so the compact logo leads the header. */}
-      <Link to="/" className="topbar__logo" aria-label="DAFADocs: My work">
+      <Link to="/" className="topbar__logo" aria-label={`${config.appName?.trim() || 'DAFADocs'}: My work`}>
         <CompactLogo branding={config.branding} />
       </Link>
       <GlobalSearch />

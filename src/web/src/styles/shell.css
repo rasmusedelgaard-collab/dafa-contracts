@@ -625,3 +625,100 @@ button.step:disabled {
   color: var(--red-fg);
   font-weight: 600;
 }
+
+/* ---------- Sidebar: centred brand, expand/collapse (Dec 2026) ---------- */
+.sidebar {
+  transition: flex-basis var(--ease), width var(--ease), padding var(--ease);
+}
+.sidebar__toggle {
+  align-self: flex-end;
+  width: 28px;
+  height: 28px;
+  margin: -14px -4px 2px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--nav-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.sidebar__toggle:hover {
+  background: var(--hover-bg);
+  color: var(--text);
+}
+.brand__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.sidebar .brand {
+  justify-content: center;
+  padding: 0 4px 16px;
+}
+.sidebar .brand__stack {
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+.sidebar .brand__name {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.sidebar--collapsed {
+  flex-basis: 72px;
+  width: 72px;
+  padding: 24px 10px;
+}
+.sidebar--collapsed .sidebar__toggle {
+  align-self: center;
+  margin: -14px 0 6px;
+}
+.sidebar--collapsed .brand {
+  padding: 0 0 12px;
+}
+.sidebar--collapsed .brand__name,
+.sidebar--collapsed .nav-label,
+.sidebar--collapsed .user-card .stack,
+.sidebar--collapsed .user-card__chev {
+  display: none;
+}
+.sidebar--collapsed .brand__logo {
+  max-width: 44px;
+}
+.sidebar--collapsed .brand__stack:has(.brand__logo--compact) .brand__logo--light,
+.sidebar--collapsed .brand__stack:has(.brand__logo--compact) .brand__logo--dark {
+  display: none;
+}
+.sidebar--collapsed .brand__logo--compact {
+  display: block;
+}
+.sidebar--collapsed .nav-group {
+  height: 1px;
+  padding: 0;
+  margin: 10px 8px;
+  overflow: hidden;
+  color: transparent;
+  background: var(--nav-border);
+}
+.sidebar--collapsed .nav-link {
+  position: relative;
+  justify-content: center;
+  padding: 10px 0;
+}
+.sidebar--collapsed .nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  margin: 0;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+}
+.sidebar--collapsed .user-card {
+  justify-content: center;
+  padding: 8px 0;
+}
