@@ -1,6 +1,7 @@
 // Release 5 endpoints of the mock API (docs/CONTRACT_V5.md): vacation cover, drafts, audit log
 // with from/to, HTML e-mail and outbox, template form fields; Teams is dropped. `decorate` wraps
 // the finished mock (after release 4) so the earlier code stays as it was.
+import { approverRoleState, BUILT_IN_ROLE_ID } from './approverRoles';
 import type { Api } from '../api';
 import type {
   AuditArea,
@@ -128,7 +129,13 @@ export function createR5(ctx: MockCtx) {
   const { db, run } = ctx;
   const isAdmin = (u: UserRec) => u.roles.includes('Admin');
   const homeEntity = (id: Id): Id | null => db.r4?.users[id]?.entityId ?? null;
-  const headOf = (u: UserRec): Id[] => Object.entries(db.departmentHeads).filter(([, uid]) => uid === u.id).map(([d]) => d);
+  // December 2026: holders of the Department head approver role count as heads too.
+  const headOf = (u: UserRec): Id[] => [
+    ...new Set([
+      ...Object.entries(db.departmentHeads).filter(([, uid]) => uid === u.id).map(([d]) => d),
+      ...approverRoleState(db).holders.filter((h) => h.roleId === BUILT_IN_ROLE_ID.DepartmentHead && h.userId === u.id && h.scopeId).map((h) => h.scopeId as Id),
+    ]),
+  ];
   const manager = (u: UserRec): CoverManager => ({ id: u.id, roles: u.roles, headOfDepartmentIds: headOf(u), managedEntityIds: u.managedEntityIds });
   const person = (u: UserRec) => ({ id: u.id, name: u.name, isActive: u.isActive, roles: u.roles, departmentIds: u.departmentIds, entityId: homeEntity(u.id) });
   const canManage = (u: UserRec, targetId: Id): boolean => {

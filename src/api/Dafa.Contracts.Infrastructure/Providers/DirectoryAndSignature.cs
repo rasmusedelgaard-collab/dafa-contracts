@@ -163,6 +163,55 @@ public sealed class GraphDirectoryService : IDirectoryService
         }
     }
 
+    /// <summary>
+    /// December 2026: approver role holders from the mapped Entra groups (Settings > Approver roles).
+    /// Per role and scope, the members of all its groups hold the role (source Entra); holders set
+    /// by hand are never touched. A group that cannot be read leaves that role and scope as it is.
+    /// </summary>
+    private async Task<int> SyncApproverRolesAsync(Dictionary<Guid, string> linked, CancellationToken cancellationToken)
+    {
+        var changed = 0;
+        var mappings = await _db.ApproverRoleGroups.AsNoTracking().ToListAsync(cancellationToken);
+        var roleNames = await _db.ApproverRoles.AsNoTracking().ToDictionaryAsync(r => r.Id, r => r.Name, cancellationToken);
+        foreach (var slot in mappings.GroupBy(m => (m.RoleId, m.ScopeId)))
+        {
+            var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var readable = true;
+            foreach (var mapping in slot)
+            {
+                var groupMembers = await GroupMembersAsync(mapping.GroupId, "approver role " + (roleNames.TryGetValue(mapping.RoleId, out var n) ? n : mapping.RoleId.ToString()), cancellationToken);
+                if (groupMembers is null)
+                {
+                    readable = false;
+                    break;
+                }
+                members.UnionWith(groupMembers);
+            }
+            if (!readable)
+            {
+                continue;
+            }
+            var (roleId, scopeId) = slot.Key;
+            var current = await _db.ApproverRoleHolders.Where(h => h.RoleId == roleId && h.ScopeId == scopeId).ToListAsync(cancellationToken);
+            foreach (var pair in linked)
+            {
+                var isMember = members.Contains(pair.Value);
+                var row = current.FirstOrDefault(h => h.UserId == pair.Key);
+                if (isMember && row is null)
+                {
+                    _db.ApproverRoleHolders.Add(new ApproverRoleHolder { Id = Guid.NewGuid(), RoleId = roleId, ScopeId = scopeId, UserId = pair.Key, Source = ApproverRoleSources.Entra });
+                    changed++;
+                }
+                else if (!isMember && row is not null && row.Source == ApproverRoleSources.Entra)
+                {
+                    _db.ApproverRoleHolders.Remove(row);
+                    changed++;
+                }
+            }
+        }
+        return changed;
+    }
+
     private async Task<int> SyncMembershipsAsync(CancellationToken cancellationToken)
     {
         var linked = (await _db.Users.AsNoTracking().Where(u => u.ExternalId != null && u.ExternalId != "").ToListAsync(cancellationToken))
@@ -222,6 +271,7 @@ public sealed class GraphDirectoryService : IDirectoryService
                 }
             }
         }
+        changed += await SyncApproverRolesAsync(linked, cancellationToken);
         if (changed > 0)
         {
             _db.AuditEvents.Add(new AuditEvent
@@ -230,7 +280,7 @@ public sealed class GraphDirectoryService : IDirectoryService
                 At = DateTime.UtcNow,
                 UserName = "System",
                 Action = "directory.memberships-synced",
-                Text = "Directory sync changed " + changed + " department or entity-management memberships from the mapped Entra groups"
+                Text = "Directory sync changed " + changed + " department, entity-management or approver-role memberships from the mapped Entra groups"
             });
         }
         await _db.SaveChangesAsync(cancellationToken);

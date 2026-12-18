@@ -46,6 +46,9 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<CurrencyDefinition> Currencies => Set<CurrencyDefinition>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();
+    public DbSet<ApproverRole> ApproverRoles => Set<ApproverRole>();
+    public DbSet<ApproverRoleHolder> ApproverRoleHolders => Set<ApproverRoleHolder>();
+    public DbSet<ApproverRoleGroup> ApproverRoleGroups => Set<ApproverRoleGroup>();
     public DbSet<ContractTag> ContractTags => Set<ContractTag>();
     public DbSet<ImportFile> ImportFiles => Set<ImportFile>();
     public DbSet<ImportRun> ImportRuns => Set<ImportRun>();
@@ -377,6 +380,26 @@ public class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.Code).HasMaxLength(3);
             e.Property(x => x.Name).HasMaxLength(100);
             e.Property(x => x.RateToDkk).HasPrecision(18, 6);
+        });
+        // December 2026 (schema step 8): approver roles and who holds them.
+        modelBuilder.Entity<ApproverRole>(e =>
+        {
+            e.ToTable("ApproverRoles");
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+        modelBuilder.Entity<ApproverRoleHolder>(e =>
+        {
+            e.ToTable("ApproverRoleHolders");
+            e.Property(x => x.Source).HasMaxLength(20);
+            e.HasIndex(x => new { x.RoleId, x.ScopeId });
+            e.HasIndex(x => x.UserId);
+        });
+        modelBuilder.Entity<ApproverRoleGroup>(e =>
+        {
+            e.ToTable("ApproverRoleGroups");
+            e.Property(x => x.GroupId).HasMaxLength(100);
+            e.HasIndex(x => new { x.RoleId, x.ScopeId });
         });
         modelBuilder.Entity<PaymentTerm>(e =>
         {

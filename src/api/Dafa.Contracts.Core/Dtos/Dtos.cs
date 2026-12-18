@@ -602,8 +602,10 @@ public class RuleStageDto
 public class RuleApproverDto
 {
     public Guid? UserId { get; set; }
-    /// <summary>DepartmentHead, EntityManager, GroupCFO, GroupCEO or Legal.</summary>
+    /// <summary>DepartmentHead, EntityManager, GroupCFO, GroupCEO or Legal; Role for an administrator-defined role (see RoleId).</summary>
     public ApproverKind? Role { get; set; }
+    /// <summary>December 2026: the approver role (Settings > Approver roles). Set on every role slot in responses; on input it wins over Role.</summary>
+    public Guid? RoleId { get; set; }
 }
 
 public class RetentionRuleDto

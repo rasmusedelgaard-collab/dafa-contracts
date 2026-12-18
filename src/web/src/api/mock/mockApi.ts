@@ -2,6 +2,7 @@
 // It enforces the access model for the selected demo user (see access.ts) so screens built
 // on it behave like they will against the real API.
 import { paymentTermsOf, sortTerms } from './paymentTerms';
+import { createApproverRoles } from './approverRoles';
 import type { Api } from '../api';
 import { conflict, forbidden, invalid, invalidFields, notFound, problem } from './problems';
 import type {
@@ -10,7 +11,6 @@ import type {
   ApprovalPreview,
   ApprovalRule,
   ApprovalRuleInput,
-  ApproverRole,
   AuditEvent,
   ContractDetail,
   ContractInput,
@@ -95,13 +95,6 @@ const LOCK_LABELS: Record<string, string> = {
   annualValue: 'annual value', totalValue: 'total value', currency: 'currency', liabilityCap: 'liability cap', exclusivity: 'exclusivity',
   changeOfControl: 'change of control', governingLaw: 'governing law', priceAdjustment: 'price adjustment', priceAdjustmentDate: 'next price adjustment',
 };
-const ROLE_LABEL: Record<ApproverRole, string> = {
-  DepartmentHead: 'Department head',
-  EntityManager: 'Entity management',
-  GroupCFO: 'Group CFO',
-  GroupCEO: 'Group CEO',
-  Legal: 'Legal',
-};
 // Same list as the backend's ApprovedTerms.LockedFields (which also reports `openEnded`, the form's checkbox for endDate = null).
 const LOCKABLE = ['title', 'typeId', 'supplierId', 'counterpartyName', 'entityId', 'departmentId', 'startDate', 'endDate', 'noticePeriodDays', 'autoRenew', 'renewalMonths', 'annualValue', 'totalValue', 'currency', 'liabilityCap', 'exclusivity', 'changeOfControl', 'governingLaw', 'priceAdjustment', 'priceAdjustmentDate'] as const;
 const LOCKED_MESSAGE = 'Approved terms are locked. Register an amendment as a linked contract, or ask an administrator.';
@@ -123,6 +116,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const now = () => (options.today ? `${options.today}T12:00:00Z` : new Date().toISOString());
   const latency = options.latencyMs ?? 0;
   const db = createSeed(today());
+  const approverRoles = createApproverRoles(db);
 
   const stored = options.rememberUser ? remembered() : undefined;
   let currentUserId: Id | null = options.userId ?? (options.accessCode || stored === null ? null : (stored ?? db.users[0]?.id ?? null));
@@ -526,25 +520,17 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       .sort((a, b) => specificity(b) - specificity(a) || b.priority - a.priority)[0];
   }
 
-  function resolveApprover(a: ApprovalRule['stages'][number]['approvers'][number], entityId: Id | undefined, departmentId: Id | undefined): { userId: Id | null; label: string } {
-    if (a.userId) return { userId: a.userId, label: userOf(a.userId)?.title.split(' · ')[0] ?? 'Approver' };
-    const role = a.role ?? 'GroupCFO';
-    let userId: Id | null;
-    if (role === 'DepartmentHead') userId = (departmentId && db.departmentHeads[departmentId]) || db.roleHolders.GroupCFO;
-    else if (role === 'EntityManager') userId = db.users.find((u) => entityId && u.managedEntityIds.includes(entityId))?.id ?? db.roleHolders.GroupCEO;
-    else userId = db.roleHolders[role];
-    return { userId, label: ROLE_LABEL[role] };
-  }
-
-  function resolveStages(rule: ApprovalRule, entityId: Id | undefined, departmentId: Id | undefined) {
+  /** December 2026: resolved through Settings > Approver roles, with escalation to fallback roles. */
+  function resolveStages(rule: ApprovalRule, entityId: Id | undefined, departmentId: Id | undefined, blocked: Set<Id> = new Set()) {
     return [...rule.stages]
       .sort((a, b) => a.order - b.order)
       .map((s, i) => {
         const seen = new Set<Id>();
         const approvers = s.approvers
-          .map((a) => resolveApprover(a, entityId, departmentId))
-          .filter((a): a is { userId: Id; label: string } => {
-            if (!a.userId || seen.has(a.userId)) return false;
+          .map((a) => approverRoles.resolveFor(a, entityId, departmentId, blocked))
+          .filter((a) => {
+            if (!a.userId) return true;
+            if (seen.has(a.userId)) return false;
             seen.add(a.userId);
             return true;
           });
@@ -587,7 +573,17 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     const rule = matchRule(c.entityId, c.typeId, c.departmentId, valueDkk(c));
     if (!rule) throw conflict('No approval rule matches this contract. Ask an administrator to add one in Settings.', 'no-approval-rule');
     const blocked = new Set<Id>([c.ownerId, submitterId]);
-    const stages = resolveStages(rule, c.entityId, c.departmentId)
+    const resolved = resolveStages(rule, c.entityId, c.departmentId, blocked);
+    for (const s of resolved) {
+      const missing = s.approvers.find((a) => !a.userId);
+      if (missing) {
+        throw conflict(
+          `No approver could be found for stage ${s.order} (${missing.label}). Nobody who can approve holds this role or its fallback role for this document. Ask an administrator to assign the role in Settings > Approver roles.`,
+          'no-approver',
+        );
+      }
+    }
+    const stages = (resolved as { order: number; approvers: { userId: Id; label: string }[] }[])
       .map((s) => {
         const taken = new Set(s.approvers.filter((a) => !blocked.has(a.userId)).map((a) => a.userId));
         const approvers: { userId: Id; label: string }[] = [];
@@ -1690,7 +1686,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           ruleName: rule.name,
           stages: resolveStages(rule, query.entityId, query.departmentId).map((s) => ({
             order: s.order,
-            approvers: s.approvers.map((a) => `${a.label} · ${userName(a.userId)}`),
+            approvers: s.approvers.map((a) => `${a.label} · ${a.userId ? userName(a.userId) : 'not assigned'}`),
           })),
         };
       }),
@@ -1755,12 +1751,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       }),
 
     admin: {
-      getApprovalRules: () => run(() => (admin(), db.approvalRules.map((r) => structuredClone(r)))),
+      getApprovalRules: () => run(() => (admin(), db.approvalRules.map((r) => approverRoles.normalizeRule(structuredClone(r))))),
       createApprovalRule: (input) =>
         run(() => {
           admin();
           validateRule(input);
-          const rule: ApprovalRule = { ...structuredClone(input), id: newId() };
+          const rule: ApprovalRule = { ...approverRoles.normalizeRule(structuredClone(input)), id: newId() };
           db.approvalRules.push(rule);
           audit('SettingsChanged', null, `Approval rule "${rule.name}" added`);
           return structuredClone(rule);
@@ -1771,7 +1767,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           const i = db.approvalRules.findIndex((r) => r.id === id);
           if (i < 0) throw notFound('Approval rule');
           validateRule(input);
-          const rule: ApprovalRule = { ...structuredClone(input), id };
+          const rule: ApprovalRule = { ...approverRoles.normalizeRule(structuredClone(input)), id };
           db.approvalRules[i] = rule;
           audit('SettingsChanged', null, `Approval rule "${rule.name}" changed`);
           return structuredClone(rule);
@@ -1783,6 +1779,56 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           if (i < 0) throw notFound('Approval rule');
           const [gone] = db.approvalRules.splice(i, 1);
           audit('SettingsChanged', null, `Approval rule "${gone?.name ?? ''}" deleted`);
+        }),
+
+      getApproverRoles: () => run(() => (admin(), approverRoles.list())),
+      createApproverRole: (input) =>
+        run(() => {
+          admin();
+          const def = approverRoles.create(input);
+          audit('SettingsChanged', null, `Approver role "${def.name}" added`);
+          return def;
+        }),
+      updateApproverRole: (id, input) =>
+        run(() => {
+          admin();
+          const def = approverRoles.update(id, input);
+          audit('SettingsChanged', null, `Approver role "${def.name}" changed`);
+          return def;
+        }),
+      deleteApproverRole: (id) =>
+        run(() => {
+          admin();
+          const name = approverRoles.remove(id);
+          audit('SettingsChanged', null, `Approver role "${name}" deleted`);
+        }),
+      addApproverRoleHolder: (roleId, input) =>
+        run(() => {
+          admin();
+          const { def, text } = approverRoles.addHolder(roleId, input);
+          audit('SettingsChanged', null, text);
+          return def;
+        }),
+      removeApproverRoleHolder: (roleId, holderId) =>
+        run(() => {
+          admin();
+          const { def, text } = approverRoles.removeHolder(roleId, holderId);
+          audit('SettingsChanged', null, text);
+          return def;
+        }),
+      addApproverRoleGroup: (roleId, input) =>
+        run(() => {
+          admin();
+          const { def, text } = approverRoles.addGroup(roleId, input);
+          audit('SettingsChanged', null, text);
+          return def;
+        }),
+      removeApproverRoleGroup: (roleId, mappingId) =>
+        run(() => {
+          admin();
+          const { def, text } = approverRoles.removeGroup(roleId, mappingId);
+          audit('SettingsChanged', null, text);
+          return def;
         }),
 
       getRetentionRules: () => run(() => (admin(), db.retentionRules.map(toRetention))),

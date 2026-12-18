@@ -4,6 +4,8 @@ import type {
   ApprovalPreviewQuery,
   ApprovalRule,
   ApprovalRuleInput,
+  ApproverRoleDef,
+  ApproverRoleInput,
   AuditEvent,
   AuditQuery,
   ContractDetail,
@@ -332,6 +334,16 @@ export interface Api {
     createApprovalRule(input: ApprovalRuleInput): Promise<ApprovalRule>;
     updateApprovalRule(id: Id, input: ApprovalRuleInput): Promise<ApprovalRule>;
     deleteApprovalRule(id: Id): Promise<void>;
+    /** December 2026: Settings > Approver roles. */
+    getApproverRoles(): Promise<ApproverRoleDef[]>;
+    createApproverRole(input: ApproverRoleInput): Promise<ApproverRoleDef>;
+    updateApproverRole(id: Id, input: ApproverRoleInput): Promise<ApproverRoleDef>;
+    deleteApproverRole(id: Id): Promise<void>;
+    /** scopeId: the department or legal entity; null for a group-wide role. */
+    addApproverRoleHolder(roleId: Id, input: { userId: Id; scopeId: Id | null }): Promise<ApproverRoleDef>;
+    removeApproverRoleHolder(roleId: Id, holderId: Id): Promise<ApproverRoleDef>;
+    addApproverRoleGroup(roleId: Id, input: { groupId: string; scopeId: Id | null }): Promise<ApproverRoleDef>;
+    removeApproverRoleGroup(roleId: Id, mappingId: Id): Promise<ApproverRoleDef>;
 
     getRetentionRules(): Promise<RetentionRule[]>;
     createRetentionRule(input: RetentionRuleInput): Promise<RetentionRule>;

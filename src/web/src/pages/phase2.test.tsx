@@ -206,8 +206,8 @@ describe('Settings', () => {
     expect(await screen.findByText('Added rule "NDA fast track"')).toBeInTheDocument();
     const saved = api.db.approvalRules.find((r) => r.name === 'NDA fast track')!;
     expect(saved.stages).toEqual([
-      { order: 1, approvers: [{ userId: null, role: 'Legal' }] },
-      { order: 2, approvers: [{ userId: USER.kar, role: null }] },
+      { order: 1, approvers: [{ userId: null, role: 'Legal', roleId: 'a5970e00-0000-4000-8000-000000000005' }] },
+      { order: 2, approvers: [{ userId: USER.kar, role: null, roleId: null }] },
     ]);
     const row = (await screen.findByText('NDA fast track')).closest('li')!;
     expect(within(row).getByText(/NDA · priority 0/)).toBeInTheDocument();

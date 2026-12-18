@@ -34,7 +34,7 @@ public sealed class SchemaUpgradeResult
 ///   current provider, so the DDL is exactly what EnsureCreated would have produced.
 /// - Step 1 = phase 2 baseline, step 2 = release 3, step 3 = release 4, step 4 = SharePoint hardening,
 ///   step 5 = release 5 (outbox HTML and status, holiday cover bookkeeping), step 6 = custom field
-///   department scope and payment terms, step 7 = customer contracts (side, ERP customer number).
+///   department scope and payment terms, step 7 = customer contracts (side, ERP customer number), step 8 = approver roles.
 /// - A failed table or column statement stops startup (better than running on a half schema); a
 ///   failed index (for example duplicates already in the data) is logged as a warning and tried
 ///   again on the next start.
@@ -214,7 +214,12 @@ public sealed class SchemaUpgrader
                 new ColumnRef("ApprovalRules", "Side"),
                 new ColumnRef("Suppliers", "ErpCustomerNo")
             },
-            new[] { "Suppliers" })
+            new[] { "Suppliers" }),
+        new Step(8,
+            "December 2026: approver roles maintained in Settings, their holders (manual or synced from Entra groups) and fallback roles",
+            new[] { "ApproverRoles", "ApproverRoleHolders", "ApproverRoleGroups" },
+            Array.Empty<ColumnRef>(),
+            new[] { "ApproverRoles", "ApproverRoleHolders", "ApproverRoleGroups" })
     };
 
     /// <summary>Defaults for NOT NULL columns added to tables that already have rows, where 0/''/empty is wrong.</summary>

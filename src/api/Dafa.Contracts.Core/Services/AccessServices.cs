@@ -20,6 +20,13 @@ public static class AccessProfileLoader
             .ToListAsync(cancellationToken);
         var departmentIds = memberships.Select(d => d.DepartmentId).ToList();
         var headIds = memberships.Where(d => d.IsHead).Select(d => d.DepartmentId).ToList();
+        // December 2026: holders of the Department head approver role are heads too (team cover).
+        var departmentHeadRole = BuiltInApproverRoles.DepartmentHead;
+        headIds.AddRange(await db.ApproverRoleHolders.AsNoTracking()
+            .Where(h => h.RoleId == departmentHeadRole && h.UserId == userId && h.ScopeId != null)
+            .Select(h => h.ScopeId!.Value)
+            .ToListAsync(cancellationToken));
+        headIds = headIds.Distinct().ToList();
         var entityIds = await db.UserEntityManagements.AsNoTracking()
             .Where(e => e.UserId == userId)
             .Select(e => e.EntityId)

@@ -46,7 +46,7 @@ public class AdminService
                     Approvers = (s.Approvers ?? new List<ApproverDefinition>())
                         .Select(a => a.Kind == ApproverKind.User
                             ? new RuleApproverDto { UserId = a.UserId, Role = null }
-                            : new RuleApproverDto { UserId = null, Role = a.Kind })
+                            : new RuleApproverDto { UserId = null, Role = a.Kind, RoleId = a.RoleId ?? BuiltInApproverRoles.IdOf(a.Kind) })
                         .ToList()
                 })
                 .ToList()
@@ -65,7 +65,15 @@ public class AdminService
             .ToList();
     }
 
-    private static void Apply(ApprovalRuleDto input, ApprovalRule rule)
+    private async Task ApplyAsync(ApprovalRuleDto input, ApprovalRule rule, CancellationToken cancellationToken)
+    {
+        var roles = await _db.ApproverRoles.AsNoTracking().ToListAsync(cancellationToken);
+        var known = BuiltInApproverRoles.Defaults().ToDictionary(r => r.Id);
+        foreach (var role in roles) known[role.Id] = role;
+        Apply(input, rule, known);
+    }
+
+    private static void Apply(ApprovalRuleDto input, ApprovalRule rule, IReadOnlyDictionary<Guid, ApproverRole> roles)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(input.Name))
@@ -91,7 +99,22 @@ public class AdminService
                 {
                     continue;
                 }
-                if (approver.Role is not null && approver.Role.Value != ApproverKind.User)
+                if (approver.RoleId is not null)
+                {
+                    if (!roles.TryGetValue(approver.RoleId.Value, out var role))
+                    {
+                        ContractValidator.Add(errors, "stages", "Stage " + order + ": the approver role no longer exists. Choose another.");
+                    }
+                    else if (role.BuiltIn is not null)
+                    {
+                        stage.Approvers.Add(new ApproverDefinition { Kind = role.BuiltIn.Value });
+                    }
+                    else
+                    {
+                        stage.Approvers.Add(new ApproverDefinition { Kind = ApproverKind.Role, RoleId = role.Id });
+                    }
+                }
+                else if (approver.Role is not null && approver.Role.Value != ApproverKind.User && approver.Role.Value != ApproverKind.Role)
                 {
                     stage.Approvers.Add(new ApproverDefinition { Kind = approver.Role.Value });
                 }
@@ -134,7 +157,7 @@ public class AdminService
     public async Task<ApprovalRuleDto> CreateApprovalRuleAsync(ApprovalRuleDto input, CancellationToken cancellationToken = default)
     {
         var rule = new ApprovalRule { Id = Guid.NewGuid() };
-        Apply(input, rule);
+        await ApplyAsync(input, rule, cancellationToken);
         _db.ApprovalRules.Add(rule);
         _audit.Record("admin.approvalRule.created", "Created approval rule " + rule.Name);
         await _db.SaveChangesAsync(cancellationToken);
@@ -148,7 +171,7 @@ public class AdminService
         {
             throw new NotFoundException("Approval rule not found.");
         }
-        Apply(input, rule);
+        await ApplyAsync(input, rule, cancellationToken);
         _audit.Record("admin.approvalRule.updated", "Updated approval rule " + rule.Name);
         await _db.SaveChangesAsync(cancellationToken);
         return ToDto(rule);

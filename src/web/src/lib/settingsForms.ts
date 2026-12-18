@@ -1,25 +1,39 @@
 // Form models and validation for the Settings screens. Pure, so the rules are unit-tested.
-import type { ApprovalRule, ApprovalRuleInput, ApproverRole, ContractSide, HolidayCoverInput, Lookups, ReminderSettings, RetentionAction, RetentionRuleInput } from '../api/types';
+import type { ApprovalRule, ApprovalRuleInput, ApproverRoleDef, BuiltInApproverRole, ContractSide, HolidayCoverInput, Lookups, ReminderSettings, RetentionAction, RetentionRuleInput } from '../api/types';
 import { isIsoDate } from './dates';
 import { formatMoneyCompact } from './format';
 import { SIDE_LABEL } from './sides';
 import { parseAmount, parseWhole } from './validation';
 
-export const APPROVER_ROLES: { value: ApproverRole; label: string; hint: string }[] = [
+export const APPROVER_ROLES: { value: BuiltInApproverRole; label: string; hint: string }[] = [
   { value: 'DepartmentHead', label: 'Department head', hint: "Head of the document's department" },
   { value: 'EntityManager', label: 'Entity management', hint: "Management of the document's legal entity" },
   { value: 'GroupCFO', label: 'Group CFO', hint: 'Group CFO' },
   { value: 'GroupCEO', label: 'Group CEO', hint: 'Group CEO' },
   { value: 'Legal', label: 'Legal', hint: 'Legal' },
 ];
-export const roleLabel = (role: ApproverRole | null): string => APPROVER_ROLES.find((r) => r.value === role)?.label ?? 'Approver';
+export const roleLabel = (role: string | null): string => APPROVER_ROLES.find((r) => r.value === role)?.label ?? 'Approver';
+const isBuiltIn = (key: string): key is BuiltInApproverRole => APPROVER_ROLES.some((r) => r.value === key);
+
+/**
+ * December 2026: the value of a role slot in the rule editor. A built-in role keeps its kind
+ * ('DepartmentHead'), a role added in Settings > Approver roles is its id.
+ */
+export const roleKey = (r: Pick<ApproverRoleDef, 'id' | 'builtIn'>): string => r.builtIn ?? r.id;
+
+/** The roles a rule can name, as select options; the built-in list until the roles have loaded. */
+export function roleOptions(roles: ApproverRoleDef[] | undefined, current: string[] = []): { value: string; label: string }[] {
+  if (!roles) return APPROVER_ROLES.map((r) => ({ value: r.value, label: r.label }));
+  return roles.filter((r) => r.isActive || current.includes(roleKey(r))).map((r) => ({ value: roleKey(r), label: r.isActive ? r.name : `${r.name} (inactive)` }));
+}
 
 // ----- Approval rule -----
 
 export interface ApproverDraft {
   /** A role resolved per contract, or one named user. */
   kind: 'role' | 'user';
-  role: ApproverRole | '';
+  /** See `roleKey`: a built-in kind or the id of an administrator-defined role. */
+  role: string;
   userId: string;
 }
 export interface StageDraft {
@@ -74,7 +88,7 @@ export function ruleToDraft(rule: ApprovalRule): RuleDraft {
     priority: String(rule.priority),
     stages: [...rule.stages]
       .sort((a, b) => a.order - b.order)
-      .map((s) => newStage(s.approvers.map((a): ApproverDraft => (a.userId ? { kind: 'user', role: '', userId: a.userId } : { kind: 'role', role: a.role ?? '', userId: '' })))),
+      .map((s) => newStage(s.approvers.map((a): ApproverDraft => (a.userId ? { kind: 'user', role: '', userId: a.userId } : { kind: 'role', role: a.role && a.role !== 'Role' ? a.role : (a.roleId ?? ''), userId: '' })))),
   };
 }
 
@@ -125,7 +139,7 @@ export function draftToRuleInput(d: RuleDraft): ApprovalRuleInput {
     priority: parseWhole(d.priority) ?? 0,
     stages: d.stages.map((s, i) => ({
       order: i + 1,
-      approvers: s.approvers.map((a) => (a.kind === 'user' ? { userId: a.userId, role: null } : { userId: null, role: a.role as ApproverRole })),
+      approvers: s.approvers.map((a) => (a.kind === 'user' ? { userId: a.userId, role: null } : isBuiltIn(a.role) ? { userId: null, role: a.role } : { userId: null, role: 'Role', roleId: a.role })),
     })),
   };
 }
@@ -146,9 +160,10 @@ export function describeRuleCriteria(rule: Pick<ApprovalRule, 'entityId' | 'type
   return parts.length > 0 ? parts.join(' · ') : 'Any document';
 }
 
-export function describeApprover(a: { userId: string | null; role: ApproverRole | null }, lookups: Lookups): string {
+export function describeApprover(a: { userId: string | null; role: string | null; roleId?: string | null }, lookups: Lookups, roles?: ApproverRoleDef[]): string {
   if (a.userId) return lookups.users.find((u) => u.id === a.userId)?.name ?? 'Unknown user';
-  return roleLabel(a.role);
+  const named = roles?.find((r) => (a.roleId ? r.id === a.roleId : r.builtIn === a.role));
+  return named?.name ?? (a.role === 'Role' ? 'Unknown role' : roleLabel(a.role));
 }
 
 // ----- Reminders -----

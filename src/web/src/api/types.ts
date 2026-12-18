@@ -459,12 +459,68 @@ export interface OverviewData {
 
 // ----- Admin -----
 
-export type ApproverRole = 'DepartmentHead' | 'EntityManager' | 'GroupCFO' | 'GroupCEO' | 'Legal';
+/** The built-in approver roles; 'Role' marks an administrator-defined role (see roleId). */
+export type ApproverRole = 'DepartmentHead' | 'EntityManager' | 'GroupCFO' | 'GroupCEO' | 'Legal' | 'Role';
+export type BuiltInApproverRole = Exclude<ApproverRole, 'Role'>;
 
-/** One approver slot in a stage: either a specific user or a role resolver. */
+/** One approver slot in a stage: either a specific user or an approver role. */
 export interface RuleApprover {
   userId: Id | null;
   role: ApproverRole | null;
+  /** December 2026: the approver role (Settings > Approver roles). Always set on role slots in responses; on input it wins over role. */
+  roleId?: Id | null;
+}
+
+/** December 2026: where an approver role is held. */
+export type ApproverRoleScope = 'Group' | 'Entity' | 'Department';
+/** Manual and Entra holders are set in Settings > Approver roles; the others come from older settings and are read-only there. */
+export type ApproverRoleHolderSource = 'Manual' | 'Entra' | 'DepartmentHeadFlag' | 'EntityManagement' | 'GroupFunction';
+
+export interface ApproverRoleHolder {
+  /** Null for a holder from an older source (read-only). */
+  id: Id | null;
+  scopeId: Id | null;
+  scopeName: string | null;
+  userId: Id;
+  userName: string;
+  source: ApproverRoleHolderSource;
+  /** False when inactive or without the Approver/Admin role: skipped when resolving. */
+  canApprove: boolean;
+}
+export interface ApproverRoleGroup {
+  id: Id;
+  scopeId: Id | null;
+  scopeName: string | null;
+  /** Entra group object id. */
+  groupId: string;
+}
+export interface ApproverRoleGap {
+  scopeId: Id | null;
+  scopeName: string | null;
+  /** "Group CFO (Name)" when the step escalates; null when submission stops. */
+  escalatesTo: string | null;
+}
+/** December 2026: an approver role in Settings > Approver roles. */
+export interface ApproverRoleDef {
+  id: Id;
+  name: string;
+  scope: ApproverRoleScope;
+  /** Set for the five built-in roles; null for roles an administrator added. */
+  builtIn: BuiltInApproverRole | null;
+  fallbackRoleId: Id | null;
+  fallbackRoleName: string | null;
+  isActive: boolean;
+  order: number;
+  ruleCount: number;
+  holders: ApproverRoleHolder[];
+  groups: ApproverRoleGroup[];
+  gaps: ApproverRoleGap[];
+}
+export interface ApproverRoleInput {
+  name: string;
+  scope: ApproverRoleScope;
+  fallbackRoleId: Id | null;
+  isActive?: boolean;
 }
 
 export interface ApprovalRule {

@@ -332,11 +332,11 @@ public class ApprovalEngineTests
     }
 
     [Fact]
-    public async Task UnassignedRole_FallsBackToAnAdministrator()
+    public async Task UnassignedRole_EscalatesToItsFallbackRole_NotToAnAdministrator()
     {
         using var world = new TestWorld();
         world.AddRule("it head", null, null, null, 0, new[] { ApproverKind.EntityManager });
-        // Entity B has no entity manager.
+        // Entity B has no entity manager; the Entity manager role falls back to the Group CFO.
         var contract = world.AddContract(c =>
         {
             c.Status = ContractStatus.Draft;
@@ -346,7 +346,8 @@ public class ApprovalEngineTests
         await world.As(world.Owner).Commands.SubmitAsync(contract.Id);
 
         var step = Assert.Single(Steps(world, contract.Id));
-        Assert.Equal(world.Admin, step.ApproverId);
+        Assert.Equal(world.Cfo, step.ApproverId);
+        Assert.Equal("Entity manager (not assigned, escalated to Group CFO)", step.RoleLabel);
     }
 
     [Fact]
