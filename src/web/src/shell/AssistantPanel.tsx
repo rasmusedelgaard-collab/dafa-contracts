@@ -18,6 +18,7 @@ const ASSISTANT_EXAMPLES = [
   'Which obligations are overdue?',
   'What is waiting for my approval?',
   'What is our annual supplier spend by legal entity?',
+  'Which contracts have a liability clause?',
 ];
 
 /** Earlier turns sent with each question (the server keeps the last 12). */
@@ -188,7 +189,7 @@ export function AssistantPanel() {
           <div className="assistant__messages" ref={listRef} aria-live="polite">
             {turns.length === 0 ? (
               <div className="assistant__intro">
-                <p className="secondary">Ask about deadlines, renewals, obligations, approvals and contract values. Answers come only from documents you can open.</p>
+                <p className="secondary">Ask about deadlines, renewals, obligations, approvals, contract values and what the documents say. Answers come only from documents you can open.</p>
                 <ul className="assistant__examples" aria-label="Example questions">
                   {ASSISTANT_EXAMPLES.map((q) => (
                     <li key={q}>

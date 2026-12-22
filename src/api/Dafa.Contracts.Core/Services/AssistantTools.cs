@@ -29,6 +29,13 @@ public class AssistantTools
     public const string GetContract = "get_contract";
     public const string ListObligations = "list_obligations";
     public const string ListApprovals = "list_approvals";
+    // Phase 2: the text of the documents (OCR text from multi-document upload, DocumentTexts).
+    public const string SearchContractText = "search_contract_text";
+    public const string ReadContractText = "read_contract_text";
+
+    public const int MaxPassages = 8;
+    public const int PassageCharacters = 700;
+    public const int MaxReadCharacters = 30000;
 
     private const int MaxListed = 50;
 
@@ -101,6 +108,23 @@ public class AssistantTools
             Name = ListApprovals,
             Description = "Contracts waiting for approval that the user can open, with whom each is waiting and for how many days.",
             ParametersJson = "{\"type\":\"object\",\"properties\":{\"scope\":{\"type\":\"string\",\"enum\":[\"mine\",\"all\"],\"description\":\"mine = waiting for the user; default all\"}}}"
+        },
+        new AssistantToolSpec
+        {
+            Name = SearchContractText,
+            Description = "Search the text of the documents (main documents, appendices, amendments; the version in force only) of contracts the user can open. "
+                + "Returns passages around the words found, with contract number and document. Give words in both Danish and English when the documents may be in either, "
+                + "e.g. 'liability ansvar ansvarsbegrænsning'. Also tells how many documents have no readable text.",
+            ParametersJson = "{\"type\":\"object\",\"properties\":{\"words\":{\"type\":\"string\",\"description\":\"Words to look for; a passage matches any of them, more matches rank higher\"},"
+                + "\"contractNo\":{\"type\":\"string\",\"description\":\"Only this contract\"}," + ContractFilterProperties + "},\"required\":[\"words\"]}"
+        },
+        new AssistantToolSpec
+        {
+            Name = ReadContractText,
+            Description = "Read the text of one contract's documents in force (main document first, then appendices by number), for summaries and questions that need the whole text. "
+                + "Long texts are cut; use search_contract_text for specific clauses.",
+            ParametersJson = "{\"type\":\"object\",\"properties\":{\"contractNo\":{\"type\":\"string\"},"
+                + "\"document\":{\"type\":\"string\",\"description\":\"Only documents whose title or file name contains this, e.g. 'SLA' or 'Appendix 3'\"}},\"required\":[\"contractNo\"]}"
         }
     };
 
@@ -128,6 +152,8 @@ public class AssistantTools
             GetContract => await GetAsync(args, cancellationToken),
             ListObligations => await ObligationsAsync(args, cancellationToken),
             ListApprovals => await ApprovalsAsync(args, cancellationToken),
+            SearchContractText => await SearchTextAsync(args, cancellationToken),
+            ReadContractText => await ReadTextAsync(args, cancellationToken),
             _ => Error("Unknown function " + call.Name + ".")
         };
     }
@@ -446,6 +472,208 @@ public class AssistantTools
                   + string.Join(", ", r.waitingWith) + " for " + Plural(r.waitingDays, "day")));
         return Result(payload, digest, rows.Take(10).Select(r => r.contract).ToList(), reference);
     }
+
+    // ---------- phase 2: document text ----------
+
+    private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "and", "for", "with", "that", "this", "what", "which", "does", "contract", "contracts", "clause", "clauses", "about", "have", "has", "our", "are", "any", "all", "in", "of", "on", "to", "is", "a", "an", "or",
+        "der", "det", "den", "som", "og", "for", "med", "hvad", "hvilke", "hvilken", "står", "kontrakt", "kontrakten", "kontrakter", "aftale", "aftalen", "aftaler", "klausul", "klausulen", "om", "har", "vores", "vi", "er", "en", "et", "i", "på", "til", "af"
+    };
+
+    /// <summary>Search words: lower case, at least 3 characters, no stop words, at most 8.</summary>
+    public static List<string> Terms(string? words) =>
+        System.Text.RegularExpressions.Regex.Split((words ?? "").ToLowerInvariant(), @"[^\p{L}\p{N}\-]+")
+            .Select(w => w.Trim('-'))
+            .Where(w => w.Length >= 3 && !StopWords.Contains(w))
+            .Distinct()
+            .Take(8)
+            .ToList();
+
+    private sealed record CurrentDocument(Guid Id, Guid ContractId, string Name, DocumentKind Kind, int? Number, string? Title, int Version, DocumentVersionStatus Status, string? TextStatus);
+
+    private async Task<List<CurrentDocument>> CurrentDocumentsAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken)
+    {
+        var ids = contractIds.ToList();
+        var rows = await (from d in _db.Documents.AsNoTracking()
+                          join t in _db.DocumentTexts.AsNoTracking() on d.Id equals t.DocumentId into texts
+                          from t in texts.DefaultIfEmpty()
+                          where ids.Contains(d.ContractId) && d.IsCurrent && d.Kind != DocumentKind.ApprovalLog
+                          select new CurrentDocument(d.Id, d.ContractId, d.Name, d.Kind, d.Number, d.Title, d.Version, d.Status, t == null ? null : t.Status))
+            .ToListAsync(cancellationToken);
+        return rows.OrderBy(d => d.Kind == DocumentKind.Main ? 0 : d.Kind == DocumentKind.Appendix ? 1 : d.Kind == DocumentKind.Amendment ? 2 : 3)
+            .ThenBy(d => d.Number ?? int.MaxValue).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static string DocumentLabel(CurrentDocument d) =>
+        d.Kind switch
+        {
+            DocumentKind.Main => "Main document",
+            DocumentKind.Appendix => "Appendix" + (d.Number is { } n ? " " + n.ToString("00") : ""),
+            DocumentKind.Amendment => "Amendment" + (d.Number is { } a ? " " + a : ""),
+            _ => "Document"
+        } + (string.IsNullOrWhiteSpace(d.Title) ? "" : " – " + d.Title) + " (" + d.Name + ", v" + d.Version + ")";
+
+    private static bool HasText(CurrentDocument d) => d.TextStatus == "Indexed";
+
+    private async Task<AssistantToolResult> SearchTextAsync(JsonElement args, CancellationToken cancellationToken)
+    {
+        var terms = Terms(Str(args, "words"));
+        if (terms.Count == 0) return Error("Give at least one word of three letters or more to look for.");
+        var all = await AccessibleAsync(cancellationToken);
+        var reference = all.Reference;
+        var number = Str(args, "contractNo");
+        var filterArgs = args;
+        if (number is not null && !Bool(args, "includeEnded").HasValue)
+        {
+            var copy = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(args.GetRawText()) ?? new();
+            copy["includeEnded"] = JsonSerializer.SerializeToElement(true);
+            filterArgs = JsonSerializer.SerializeToElement(copy);
+        }
+        var contracts = Apply(all, filterArgs);
+        if (number is not null) contracts = contracts.Where(c => string.Equals(c.ContractNo, number, StringComparison.OrdinalIgnoreCase) || Has(c.ContractNo, number)).ToList();
+        var byId = contracts.ToDictionary(c => c.Id);
+        var documents = await CurrentDocumentsAsync(byId.Keys, cancellationToken);
+        var readable = documents.Where(HasText).ToList();
+        var noText = documents.Where(d => !HasText(d)).ToList();
+        var readableIds = readable.Select(d => d.Id).ToList();
+
+        // Score each document by how many of the words it contains (in SQL), then read only the best.
+        var scores = new Dictionary<Guid, int>();
+        foreach (var term in terms)
+        {
+            var value = term;
+            var hits = await _db.DocumentTexts.AsNoTracking()
+                .Where(t => readableIds.Contains(t.DocumentId) && t.NormalizedText.Contains(value))
+                .Select(t => t.DocumentId).ToListAsync(cancellationToken);
+            foreach (var id in hits) scores[id] = scores.GetValueOrDefault(id) + 1;
+        }
+        var best = scores.OrderByDescending(x => x.Value).Take(MaxPassages).Select(x => x.Key).ToList();
+        var texts = await _db.DocumentTexts.AsNoTracking().Where(t => best.Contains(t.DocumentId))
+            .Select(t => new { t.DocumentId, t.Text, t.NormalizedText }).ToListAsync(cancellationToken);
+        var byDocument = readable.ToDictionary(d => d.Id);
+
+        var passages = new List<(CurrentDocument Doc, Contract Contract, string Text, int Score)>();
+        foreach (var id in best)
+        {
+            var text = texts.FirstOrDefault(t => t.DocumentId == id);
+            if (text is null) continue;
+            var doc = byDocument[id];
+            foreach (var window in Windows(text.Text, text.NormalizedText, terms, 2))
+            {
+                passages.Add((doc, byId[doc.ContractId], window, scores[id]));
+            }
+        }
+        passages = passages.Take(MaxPassages).ToList();
+        var noTextNote = noText.Count == 0 ? null
+            : noText.Count + " document" + (noText.Count == 1 ? " has" : "s have") + " no readable text yet (scans waiting for OCR, or files that are not PDF or Word)";
+        var payload = new
+        {
+            words = terms,
+            documentsSearched = readable.Count,
+            documentsWithoutText = noText.Count,
+            passages = passages.Select(p => new
+            {
+                p.Contract.ContractNo,
+                contractTitle = p.Contract.Title,
+                counterparty = p.Contract.CounterpartyName,
+                document = DocumentLabel(p.Doc),
+                status = p.Doc.Status.ToString(),
+                passage = p.Text,
+                link = "/contracts/" + p.Contract.Id
+            }).ToList(),
+            note = noTextNote
+        };
+        var digest = passages.Count == 0
+            ? "I found none of these words (" + string.Join(", ", terms) + ") in the " + Plural(readable.Count, "document") + " I could read."
+            : "I found these passages (" + string.Join(", ", terms) + "):\n"
+              + string.Join("\n", passages.Take(5).Select(p => "- " + p.Contract.ContractNo + ", " + DocumentLabel(p.Doc) + ": \"" + Cut(p.Text, 300) + "\""));
+        if (noTextNote is not null) digest += "\n" + noTextNote + ".";
+        return Result(payload, digest, passages.Select(p => p.Contract).DistinctBy(c => c.Id), reference);
+    }
+
+    private async Task<AssistantToolResult> ReadTextAsync(JsonElement args, CancellationToken cancellationToken)
+    {
+        var number = Str(args, "contractNo");
+        if (number is null) return Error("Give the contract number.");
+        var all = await AccessibleAsync(cancellationToken);
+        var reference = all.Reference;
+        var contract = all.Items.FirstOrDefault(c => string.Equals(c.ContractNo, number, StringComparison.OrdinalIgnoreCase))
+            ?? all.Items.FirstOrDefault(c => Has(c.ContractNo, number));
+        if (contract is null) return Error("No contract you can open matches " + number + ".");
+        var documents = await CurrentDocumentsAsync(new[] { contract.Id }, cancellationToken);
+        var only = Str(args, "document");
+        if (only is not null)
+        {
+            documents = documents.Where(d => Has(d.Title, only) || Has(d.Name, only) || Has(DocumentLabel(d), only)).ToList();
+        }
+        var readable = documents.Where(HasText).ToList();
+        var ids = readable.Select(d => d.Id).ToList();
+        var texts = await _db.DocumentTexts.AsNoTracking().Where(t => ids.Contains(t.DocumentId))
+            .Select(t => new { t.DocumentId, t.Text }).ToListAsync(cancellationToken);
+        // Share the budget: each document gets an equal part, unused room goes to the next.
+        var budget = MaxReadCharacters;
+        var parts = new List<object>();
+        var digestParts = new List<string>();
+        for (var i = 0; i < readable.Count; i++)
+        {
+            var doc = readable[i];
+            var text = texts.FirstOrDefault(t => t.DocumentId == doc.Id)?.Text ?? "";
+            var share = budget / (readable.Count - i);
+            var cut = text.Length > share;
+            var part = cut ? text.Substring(0, share) : text;
+            budget -= part.Length;
+            parts.Add(new { document = DocumentLabel(doc), status = doc.Status.ToString(), characters = text.Length, cut, text = part });
+            digestParts.Add("- " + DocumentLabel(doc) + ": \"" + Cut(text, 400) + "\"");
+        }
+        var noText = documents.Where(d => !HasText(d)).Select(DocumentLabel).ToList();
+        var payload = new { contract = Compact(contract, reference), documents = parts, documentsWithoutText = noText };
+        var digest = readable.Count == 0
+            ? "I have no readable text for " + contract.ContractNo + (documents.Count == 0 ? " (no documents)." : " yet (" + string.Join("; ", noText) + ").")
+            : contract.ContractNo + " " + contract.Title + ", the documents in force begin:\n" + string.Join("\n", digestParts)
+              + (noText.Count > 0 ? "\nNo readable text yet: " + string.Join("; ", noText) + "." : "");
+        return Result(payload, digest, new List<Contract> { contract }, reference);
+    }
+
+    /// <summary>Up to <paramref name="max"/> passages around the places where most search words occur close together.</summary>
+    public static List<string> Windows(string text, string normalized, IReadOnlyList<string> terms, int max)
+    {
+        var positions = new List<(int At, string Term)>();
+        foreach (var term in terms)
+        {
+            var at = 0;
+            var found = 0;
+            while (found < 50 && (at = normalized.IndexOf(term, at, StringComparison.Ordinal)) >= 0)
+            {
+                positions.Add((at, term));
+                at += term.Length;
+                found++;
+            }
+        }
+        if (positions.Count == 0) return new List<string>();
+        positions.Sort((a, b) => a.At.CompareTo(b.At));
+        // Rank each position by the number of different words within one passage after it.
+        var ranked = positions
+            .Select(p => (p.At, Distinct: positions.Where(q => q.At >= p.At && q.At < p.At + PassageCharacters - 200).Select(q => q.Term).Distinct().Count()))
+            .OrderByDescending(x => x.Distinct).ThenBy(x => x.At)
+            .ToList();
+        var result = new List<string>();
+        var taken = new List<int>();
+        foreach (var (at, _) in ranked)
+        {
+            if (result.Count >= max) break;
+            if (taken.Any(t => Math.Abs(t - at) < PassageCharacters)) continue;
+            taken.Add(at);
+            var start = Math.Max(0, at - 200);
+            var length = Math.Min(PassageCharacters, text.Length - start);
+            if (length <= 0) continue;
+            var window = text.Substring(start, length);
+            result.Add((start > 0 ? "…" : "") + window + (start + length < text.Length ? "…" : ""));
+        }
+        return result;
+    }
+
+    private static string Cut(string value, int max) => value.Length <= max ? value : value.Substring(0, max) + "…";
 
     private Task<List<ApprovalStep>> PendingStepsAsync(IReadOnlyCollection<Guid> contractIds, CancellationToken cancellationToken)
     {

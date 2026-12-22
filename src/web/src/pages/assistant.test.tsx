@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ApiError } from '../api/api';
-import { routeQuestion } from '../api/mock/assistant';
+import { routeQuestion, searchTerms } from '../api/mock/assistant';
 import { createMockApi } from '../api/mock/mockApi';
 import { USER } from '../api/mock/seed';
 import { renderApp, router } from '../test/renderApp';
@@ -46,7 +46,24 @@ describe('AI assistant in the mock API', () => {
     await expect(admin.admin.getAssistantSettings()).rejects.toMatchObject({ status: 403 });
   });
 
+  it('quotes the document text of contracts the user can open', async () => {
+    const api = createMockApi({ today: TODAY, userId: USER.ras });
+    const answer = await api.askAssistant(ask('Which contracts have a liability clause?'));
+    expect(answer.answer).toMatch(/^I found these passages \(liability\)/);
+    const visible = new Set((await api.getContracts({ includeEnded: true, pageSize: 200 })).items.map((c) => c.id));
+    expect(answer.citations.length).toBeGreaterThan(0);
+    for (const c of answer.citations) expect(visible.has(c.contractId)).toBe(true);
+    // A reader with a narrow view sees fewer (or no) sources.
+    const reader = createMockApi({ today: TODAY, userId: USER.emm });
+    const narrow = await reader.askAssistant(ask('Which contracts have a liability clause?'));
+    expect(narrow.citations.length).toBeLessThanOrEqual(answer.citations.length);
+  });
+
   it('routes questions like the backend rules', () => {
+    expect(routeQuestion('Which contracts have a liability clause?')).toEqual({ fn: 'text', words: ['liability'], contractNo: null });
+    expect(routeQuestion('Hvad står der om konventionalbod i C-2026-0003?')).toEqual({ fn: 'text', words: ['konventionalbod'], contractNo: 'C-2026-0003' });
+    expect(routeQuestion('Summarise C-2026-0003')).toEqual({ fn: 'read', contractNo: 'C-2026-0003' });
+    expect(searchTerms('The liability cap og ansvar')).toEqual(['liability', 'cap', 'ansvar']);
     expect(routeQuestion('Hvad venter på min godkendelse?')).toEqual({ fn: 'approvals', mine: true });
     expect(routeQuestion('Show c-2026-0012')).toEqual({ fn: 'contract', contractNo: 'C-2026-0012' });
     expect(routeQuestion('Hvilke aftaler kan vi opsige inden for 3 måneder?')).toMatchObject({ fn: 'find', notice: 90 });
