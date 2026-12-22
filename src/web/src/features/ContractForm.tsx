@@ -28,6 +28,8 @@ export interface SuggestionState {
   pending: ReadonlySet<string>;
   accepted: ReadonlySet<string>;
   onAccept: (field: DraftField) => void;
+  /** December 2026: per field, what to check before accepting (shown under the field while it is pending). */
+  notes?: Readonly<Record<string, string>>;
 }
 
 export interface ContractFormProps {
@@ -80,7 +82,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
   const refs = (list: { id: string; name: string }[]) => list.map((x) => ({ value: x.id, label: x.name }));
 
   /** Label tag and accept button for a field that carries an AI suggestion. */
-  const ai = (field: DraftField, label: string): { tag?: ReactNode; after?: ReactNode; suggested: boolean } => {
+  const ai = (field: DraftField, label: string): { tag?: ReactNode; after?: ReactNode; suggested: boolean; note?: string } => {
     if (locked(field)) {
       return {
         suggested: false,
@@ -92,6 +94,19 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
       };
     }
     if (!suggestions) return { suggested: false };
+    const note = suggestions.notes?.[field];
+    if (suggestions.pending.has(field) && note) {
+      return {
+        suggested: true,
+        note,
+        tag: (
+          <Pill tone="amber" small>
+            Check
+          </Pill>
+        ),
+        after: <Button iconOnly icon="check" aria-label={`Accept suggestion for ${label}`} onClick={() => suggestions.onAccept(field)} />,
+      };
+    }
     if (suggestions.pending.has(field)) {
       return {
         suggested: true,
@@ -119,7 +134,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
   const text = (field: 'title' | 'noticePeriodDays' | 'renewalMonths' | 'annualValue' | 'totalValue' | 'paymentTerms' | 'priceAdjustment' | 'governingLaw' | 'liabilityCap' | 'exclusivity', label: string, opts: { optional?: boolean; hint?: string; help?: string; numeric?: boolean; amount?: boolean; full?: boolean; placeholder?: string } = {}) => {
     const s = ai(field, label);
     return (
-      <Field label={label} optional={opts.optional && !ruleRequired(field)} error={errors[field]} hint={opts.hint} help={opts.help} tag={s.tag} after={s.after} className={opts.full ? 'form-grid__full' : undefined}>
+      <Field label={label} optional={opts.optional && !ruleRequired(field)} error={errors[field]} hint={s.note ?? opts.hint} help={opts.help} tag={s.tag} after={s.after} className={opts.full ? 'form-grid__full' : undefined}>
         {(p) =>
           opts.amount ? (
             <NumberInput {...p} suggested={s.suggested} disabled={locked(field)} placeholder={opts.placeholder} value={toCanonical(draft[field])} onValueChange={(v) => onChange(field, v)} />
@@ -179,7 +194,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
     const isLocked = locked(field);
     const opts = given;
     return (
-      <Field label={label} optional={opts.optional} error={errors[field]} hint={opts.hint} help={opts.help} tag={s.tag} after={opts.disabled ? undefined : s.after}>
+      <Field label={label} optional={opts.optional} error={errors[field]} hint={(!opts.disabled && s.note) || opts.hint} help={opts.help} tag={s.tag} after={opts.disabled ? undefined : s.after}>
         {(p) => <TextInput {...p} type="date" suggested={s.suggested && !opts.disabled} disabled={opts.disabled || isLocked} value={opts.disabled ? '' : draft[field]} onChange={(e) => onChange(field, e.target.value)} />}
       </Field>
     );

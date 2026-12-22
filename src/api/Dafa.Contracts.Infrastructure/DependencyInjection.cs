@@ -29,7 +29,7 @@ public static class DependencyInjection
     ///   Sync:Provider           Demo (default) | Live           release 3 sync sources
     ///   DataRoom:LocalPath      App_Data/dataroom (default)     release 3 data room zips
     ///   Ocr:Enabled             true (default) | false          December 2026 text recognition of scanned PDFs (Tesseract, on this server)
-    ///   Ocr:TessdataPath, Ocr:Languages   tessdata next to the app, "dan+eng" (defaults)
+    ///   Ocr:TessdataPath, Ocr:Languages   tessdata next to the app, "eng+dan+deu+swe+nor+pol+ita" (defaults)
     /// </summary>
     public static IServiceCollection AddDafaInfrastructure(this IServiceCollection services, IConfiguration configuration, string contentRootPath)
     {

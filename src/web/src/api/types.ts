@@ -426,6 +426,8 @@ export interface Suggestion {
   field: string;
   value: string;
   confidence: number;
+  /** December 2026: what to check, e.g. a date that can be read two ways ("03/04/2026"). */
+  note?: string;
 }
 
 export interface ExtractResult {

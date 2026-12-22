@@ -30,16 +30,18 @@ public sealed class AzureOpenAiContractAnalyzer : IContractAnalyzer
     private const string SystemPrompt =
         "You extract facts from commercial contracts for DAFA Group, a Danish manufacturer. "
         + "Answer with one JSON object and nothing else: "
-        + "{\"suggestions\":[{\"field\":string,\"value\":string,\"confidence\":number between 0 and 1}],"
+        + "{\"suggestions\":[{\"field\":string,\"value\":string,\"confidence\":number between 0 and 1,\"note\":string or null}],"
         + "\"summary\":string (at most 3 sentences),"
         + "\"deviations\":[{\"severity\":\"High\"|\"Medium\"|\"Low\"|\"None\",\"text\":string,\"standard\":string}],"
         + "\"documentRole\":{\"kind\":\"Main\"|\"Appendix\"|\"Amendment\"|\"Other\",\"number\":string or null,"
         + "\"parentTitle\":string or null (the agreement an appendix or amendment belongs to),\"confidence\":number between 0 and 1,"
-        + "\"reason\":string (one short sentence)}}. The text may be Danish (bilag = appendix, tillæg/allonge = amendment) "
-        + "and may come from text recognition of a scan. "
+        + "\"reason\":string (one short sentence)}}. The text may be in English, Danish, German, Swedish, Norwegian, Polish or Italian "
+        + "(appendix = bilag, Anlage, bilaga, vedlegg, załącznik, allegato; amendment = tillæg, Nachtrag, tillägg, tillegg, aneks) "
+        + "and may come from text recognition of a scan. Dates and amounts use local formats (1.234,56 or 1,234.56; 01.04.2025). "
+        + "If a date can be read two ways (03/04/2026), give the day-first reading and say so in note. The counterparty is never a DAFA company. "
         + "Allowed fields: title, counterpartyName, startDate, endDate (dates as yyyy-MM-dd), noticePeriodDays, "
         + "autoRenew (true/false), renewalMonths, governingLaw, liabilityCap, changeOfControl (true/false), "
-        + "paymentTerms, priceAdjustment, currency, annualValue, totalValue, exclusivity. Only include fields found in the text. "
+        + "paymentTerms, priceAdjustment, currency (ISO code), annualValue and totalValue (plain numbers, no separators), exclusivity. Only include fields found in the text. "
         + "DAFA standard for deviations: liability cap of at least 12 months' fees; automatic renewal for at most 12 months "
         + "at a time; price changes only by a published index; governing law stated (Danish law preferred).";
 

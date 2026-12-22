@@ -11,7 +11,7 @@ import { ContractForm } from '../../features/ContractForm';
 import { INTAKE_ACCEPT, intakeUploadError } from '../../lib/uploads';
 import { formatDate, formatDayMonth, noticeDeadline, reminderSchedule } from '../../lib/dates';
 import { fileExtension, formatFileSize, formatMoney, plural } from '../../lib/format';
-import { applySuggestions } from '../../lib/suggestions';
+import { acceptAllLabel, applySuggestions, suggestionNotes } from '../../lib/suggestions';
 import { templateFieldValues } from '../../lib/templateValues';
 import { draftToInput, emptyDraft, hasErrors, parseAmount, parseWhole, routeValue, validateDraft, type ContractDraft, type DraftErrors } from '../../lib/validation';
 import { LINK_KINDS } from '../record/dialogs';
@@ -414,6 +414,9 @@ export function NewContract() {
     if (tried) setErrors(validateDraft(draft, p, rules));
   };
 
+  const notes = source?.kind === 'upload' ? suggestionNotes(source.result.suggestions) : {};
+  const acceptable = [...pending].filter((f) => !notes[f]);
+
   const pickTemplate = (template: Template) => {
     setSource({ kind: 'template', template });
     setPending(new Set());
@@ -650,8 +653,8 @@ export function NewContract() {
                   <Button variant="secondary" size="md" loading={extract.isPending} onClick={() => replaceRef.current?.click()}>
                     Replace file
                   </Button>
-                  <Button variant="tint" size="md" disabled={pending.size === 0} onClick={() => accept([...pending])}>
-                    {pending.size === 0 ? 'All suggestions handled' : 'Accept all suggestions'}
+                  <Button variant="tint" size="md" disabled={acceptable.length === 0} onClick={() => accept(acceptable)}>
+                    {acceptAllLabel(pending.size, acceptable.length)}
                   </Button>
                 </Card>
               ) : source?.kind === 'template' ? (
@@ -676,7 +679,7 @@ export function NewContract() {
               ) : null}
 
               <Card>
-                <ContractForm applyTypeDefaults showTags draft={draft} errors={errors} onPatch={change} suggestions={source?.kind === 'upload' ? { pending, accepted, onAccept: (f) => accept([f]) } : undefined} />
+                <ContractForm applyTypeDefaults showTags draft={draft} errors={errors} onPatch={change} suggestions={source?.kind === 'upload' ? { pending, accepted, notes, onAccept: (f) => accept([f]) } : undefined} />
               </Card>
               <div className="row-flex" style={{ justifyContent: 'flex-end' }}>
                 <Button variant="secondary" onClick={next} disabled={busy}>
