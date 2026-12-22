@@ -1,7 +1,7 @@
 // Register filtering, sorting and paging. Runs AFTER the access filter, on rows the user may see.
 // The release 3 filter (docs/CONTRACT_V3.md section 2) is implemented in `matchesFilter`.
 import { SIDE_LABEL } from '../../lib/sides';
-import { VALUE_BANDS, type ContractFilter, type ContractListItem, type ContractQuery, type ContractStatus, type CustomFieldDef, type CustomFieldValue, type DateField, type Id, type Paged, type ValueBand } from '../types';
+import { VALUE_BANDS, type ContractFilter, type ContractListItem, type ContractQuery, type ContractStatus, type CounterpartyKind, type CustomFieldDef, type CustomFieldValue, type DateField, type Id, type Paged, type ValueBand } from '../types';
 
 /** A list item plus the ids and facts the filters need. */
 export interface RegisterRow {
@@ -16,6 +16,7 @@ export interface RegisterRow {
   // ----- release 3 (optional so older tests can build rows by hand) -----
   ownerId?: Id;
   supplierId?: Id | null;
+  counterpartyKind?: CounterpartyKind | null;
   /** max(total, annual) in DKK. */
   valueDkk?: number;
   dates?: Partial<Record<DateField, string | null>>;
@@ -115,6 +116,10 @@ export function matchesFilter(row: RegisterRow, f: ContractFilter, ctx: FilterCo
   if (!anyOf(f.entityId, row.entityId) || !anyOf(f.departmentId, row.departmentId) || !anyOf(f.typeId, row.typeId)) return false;
   if (!anyOf(f.side, item.side ?? 'Buy')) return false;
   if (!anyOf(f.counterpartyId, row.supplierId ?? null)) return false;
+  // A record that is both customer and supplier counts as either.
+  const kinds = list(f.counterpartyKind);
+  const either = row.counterpartyKind === 'CustomerAndSupplier' && (kinds.includes('Customer') || kinds.includes('Supplier'));
+  if (!either && !anyOf(f.counterpartyKind, row.counterpartyKind)) return false;
   if (!anyOf(f.ownerId, row.ownerId ?? null)) return false;
   if (f.personId && !row.peopleIds.includes(f.personId)) return false;
   const value = row.valueDkk ?? 0;

@@ -44,6 +44,8 @@ public class ContractFilter
     /// <summary>December 2026: Buy, Sell, Neutral (the side of the contract type); any of.</summary>
     public List<string> Sides { get; set; } = new();
     public List<string> Statuses { get; set; } = new();
+    /// <summary>December 2026: kind of the counterparty record; any of. Customer and Supplier also match CustomerAndSupplier.</summary>
+    public List<Domain.CounterpartyKind> CounterpartyKinds { get; set; } = new();
     public List<Guid> CounterpartyIds { get; set; } = new();
     public List<Guid> OwnerIds { get; set; } = new();
     public Guid? PersonId { get; set; }
@@ -1113,6 +1115,16 @@ public class DataRoomInput
     public string? Documents { get; set; }
     public string? Versions { get; set; }
     public string? Name { get; set; }
+}
+
+/// <summary>December 2026: what an export would hold, before it is built. Size is the sum of the files, before compression.</summary>
+public class DataRoomEstimateDto
+{
+    public int ContractCount { get; set; }
+    public int DocumentCount { get; set; }
+    public long SizeBytes { get; set; }
+    /// <summary>Why the export would be refused (over the limits), or null.</summary>
+    public string? Error { get; set; }
 }
 
 public class DataRoomExportDto

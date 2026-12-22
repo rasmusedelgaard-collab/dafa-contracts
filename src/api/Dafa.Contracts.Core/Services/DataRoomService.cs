@@ -84,24 +84,96 @@ public class DataRoomService
         return name.Length == 0 ? "_" : name;
     }
 
+    private static (string Documents, string Versions) Options(DataRoomInput? input, Dictionary<string, string[]> errors)
+    {
+        var documents = input?.Documents ?? "All";
+        if (documents != "All" && documents != "MainOnly" && documents != "None") ContractValidator.Add(errors, "documents", "Use All, MainOnly or None.");
+        var versions = input?.Versions ?? "Latest";
+        if (versions != "Latest" && versions != "All") ContractValidator.Add(errors, "versions", "Use Latest or All.");
+        return (documents, versions);
+    }
+
+    private static ContractFilter FilterOf(DataRoomInput? input)
+    {
+        var filter = ContractFilterParser.FromJson(input?.Filter);
+        filter.Page = null;
+        filter.PageSize = null;
+        filter.Columns = new List<string>();
+        return filter;
+    }
+
+    /// <summary>December 2026: how many contracts and documents an export would hold and how large, without building it.</summary>
+    public async Task<DataRoomEstimateDto> EstimateAsync(DataRoomInput input, CancellationToken cancellationToken = default)
+    {
+        await AllowedAsync(cancellationToken);
+        var errors = new Dictionary<string, string[]>();
+        var (documents, versions) = Options(input, errors);
+        if (errors.Count > 0)
+        {
+            throw new InputValidationException(errors);
+        }
+        var run = await new ContractFilterEngine(_db, _access, _currentUser, _clock).RunAsync(FilterOf(input), true, cancellationToken);
+        var rows = await SelectDocumentsAsync(run.Items, documents, versions, cancellationToken);
+        return new DataRoomEstimateDto
+        {
+            ContractCount = run.Items.Count,
+            DocumentCount = rows.Count,
+            SizeBytes = rows.Sum(d => d.Size),
+            Error = LimitError(rows)
+        };
+    }
+
+    /// <summary>The documents of exactly these (visible) contracts.</summary>
+    private async Task<List<ContractDocument>> SelectDocumentsAsync(List<Contract> contracts, string documents, string versions, CancellationToken cancellationToken)
+    {
+        var documentRows = new List<ContractDocument>();
+        if (documents != "None")
+        {
+            foreach (var chunk in contracts.Select(c => c.Id).Chunk(500))
+            {
+                var ids = chunk.ToList();
+                var query = _db.Documents.AsNoTracking().Where(d => ids.Contains(d.ContractId));
+                if (documents == "MainOnly")
+                {
+                    query = query.Where(d => d.Kind == DocumentKind.Main);
+                }
+                documentRows.AddRange(await query.ToListAsync(cancellationToken));
+            }
+            if (versions == "Latest")
+            {
+                // December 2026: the current version of each document.
+                documentRows = documentRows
+                    .GroupBy(d => (d.ContractId, d.SeriesId?.ToString() ?? d.Name.ToLowerInvariant()))
+                    .Select(g => g.FirstOrDefault(d => d.IsCurrent) ?? g.OrderByDescending(d => d.Version).First())
+                    .ToList();
+            }
+        }
+        return documentRows;
+    }
+
+    private static string? LimitError(List<ContractDocument> documents)
+    {
+        if (documents.Count > MaxDocuments)
+        {
+            return "The export would hold " + documents.Count + " documents; the limit is " + MaxDocuments + ". Narrow the filter.";
+        }
+        return documents.Sum(d => d.Size) > MaxBytes
+            ? "The export would be larger than 2 GB. Narrow the filter or export the main documents only."
+            : null;
+    }
+
     public async Task<DataRoomExportDto> CreateAsync(DataRoomInput input, CancellationToken cancellationToken = default)
     {
         var profile = await AllowedAsync(cancellationToken);
         var errors = new Dictionary<string, string[]>();
         var name = (input?.Name ?? "").Trim();
         if (name.Length < 1 || name.Length > 80) ContractValidator.Add(errors, "name", "Name is required (at most 80 characters).");
-        var documents = input?.Documents ?? "All";
-        if (documents != "All" && documents != "MainOnly" && documents != "None") ContractValidator.Add(errors, "documents", "Use All, MainOnly or None.");
-        var versions = input?.Versions ?? "Latest";
-        if (versions != "Latest" && versions != "All") ContractValidator.Add(errors, "versions", "Use Latest or All.");
+        var (documents, versions) = Options(input, errors);
         if (errors.Count > 0)
         {
             throw new InputValidationException(errors);
         }
-        var filter = ContractFilterParser.FromJson(input!.Filter);
-        filter.Page = null;
-        filter.PageSize = null;
-        filter.Columns = new List<string>();
+        var filter = FilterOf(input);
 
         var now = _clock.UtcNow;
         var row = new DataRoomExport
@@ -109,7 +181,7 @@ public class DataRoomService
             Id = Guid.NewGuid(),
             Name = name,
             Status = "Running",
-            FilterJson = input.Filter is null ? "{}" : input.Filter.Value.GetRawText(),
+            FilterJson = input!.Filter is null ? "{}" : input.Filter.Value.GetRawText(),
             Documents = documents,
             Versions = versions,
             FileName = SafeName(name, 80) + " " + now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + ".zip",
@@ -161,36 +233,11 @@ public class DataRoomService
         await reference.LoadExtrasAsync(_db, contracts.Select(c => c.Id).ToList(), profile.UserId, cancellationToken);
         row.ContractCount = contracts.Count;
 
-        // Documents of exactly these (visible) contracts.
-        var documentRows = new List<ContractDocument>();
-        if (row.Documents != "None")
+        var documentRows = await SelectDocumentsAsync(contracts, row.Documents, row.Versions, cancellationToken);
+        var limit = LimitError(documentRows);
+        if (limit is not null)
         {
-            foreach (var chunk in contracts.Select(c => c.Id).Chunk(500))
-            {
-                var ids = chunk.ToList();
-                var query = _db.Documents.AsNoTracking().Where(d => ids.Contains(d.ContractId));
-                if (row.Documents == "MainOnly")
-                {
-                    query = query.Where(d => d.Kind == DocumentKind.Main);
-                }
-                documentRows.AddRange(await query.ToListAsync(cancellationToken));
-            }
-            if (row.Versions == "Latest")
-            {
-                // December 2026: the current version of each document.
-                documentRows = documentRows
-                    .GroupBy(d => (d.ContractId, d.SeriesId?.ToString() ?? d.Name.ToLowerInvariant()))
-                    .Select(g => g.FirstOrDefault(d => d.IsCurrent) ?? g.OrderByDescending(d => d.Version).First())
-                    .ToList();
-            }
-        }
-        if (documentRows.Count > MaxDocuments)
-        {
-            throw new DataRoomLimitException("The export would hold " + documentRows.Count + " documents; the limit is " + MaxDocuments + ". Narrow the filter.");
-        }
-        if (documentRows.Sum(d => d.Size) > MaxBytes)
-        {
-            throw new DataRoomLimitException("The export would be larger than 2 GB. Narrow the filter or export the main documents only.");
+            throw new DataRoomLimitException(limit);
         }
 
         var byContract = contracts.ToDictionary(c => c.Id);

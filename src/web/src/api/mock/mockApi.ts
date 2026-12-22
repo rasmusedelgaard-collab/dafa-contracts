@@ -318,6 +318,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     item: toListItem(c, viewer),
     ownerId: c.ownerId,
     supplierId: c.supplierId,
+    counterpartyKind: db.suppliers.find((x) => x.id === c.supplierId)?.kind ?? null,
     valueDkk: valueDkk(c),
     dates: { notice: deadlineOf(c), end: c.endDate, start: c.startDate, created: c.createdAt, signed: c.signedDate },
     tagIds: c.tagIds,

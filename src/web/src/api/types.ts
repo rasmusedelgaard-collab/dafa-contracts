@@ -825,6 +825,8 @@ export interface ContractFilter extends ContractFilterV4 {
   departmentId?: Id | Id[];
   typeId?: Id | Id[];
   status?: ContractStatus | ContractStatus[];
+  /** Kind of the counterparty record. `Customer` and `Supplier` also match `CustomerAndSupplier`; no record = no match. */
+  counterpartyKind?: CounterpartyKind | CounterpartyKind[];
   /** Counterparty master record id (= `supplierId` on the contract). */
   counterpartyId?: Id | Id[];
   /** Owner role only. */
@@ -1812,6 +1814,14 @@ export interface DataRoomInput {
   versions: 'Latest' | 'All';
   /** Shown in the file name and the index. */
   name: string;
+}
+/** What an export would hold, before it is built. `error`: why it would be refused (over the limits). */
+export interface DataRoomEstimate {
+  contractCount: number;
+  documentCount: number;
+  /** Sum of the files, before compression. */
+  sizeBytes: number;
+  error: string | null;
 }
 export interface DataRoomExport {
   id: Id;

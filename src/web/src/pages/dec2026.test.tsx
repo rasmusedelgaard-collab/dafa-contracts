@@ -26,6 +26,44 @@ describe('Data room export is for administrators only', () => {
     renderApp('/overview', USER.pet);
     expect(await screen.findByRole('button', { name: 'Data room export' })).toBeInTheDocument();
   });
+
+  it('narrows on status, counterparty type and document type, and shows the size before the export', async () => {
+    const user = userEvent.setup();
+    const api = renderApp('/overview', USER.pet);
+    const create = vi.spyOn(api, 'createDataRoomExport');
+    await user.click(await screen.findByRole('button', { name: 'Data room export' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Data room export' });
+    const kindOf = (id: string | null) => api.db.suppliers.find((s) => s.id === id)?.kind;
+    const live = api.db.contracts.filter((c) => c.status === 'Active' || c.status === 'NoticeGiven');
+    const customers = live.filter((c) => ['Customer', 'CustomerAndSupplier'].includes(kindOf(c.supplierId) ?? ''));
+    expect(customers.length).toBeGreaterThan(0);
+    expect(customers.length).toBeLessThan(live.length);
+    const count = (n: number) => waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent(new RegExp(`This export: ${n} documents?, \\d+ files?`)));
+
+    await count(api.db.contracts.filter((c) => c.status !== 'Expired' && c.status !== 'Terminated').length);
+    await user.click(within(dialog).getByRole('radio', { name: 'Active only' }));
+    await count(live.length);
+    await user.click(within(within(dialog).getByRole('group', { name: 'Counterparty type' })).getByRole('checkbox', { name: 'Customer' }));
+    await count(customers.length);
+    const typeId = customers[0]?.typeId as string;
+    const type = api.db.contractTypes.find((t) => t.id === typeId)?.name as string;
+    await user.click(within(within(dialog).getByRole('group', { name: 'Document types' })).getByRole('checkbox', { name: type }));
+    await count(customers.filter((c) => c.typeId === typeId).length);
+    await user.click(within(dialog).getByRole('button', { name: 'Create export' }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]?.[0].filter).toMatchObject({ status: ['Active', 'NoticeGiven'], counterpartyKind: ['Customer'], typeId: [typeId] });
+  });
+
+  it('nothing to export: the button is off', async () => {
+    const user = userEvent.setup();
+    const api = renderApp('/overview', USER.pet);
+    for (const s of api.db.suppliers) if (s.kind === 'Authority') s.kind = 'Other';
+    await user.click(await screen.findByRole('button', { name: 'Data room export' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Data room export' });
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Authority' }));
+    await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent('nothing matches'));
+    expect(within(dialog).getByRole('button', { name: 'Create export' })).toBeDisabled();
+  });
 });
 
 describe('Custom field scope: contract types and departments', () => {

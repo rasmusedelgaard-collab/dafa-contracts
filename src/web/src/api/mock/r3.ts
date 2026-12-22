@@ -129,6 +129,7 @@ type R3Top = Pick<
   | 'updateView'
   | 'deleteView'
   | 'createDataRoomExport'
+  | 'estimateDataRoomExport'
   | 'getDataRoomExports'
   | 'getDataRoomExport'
   | 'getDataRoomContent'
@@ -622,23 +623,26 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   const valuesOf = (key: string) => db.contracts.map((c) => c.customFields[key]).filter((v) => !isEmptyValue(v));
 
   // ----- data room -----
+  type DataRoomChoice = Pick<Db['dataRoom'][number]['input'], 'filter' | 'documents' | 'versions'>;
+  const dataRoomRows = (input: DataRoomChoice, u: UserRec) =>
+    sortRows(filterRows(ctx.visible(u).map((c) => ctx.toRow(c, u)), input.filter, u.id, { includeEndedDefault: true, today: ctx.today(), customFields: db.customFields }), 'contractNo');
+  function dataRoomDocs(input: DataRoomChoice, contractId: Id): DocumentRec[] {
+    if (input.documents === 'None') return [];
+    let docs = db.documents.filter((d) => d.contractId === contractId);
+    if (input.documents === 'MainOnly') docs = docs.filter((d) => d.kind === 'Main');
+    if (input.versions === 'Latest') {
+      const latest = new Map<string, DocumentRec>();
+      for (const d of docs) if ((latest.get(d.name)?.version ?? 0) < d.version) latest.set(d.name, d);
+      docs = [...latest.values()];
+    }
+    return docs;
+  }
   function buildDataRoom(rec: Db['dataRoom'][number], u: UserRec): void {
-    const rows = sortRows(filterRows(ctx.visible(u).map((c) => ctx.toRow(c, u)), rec.input.filter, u.id, { includeEndedDefault: true, today: ctx.today(), customFields: db.customFields }), 'contractNo');
+    const rows = dataRoomRows(rec.input, u);
     const enc = new TextEncoder();
     const entries: { path: string; data: Uint8Array }[] = [];
     const manifestDocs: { path: string; contractNo: string; kind: string; version: number; size: number }[] = [];
     const cfDefs = activeCustomFields();
-    const docsFor = (c: ContractRec) => {
-      let docs = db.documents.filter((d) => d.contractId === c.id);
-      if (rec.input.documents === 'None') return [];
-      if (rec.input.documents === 'MainOnly') docs = docs.filter((d) => d.kind === 'Main');
-      if (rec.input.versions === 'Latest') {
-        const latest = new Map<string, DocumentRec>();
-        for (const d of docs) if ((latest.get(d.name)?.version ?? 0) < d.version) latest.set(d.name, d);
-        docs = [...latest.values()];
-      }
-      return docs;
-    };
     const indexItems: ContractListItem[] = [];
     const docNames: string[] = [];
     for (const r of rows) {
@@ -650,7 +654,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       const sideFolder = SIDE_LABEL[side];
       const folder = `documents/${sideFolder}/${c.contractNo} – ${c.title.replace(/[\\/:*?"<>|]/g, '')}`;
       const names: string[] = [];
-      for (const d of docsFor(c)) {
+      for (const d of dataRoomDocs(rec.input, c.id)) {
         const file = rec.input.versions === 'All' ? `v${d.version} – ${d.name}` : d.name;
         const path = `${folder}/${file}`;
         entries.push({ path, data: new Uint8Array(0) });
@@ -1166,6 +1170,14 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         buildDataRoom(rec, u);
         ctx.audit('dataroom.exported', null, `Data room export "${name}" with ${rec.contractCount} documents`, u.id);
         return toExport(rec);
+      }),
+    estimateDataRoomExport: (input) =>
+      run(() => {
+        const u = ctx.me();
+        if (!canExportDataRoom(u)) throw forbidden('Data room exports are for administrators only.');
+        const rows = dataRoomRows(input, u);
+        const docs = rows.flatMap((r) => dataRoomDocs(input, r.item.id));
+        return { contractCount: rows.length, documentCount: docs.length, sizeBytes: docs.reduce((n, d) => n + d.size, 0), error: null };
       }),
     getDataRoomExports: () =>
       run(() => {

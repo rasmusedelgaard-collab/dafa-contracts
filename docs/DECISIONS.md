@@ -333,3 +333,10 @@
 - Owner decision: number and text fields may hold any value; drop-down, yes/no and similar fields only a value from their list. A suggestion from an upload that is not in the list may be shown (flagged), but the record cannot be created, and a record in a multi-document upload cannot be marked reviewed, until a listed value is chosen.
 - FE: payment terms (when Settings has a list) and currency show a suggested value that is not in the list as "... (not in the list)", with the error "Not in the list. Choose ... from the list" on Create / Mark reviewed. Suggestions are matched to the list first (name, code, or "Net N days" to the one plain net term of N days). Yes/no and lookup fields (type, entity, department, people) already accepted only valid values; custom Choice/MultiChoice fields were already checked by the API.
 - BE: `POST/PUT contracts` refuses payment terms that are not an active list entry (once the list has entries). The contract's stored text stays valid until it is changed (PR 8 decision: contracts keep their terms when the list changes). Currencies were already checked against the admin list.
+
+## Data room export filters (2026-12-22)
+- Owner request: the export can be narrowed on counterparty type, contract type and "active" contracts, because one zip with everything gets very large. The Overview's other filters still apply.
+- "Active only" = in force today: status Active or Notice given (a contract under notice binds until it ends). Drafts, in approval, approved-not-active, expired and terminated are left out. The default stays "All except ended".
+- Counterparty type = the kind of the counterparty record. A record that is both customer and supplier counts as either. Contracts without a counterparty record have no kind and are left out when a kind is chosen.
+- BE: shared filter gets `counterpartyKind`; `POST data-room/estimate` returns contracts, files and size without building the zip. No schema change.
+- FE: the dialog shows that estimate as filters change and blocks an export that is empty or over the limits.

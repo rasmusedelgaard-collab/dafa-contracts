@@ -225,6 +225,10 @@ public class Release3Controller : ApiControllerBase
         return StatusCode(StatusCodes.Status202Accepted, export);
     }
 
+    [HttpPost("data-room/estimate")]
+    public async Task<ActionResult<DataRoomEstimateDto>> EstimateExport([FromBody] DataRoomInput input, CancellationToken cancellationToken) =>
+        await _dataRoom.EstimateAsync(input, cancellationToken);
+
     [HttpGet("data-room/exports")]
     public async Task<ActionResult<List<DataRoomExportDto>>> Exports(CancellationToken cancellationToken) =>
         await _dataRoom.ListAsync(cancellationToken);

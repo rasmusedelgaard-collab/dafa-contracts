@@ -228,6 +228,7 @@ export function createHttpApi(): Api {
     updateView: (id: Id, input: unknown) => put(`views/${id}`, input),
     deleteView: (id: Id) => del(`views/${id}`),
     createDataRoomExport: (input: unknown) => post('data-room/exports', input),
+    estimateDataRoomExport: (input: unknown) => post('data-room/estimate', input),
     getDataRoomExports: () => get('data-room/exports'),
     getDataRoomExport: (id: Id) => get(`data-room/exports/${id}`),
     getDataRoomContent: (id: Id) => download(`data-room/exports/${id}/content`, 'data-room.zip'),

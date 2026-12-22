@@ -474,7 +474,7 @@ export function Overview() {
         )}
       </Card>
       {apiMode === 'mock' ? <p className="caption">Sample data. Values in other currencies are converted with the rates in Settings.</p> : null}
-      {dataRoom ? <DataRoomDialog filter={{ ...filter, includeEnded: filter.includeEnded ?? false }} chips={chips.map((c) => c.label)} onClose={() => setDataRoom(false)} /> : null}
+      {dataRoom ? <DataRoomDialog filter={{ ...filter, includeEnded: filter.includeEnded ?? false }} chips={chips} onClose={() => setDataRoom(false)} /> : null}
     </div>
   );
 }

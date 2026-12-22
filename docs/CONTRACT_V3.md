@@ -106,6 +106,7 @@ object of `POST data-room/exports`. Type `ContractFilter`.
 | `id` | Id, repeatable | Only these contracts |
 | `entityId`, `departmentId`, `typeId` | Id, repeatable | Any of |
 | `status` | ContractStatus, repeatable | Any of |
+| `counterpartyKind` | CounterpartyKind, repeatable | Kind of the counterparty record, any of; `Customer` and `Supplier` also match `CustomerAndSupplier`; a contract without a counterparty record never matches; unknown value 400 (December 2026) |
 | `counterpartyId` | Id, repeatable | `supplierId` any of |
 | `ownerId` | Id, repeatable | Owner any of |
 | `personId` | Id | Owner, delegate or responsible |
@@ -328,6 +329,9 @@ Export of a selection = `GET contracts/export?id=a&id=b…`.
   403 for others. Always scoped by access.
 - `POST data-room/exports` body `DataRoomInput` → 202 with `DataRoomExport` (status `Queued` or
   `Running`; small exports may already be `Ready`). `name` 1–80 characters.
+- `POST data-room/estimate` (December 2026), body as above without `name` → `{ contractCount,
+  documentCount, sizeBytes, error }`: what the export would hold, before compression; `error` when
+  it is over the limits. Nothing is built or stored.
 - `GET data-room/exports` → the caller's exports (Admin: all), newest first.
 - `GET data-room/exports/{id}` → one export (poll until `Ready` or `Failed`).
 - `GET data-room/exports/{id}/content` → `application/zip`; 409 `invalid-state` when not Ready.
@@ -579,7 +583,7 @@ the next due reminder only (release 2 rule).
 | `contracts/{id}/versions`, `contracts/{id}/compare` | GET | can see |
 | `contracts/bulk` | POST | any (per contract rights) |
 | `views`, `views/{id}` | GET, POST, PUT, DELETE | any (shared: ContractOwner/Admin create; owner/Admin change) |
-| `data-room/exports`, `data-room/exports/{id}`, `.../content` | POST, GET | Admin, group management, entity management |
+| `data-room/exports`, `data-room/estimate`, `data-room/exports/{id}`, `.../content` | POST, GET | Admin, group management, entity management |
 | `admin/counterparties[/{id}]`, `admin/counterparties/duplicates`, `admin/counterparties/merge` | * | Admin |
 | `admin/imports/{kind}/fields`, `/template`, `/upload`, `admin/imports/sessions/{id}/preview`, `/run`, `admin/imports/history` | * | Admin |
 | `admin/sync-connections`, `admin/sync-sources[/{id}]`, `/test`, `/{id}/run`, `/{id}/runs` | * | Admin |
