@@ -18,6 +18,7 @@ import { LINK_KINDS } from '../record/dialogs';
 import { PersonPicker } from '../../features/Pickers';
 import { TemplateChooser } from '../../features/TemplateChooser';
 import { useFileError } from '../../features/fileErrors';
+import { handOffFiles } from '../../lib/batchHandoff';
 
 const STEPS = ['Upload', 'Details', 'Links, tasks and obligations', 'Approval'] as const;
 
@@ -65,14 +66,32 @@ function ValueBands({ value }: { value: number }) {
 // Step 1
 // ---------------------------------------------------------------------------
 
-function StartStep({ onFile, reading, onTemplate, onManual, preferTemplate }: { onFile: (f: File) => void; reading: boolean; onTemplate: (t: Template) => void; onManual: () => void; preferTemplate: boolean }) {
+/** December 2026: multi-document uploads the user started and has not finished (kept 14 days). */
+function UnfinishedUploads() {
+  const api = useApi();
+  const batches = useQuery({ queryKey: ['upload-batches'], queryFn: () => api.listUploadBatches(), staleTime: 30_000 });
+  const list = batches.data ?? [];
+  if (list.length === 0) return null;
+  return (
+    <div className="stack" style={{ gap: 6 }} aria-label="Unfinished uploads">
+      <span style={{ fontWeight: 600 }}>Continue an unfinished upload</span>
+      {list.map((b) => (
+        <Link key={b.id} to={`/contracts/new/batch/${b.id}`} className="secondary">
+          {plural(b.fileCount, 'file')}, started {formatDate(b.createdAt.slice(0, 10))}, kept until {formatDate(b.expiresAt.slice(0, 10))}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function StartStep({ onFiles, reading, onTemplate, onManual, preferTemplate }: { onFiles: (f: File[]) => void; reading: boolean; onTemplate: (t: Template) => void; onManual: () => void; preferTemplate: boolean }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file && !reading) onFile(file);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length > 0 && !reading) onFiles(files);
   };
 
   const upload = (
@@ -90,8 +109,8 @@ function StartStep({ onFile, reading, onTemplate, onManual, preferTemplate }: { 
           </span>
         ) : (
           <>
-            <span style={{ fontWeight: 600 }}>Drop a PDF or Word (.docx) file here</span>
-            <span className="caption">AI reads the file and suggests the details. You check each suggestion.</span>
+            <span style={{ fontWeight: 600 }}>Drop one or more PDF or Word (.docx) files here</span>
+            <span className="caption">AI reads each file, also scans, and suggests the details. With several files, it sorts them into records: a main contract with its appendices and amendments. You check every suggestion.</span>
           </>
         )}
         <input
@@ -101,16 +120,18 @@ function StartStep({ onFile, reading, onTemplate, onManual, preferTemplate }: { 
           tabIndex={-1}
           aria-hidden="true"
           accept={INTAKE_ACCEPT}
+          multiple
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const files = Array.from(e.target.files ?? []);
             e.target.value = '';
-            if (file) onFile(file);
+            if (files.length > 0) onFiles(files);
           }}
         />
         <Button size="md" loading={reading} onClick={() => inputRef.current?.click()}>
-          Choose a file
+          Choose files
         </Button>
       </div>
+      <UnfinishedUploads />
     </Card>
   );
 
@@ -349,6 +370,24 @@ export function NewContract() {
     else extract.mutate(file);
   };
 
+  // December 2026: several files go to a multi-document upload, which reads and sorts them.
+  const startBatch = useMutation({
+    mutationFn: () => api.createUploadBatch(),
+    onError: (e) => toast.error(e, 'The upload could not be started. Try again.'),
+  });
+  const readFiles = (files: File[]) => {
+    if (files.length === 1) {
+      readFile(files[0]!);
+      return;
+    }
+    startBatch.mutate(undefined, {
+      onSuccess: (batch) => {
+        handOffFiles(batch.id, files);
+        navigate(`/contracts/new/batch/${batch.id}`);
+      },
+    });
+  };
+
   const change = (patch: Partial<ContractDraft>) => {
     const next = { ...draft, ...patch };
     setDraft(next);
@@ -569,7 +608,7 @@ export function NewContract() {
           Step {step + 1} of 4: {STEPS[step]}
         </div>
 
-        {step === 0 ? <StartStep onFile={readFile} reading={extract.isPending} onTemplate={pickTemplate} onManual={next} preferTemplate={params.get('start') === 'template'} /> : null}
+        {step === 0 ? <StartStep onFiles={readFiles} reading={extract.isPending || startBatch.isPending} onTemplate={pickTemplate} onManual={next} preferTemplate={params.get('start') === 'template'} /> : null}
 
         {step === 1 ? (
           <>

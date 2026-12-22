@@ -376,6 +376,8 @@ export interface ContractQuery extends Omit<ContractFilter, 'entityId' | 'depart
 export interface ContractInput extends ContractFields, ContractInputV3 {
   /** Only on create: the file from `intake/extract` or `intake/from-template`. */
   uploadId?: Id | null;
+  /** December 2026, only on create: more uploaded files (appendices, amendments) stored with the record. */
+  attachedUploads?: AttachedUploadInput[];
 }
 
 export interface Supplier {
@@ -436,6 +438,56 @@ export interface ExtractResult {
   deviations: Deviation[];
   /** Set when the file was too large or too slow to read; then there are no suggestions. */
   note?: string | null;
+  /** December 2026: what the file probably is (main contract, appendix, amendment, other). */
+  role?: DocumentRoleSuggestion | null;
+  /** December 2026: the text was read from a scan with text recognition (OCR). */
+  ocr?: boolean;
+  /** December 2026: a document with exactly the same content that you can already see. */
+  duplicate?: DuplicateDocument | null;
+}
+
+/** December 2026: the role kinds a file can have in a new record (DocumentKind without the approval log). */
+export type RoleKind = 'Main' | 'Appendix' | 'Amendment' | 'Other';
+
+export interface DocumentRoleSuggestion {
+  kind: RoleKind;
+  /** Appendix or amendment number as written ("2", "B"). */
+  number?: string | null;
+  /** The agreement an appendix or amendment says it belongs to. */
+  parentTitle?: string | null;
+  confidence: number;
+  reason?: string | null;
+}
+
+export interface DuplicateDocument {
+  contractId: Id;
+  contractNo: string;
+  title: string;
+  documentName: string;
+}
+
+/** December 2026: an extra uploaded file stored with a new record, next to its main file. */
+export interface AttachedUploadInput {
+  uploadId: Id;
+  kind: RoleKind;
+  number?: string | null;
+}
+
+/** December 2026: several files uploaded together and sorted into records. Private to its creator. */
+export interface UploadBatchSummary {
+  id: Id;
+  createdAt: string;
+  updatedAt: string;
+  /** Removed with its files when untouched until then (14 days). */
+  expiresAt: string;
+  fileCount: number;
+}
+
+export interface UploadBatch extends UploadBatchSummary {
+  /** The browser's working state as last saved; `{}` for a new batch. */
+  state: Record<string, unknown>;
+  files: ExtractResult[];
+  maxFiles: number;
 }
 
 export interface Template extends TemplateV4 {

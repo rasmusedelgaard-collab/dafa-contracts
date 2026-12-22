@@ -18,6 +18,7 @@ import { BrandMark, useBranding } from './shell/Brand';
 // Split by route: Home and the register load with the shell, everything else on demand.
 const Record = lazyPage(() => import('./pages/record/Record').then((m) => m.Record));
 const NewContract = lazyPage(() => import('./pages/newcontract/NewContract').then((m) => m.NewContract));
+const BatchUpload = lazyPage(() => import('./pages/newcontract/BatchUpload').then((m) => m.BatchUpload));
 const Approvals = lazyPage(() => import('./pages/Approvals').then((m) => m.Approvals));
 const Renewals = lazyPage(() => import('./pages/renewals/Renewals').then((m) => m.Renewals));
 const Obligations = lazyPage(() => import('./pages/obligations/Obligations').then((m) => m.Obligations));
@@ -343,6 +344,7 @@ export function App() {
           <RouteErrorBoundary>
           <Routes>
             <Route path="/contracts/new" element={<NewContract />} />
+            <Route path="/contracts/new/batch/:id" element={<BatchUpload />} />
             <Route element={<AppShell />}>
               <Route index element={<Home />} />
               <Route path="/contracts" element={<Register />} />
