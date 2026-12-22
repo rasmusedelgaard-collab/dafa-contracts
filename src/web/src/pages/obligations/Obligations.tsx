@@ -123,7 +123,7 @@ export function Obligations() {
     {
       key: 'description',
       header: 'Task or obligation',
-      minWidth: 220,
+      minWidth: 200,
       grow: 3,
       render: (r) => (
         <div className="stack" style={{ gap: 2 }}>
@@ -135,7 +135,7 @@ export function Obligations() {
     {
       key: 'document',
       header: 'Document',
-      minWidth: 190,
+      minWidth: 170,
       grow: 2,
       render: (r) => (
         <div className="stack" style={{ gap: 2 }}>
@@ -144,11 +144,11 @@ export function Obligations() {
         </div>
       ),
     },
-    { key: 'responsible', header: 'Responsible', minWidth: 130, grow: 1, render: (r) => r.responsibleName },
+    { key: 'responsible', header: 'Responsible', minWidth: 120, grow: 1, render: (r) => r.responsibleName },
     {
       key: 'due',
       header: 'Due date',
-      minWidth: 120,
+      minWidth: 110,
       render: (r) => (
         <div className="stack" style={{ gap: 2 }}>
           <span>{formatDate(r.dueDate)}</span>
@@ -156,27 +156,29 @@ export function Obligations() {
         </div>
       ),
     },
-    { key: 'status', header: 'Status', minWidth: 140, render: (r) => <DuePill row={r} today={today} /> },
     {
-      key: 'last',
-      header: 'Last done',
-      minWidth: 130,
-      render: (r) =>
-        r.lastCompletedAt ? (
-          <div className="stack" style={{ gap: 2 }}>
-            <span>{formatDateTime(r.lastCompletedAt)}</span>
-            {r.lastCompletedByName ? <span className="caption">{r.lastCompletedByName}</span> : null}
-          </div>
-        ) : (
-          '–'
-        ),
+      key: 'status',
+      header: 'Status',
+      minWidth: 150,
+      render: (r) => (
+        <div className="stack" style={{ gap: 4, alignItems: 'flex-start' }}>
+          <DuePill row={r} today={today} />
+          {r.lastCompletedAt ? (
+            <span className="caption cell-clip" title={`Last done ${formatDateTime(r.lastCompletedAt)}${r.lastCompletedByName ? ` by ${r.lastCompletedByName}` : ''}`}>
+              Last done {formatDate(r.lastCompletedAt.slice(0, 10))}
+              {r.lastCompletedByName ? `, ${r.lastCompletedByName}` : ''}
+            </span>
+          ) : null}
+        </div>
+      ),
     },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
-      minWidth: 150,
+      // Room for "Mark done" and the history button plus the cell padding; never clipped.
+      minWidth: 180,
       render: (r) => (
-        <div className="row-flex" style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+        <div className="row-flex" style={{ gap: 6, justifyContent: 'safe flex-end', flexWrap: 'nowrap' }}>
           {r.canManage && r.status === 'Open' ? (
             <Button size="sm" icon="check" aria-label={`Mark done: ${r.description}`} onClick={() => setDialog({ kind: 'complete', ids: [r.id], title: r.description })}>
               Mark done
