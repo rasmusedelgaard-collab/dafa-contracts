@@ -20,6 +20,8 @@ import type {
   Deviation,
   DocumentKind,
   ExtractResult,
+  UploadBatch,
+  UploadBatchSummary,
   HolidayCover,
   HomeTask,
   Id,
@@ -54,6 +56,7 @@ import { qs } from '../client';
 import { canDeleteDraft, canCreate, canDecideRenewal, canEdit, canSee, isAdmin, isOnContract } from './access';
 import { newId, type ApprovalRec, type ContractRec, type Db, type DocumentRec, type AuditRec, type ObligationRec, type StepRec, type UserRec } from './db';
 import { makePdf, makeRtf } from './files';
+import { mockRole } from './batches';
 import { filterRows, queryRows, sortRows, toCsv, type RegisterRow } from './query';
 import { createSeed } from './seed';
 import { addVersion, documentSets, normalize, toDocument, validAsAt, type AddVersionInput } from './documents';
@@ -904,6 +907,23 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     return base;
   }
 
+  function myBatch(id: Id) {
+    const u = me();
+    const b = db.uploadBatches.find((x) => x.id === id);
+    if (!b || b.createdById !== u.id) throw notFound('Upload');
+    return b;
+  }
+
+  function batchSummary(b: Db['uploadBatches'][number]): UploadBatchSummary {
+    const expires = new Date(new Date(b.updatedAt).getTime() + 14 * 86_400_000).toISOString();
+    return { id: b.id, createdAt: b.createdAt, updatedAt: b.updatedAt, expiresAt: expires, fileCount: db.uploads.filter((x) => x.batchId === b.id).length };
+  }
+
+  function batchDetail(b: Db['uploadBatches'][number]): UploadBatch {
+    const files = db.uploads.filter((x) => x.batchId === b.id && x.analysis).map((x) => x.analysis!);
+    return { ...batchSummary(b), state: JSON.parse(JSON.stringify(b.state)) as Record<string, unknown>, files, maxFiles: 20 };
+  }
+
   function buildExtract(file: File, u: UserRec): ExtractResult {
     const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? '';
     if (!['pdf', 'docx'].includes(ext)) throw invalid('Upload a PDF or Word file (.pdf, .docx).', { file: ['Unsupported file type'] });
@@ -947,8 +967,23 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     const deviations = cannedDeviations(typeIndex);
     const summary = `${type?.name ?? 'Contract'} with ${supplier?.name ?? 'the counterparty'} from ${formatDate(start)} to ${formatDate(end)}${renews ? ', renewing for 12 months at a time' : ''}. ${notice > 0 ? `Notice period ${notice} days.` : 'No notice period.'}`;
     const uploadId = newId();
-    db.uploads.push({ id: uploadId, fileName: file.name, size: file.size, blob: file, kind: 'Main', deviations, summary });
-    return { uploadId, fileName: file.name, size: file.size, pages: Math.max(1, Math.round(file.size / 130_000)), suggestions, summary, deviations, note: null };
+    const duplicate = db.documents.find((d) => d.name === file.name && d.size === file.size && sees(u, byId(db.contracts, d.contractId)!));
+    const owner = duplicate ? byId(db.contracts, duplicate.contractId) : undefined;
+    const result: ExtractResult = {
+      uploadId,
+      fileName: file.name,
+      size: file.size,
+      pages: Math.max(1, Math.round(file.size / 130_000)),
+      suggestions,
+      summary,
+      deviations,
+      note: null,
+      role: mockRole(file.name),
+      ocr: false,
+      duplicate: duplicate && owner ? { contractId: owner.id, contractNo: owner.contractNo, title: owner.title, documentName: duplicate.name } : null,
+    };
+    db.uploads.push({ id: uploadId, fileName: file.name, size: file.size, blob: file, kind: 'Main', deviations, summary, analysis: result, createdById: u.id });
+    return result;
   }
 
   // ----- admin helpers -----
@@ -1379,6 +1414,18 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           if (!c.summary && upload.summary) c.summary = upload.summary;
           audit('DocumentUploaded', c.id, `${upload.fileName} uploaded`);
         }
+        // December 2026: the other files of an upload group (appendices, amendments).
+        for (const extra of input.attachedUploads ?? []) {
+          const i = db.uploads.findIndex((x) => x.id === extra.uploadId);
+          const upload = db.uploads[i];
+          if (!upload || (upload.createdById && upload.createdById !== u.id)) throw invalid('One of the uploaded files was not found. Upload it again.', { attachedUploads: ['Unknown upload'] });
+          db.uploads.splice(i, 1);
+          const kind: DocumentKind = extra.kind === 'Main' || extra.kind === 'Appendix' || extra.kind === 'Amendment' ? extra.kind : 'Other';
+          const number = /^\d+$/.test(extra.number?.trim() ?? '') && (kind === 'Appendix' || kind === 'Amendment') ? Number(extra.number) : undefined;
+          addDocument(c, upload.fileName, kind, upload.blob, u.id, number ? { number } : undefined);
+          if (!c.deviations.length && upload.deviations.length) c.deviations = upload.deviations;
+          audit('DocumentUploaded', c.id, `${upload.fileName} uploaded`);
+        }
         return toDetail(c, u);
       }),
 
@@ -1750,6 +1797,71 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const result = buildExtract(file, u);
         if (!db.appSettings.features.aiSuggestions) return { ...result, suggestions: [], summary: '', deviations: [], note: 'AI suggestions are turned off.' };
         return result;
+      }),
+
+    // ----- December 2026: multi-document upload -----
+    listUploadBatches: () =>
+      run(() => {
+        const u = me();
+        if (!canCreate(u)) throw forbidden('Your role does not allow creating contracts.');
+        return db.uploadBatches
+          .filter((b) => b.createdById === u.id)
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .map((b) => batchSummary(b));
+      }),
+
+    createUploadBatch: () =>
+      run(() => {
+        const u = me();
+        if (!canCreate(u)) throw forbidden('Your role does not allow creating contracts.');
+        if (db.uploadBatches.filter((b) => b.createdById === u.id).length >= 5) throw invalid('You have 5 unfinished uploads. Finish or discard one first.', { batch: ['Too many unfinished uploads'] });
+        const at = now();
+        const b = { id: newId(), createdById: u.id, createdAt: at, updatedAt: at, state: {} };
+        db.uploadBatches.push(b);
+        return batchDetail(b);
+      }),
+
+    getUploadBatch: (id) => run(() => batchDetail(myBatch(id))),
+
+    addUploadBatchFile: (id, file) =>
+      run(() => {
+        const u = me();
+        const b = myBatch(id);
+        if (db.uploads.filter((x) => x.batchId === b.id).length >= 20) throw invalid('An upload can hold at most 20 files. Start another upload for the rest.', { file: ['An upload can hold at most 20 files.'] });
+        if (!/\.(pdf|docx)$/i.test(file.name)) throw invalid('Upload a PDF or a Word document (.docx).', { file: ['Upload a PDF or a Word document (.docx).'] });
+        let result = buildExtract(file, u);
+        if (!db.appSettings.features.aiSuggestions) result = { ...result, suggestions: [], summary: '', deviations: [], note: 'AI suggestions are turned off.' };
+        const rec = db.uploads.find((x) => x.id === result.uploadId);
+        if (rec) {
+          rec.batchId = b.id;
+          rec.analysis = result;
+        }
+        b.updatedAt = now();
+        return result;
+      }),
+
+    removeUploadBatchFile: (id, uploadId) =>
+      run(() => {
+        const b = myBatch(id);
+        const i = db.uploads.findIndex((x) => x.id === uploadId && x.batchId === b.id);
+        if (i < 0) throw notFound('File');
+        db.uploads.splice(i, 1);
+        b.updatedAt = now();
+      }),
+
+    saveUploadBatchState: (id, state) =>
+      run(() => {
+        const b = myBatch(id);
+        b.state = JSON.parse(JSON.stringify(state)) as Record<string, unknown>;
+        b.updatedAt = now();
+        return batchSummary(b);
+      }),
+
+    deleteUploadBatch: (id) =>
+      run(() => {
+        const b = myBatch(id);
+        db.uploads = db.uploads.filter((x) => x.batchId !== b.id);
+        db.uploadBatches.splice(db.uploadBatches.indexOf(b), 1);
       }),
 
     getTemplates: () =>

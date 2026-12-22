@@ -79,6 +79,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # December 2026: the Linux build of Tesseract (OCR of scanned PDFs, package TesseractOCR) needs
+      # these image and archive libraries from the system; the Windows build used on the site bundles its own.
+      - name: Install OCR libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libgif7 libwebp7 libwebpmux3 libopenjp2-7 libtiff6 libpng16-16t64 libjpeg-turbo8 libarchive13t64 libcurl4t64 libgomp1
+
       # setup-dotnet's built-in cache needs packages.lock.json files; this works without them.
       - name: Cache NuGet packages
         uses: actions/cache@v6

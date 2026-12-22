@@ -2,6 +2,7 @@
 // the API DTOs in ../types.ts are projected from them in mockApi.ts.
 import type {
   ApprovalRule,
+  ExtractResult,
   ApproverRole,
   ContractFields,
   ContractStatus,
@@ -206,6 +207,19 @@ export interface UploadRec {
   kind: DocumentKind;
   deviations: Deviation[];
   summary: string | null;
+  /** December 2026: the upload batch it belongs to, the analysis returned for it, who uploaded it. */
+  batchId?: Id;
+  analysis?: ExtractResult;
+  createdById?: Id;
+}
+
+/** December 2026: multi-document upload, private to its creator. */
+export interface UploadBatchRec {
+  id: Id;
+  createdById: Id;
+  createdAt: string;
+  updatedAt: string;
+  state: Record<string, unknown>;
 }
 
 export interface TemplateRec {
@@ -324,6 +338,7 @@ export interface Db {
   outbox: OutboxRec[];
   holidayCover: HolidayCoverRec[];
   uploads: UploadRec[];
+  uploadBatches: UploadBatchRec[];
   /** Who fills each role resolver. DepartmentHead is per department. */
   roleHolders: Record<Exclude<ApproverRole, 'DepartmentHead' | 'EntityManager' | 'Role'>, Id>;
   departmentHeads: Record<Id, Id>;

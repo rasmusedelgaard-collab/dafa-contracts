@@ -28,6 +28,8 @@ public static class DependencyInjection
     ///                           Graph:MaxAttempts, Graph:MetadataTimeoutSeconds, Graph:ContentTimeoutSeconds
     ///   Sync:Provider           Demo (default) | Live           release 3 sync sources
     ///   DataRoom:LocalPath      App_Data/dataroom (default)     release 3 data room zips
+    ///   Ocr:Enabled             true (default) | false          December 2026 text recognition of scanned PDFs (Tesseract, on this server)
+    ///   Ocr:TessdataPath, Ocr:Languages   tessdata next to the app, "dan+eng" (defaults)
     /// </summary>
     public static IServiceCollection AddDafaInfrastructure(this IServiceCollection services, IConfiguration configuration, string contentRootPath)
     {
@@ -143,6 +145,11 @@ public static class DependencyInjection
         // Release 3 providers.
         services.AddSingleton<ITabularFileReader, TabularFileReader>();
         services.AddSingleton<IDocumentTextExtractor, DocumentTextExtractor>();
+        // December 2026: free text recognition (OCR) of scanned PDFs on this server.
+        OcrReader.Configure(
+            !string.Equals(configuration["Ocr:Enabled"], "false", StringComparison.OrdinalIgnoreCase),
+            configuration["Ocr:TessdataPath"],
+            configuration["Ocr:Languages"]);
         if (Is(configuration, "Sync:Provider", "Live"))
         {
             services.AddScoped<ISyncSourceReader, LiveSyncSourceReader>();

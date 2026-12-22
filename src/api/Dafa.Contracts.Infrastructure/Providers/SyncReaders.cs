@@ -334,6 +334,8 @@ public sealed class DocumentTextExtractor : IDocumentTextExtractor
         var extracted = await TextExtractor.ExtractAsync(fileName, content, cancellationToken);
         return new DocumentTextResult(extracted.Text, extracted.Note);
     }
+
+    public bool ReadsScans => OcrReader.Available;
 }
 
 /// <summary>Data room zips in a local folder (DataRoom:LocalPath, default App_Data/dataroom).</summary>

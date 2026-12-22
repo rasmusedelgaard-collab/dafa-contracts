@@ -330,7 +330,30 @@ public static class NoticeCycle
 public class ContractCommandService
 {
     /// <summary>Pending intake uploads one user may have at a time (they are stored in the database).</summary>
-    public const int MaxPendingUploadsPerUser = 20;
+    /// <summary>December 2026: raised from 20 so a full upload batch fits next to single uploads.</summary>
+    public const int MaxPendingUploadsPerUser = 60;
+
+    /// <summary>
+    /// December 2026: the text read at upload (OCR for scans) goes straight into the search text, so
+    /// the backfill job does not read the file a second time. Adds to the unit of work.
+    /// </summary>
+    private void StoreExtractedText(ContractDocument document, PendingUpload upload)
+    {
+        if (string.IsNullOrEmpty(upload.ExtractedText))
+        {
+            return;
+        }
+        var text = DocumentTextIndexer.Normalize(upload.ExtractedText);
+        _db.DocumentTexts.Add(new DocumentText
+        {
+            DocumentId = document.Id,
+            ContractId = document.ContractId,
+            Text = text,
+            NormalizedText = text.ToLowerInvariant(),
+            Status = text.Length > 0 ? "Indexed" : "Empty",
+            ExtractedAt = _clock.UtcNow
+        });
+    }
 
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
@@ -649,6 +672,41 @@ public class ContractCommandService
             }
         }
 
+        // December 2026, multi-document upload: the other files of the group (appendices, amendments).
+        var attached = new List<(PendingUpload Upload, DocumentKind Kind, int? Number)>();
+        foreach (var item in input.AttachedUploads ?? new List<AttachedUploadInput>())
+        {
+            var attachedId = item.UploadId;
+            if (attachedId == input.UploadId || attached.Any(a => a.Upload.Id == attachedId))
+            {
+                continue;
+            }
+            var extra = await _db.PendingUploads.FirstOrDefaultAsync(u => u.Id == attachedId, cancellationToken);
+            if (extra is null || extra.CreatedById != profile.UserId)
+            {
+                throw new InputValidationException("attachedUploads", "One of the uploaded files was not found. Upload it again.");
+            }
+            var kind = Enum.TryParse<DocumentKind>(item.Kind, true, out var parsed) && Enum.IsDefined(parsed) && parsed != DocumentKind.ApprovalLog
+                ? parsed
+                : DocumentKind.Other;
+            // The document identity takes whole numbers; "B" or "2.1" leave the next free number.
+            int? number = int.TryParse(item.Number?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 && (kind == DocumentKind.Appendix || kind == DocumentKind.Amendment)
+                ? n
+                : null;
+            attached.Add((extra, kind, number));
+        }
+        if (attached.Count > UploadBatchService.MaxFiles)
+        {
+            throw new InputValidationException("attachedUploads", "A record can be created with at most " + UploadBatchService.MaxFiles + " files at a time.");
+        }
+        if (contract.DeviationsJson is null && attached.Count > 0)
+        {
+            // No main file: the first main or other file of the group gives the deviations and summary.
+            var first = attached.Select(a => a.Upload).First();
+            contract.DeviationsJson = first.DeviationsJson;
+            contract.Summary ??= first.Summary;
+        }
+
         await CustomFields().SaveValuesAsync(contract.Id, customValues, true, cancellationToken);
         if (input.TagIds is not null)
         {
@@ -682,7 +740,8 @@ public class ContractCommandService
         {
             try
             {
-                await _documents.AddAsync(contract, upload.FileName, DocumentKind.Main, upload.Content, profile.UserId, cancellationToken);
+                var document = await _documents.AddAsync(contract, upload.FileName, DocumentKind.Main, upload.Content, profile.UserId, cancellationToken);
+                StoreExtractedText(document, upload);
                 _db.PendingUploads.Remove(upload);
                 await _db.SaveChangesAsync(cancellationToken);
             }
@@ -693,6 +752,25 @@ public class ContractCommandService
                 _db.DiscardChanges();
                 _audit.Record("document.upload-failed",
                     "The uploaded file " + upload.FileName + " could not be stored (" + ex.Message + "). Upload it again under Documents.", contract.Id);
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+        }
+        foreach (var (extra, kind, number) in attached)
+        {
+            try
+            {
+                var document = await _documents.AddAsync(contract, extra.FileName, kind, extra.Content, profile.UserId,
+                    number is null ? null : new DocumentVersionInput { Number = number }, cancellationToken);
+                StoreExtractedText(document, extra);
+                _db.PendingUploads.Remove(extra);
+                _audit.Record("document.uploaded", "Uploaded " + document.Name + " (" + kind + ")", contract.Id);
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            catch (AppException ex) when (ex is StorageUnavailableException || ex is StorageNotConfiguredException)
+            {
+                _db.DiscardChanges();
+                _audit.Record("document.upload-failed",
+                    "The uploaded file " + extra.FileName + " could not be stored (" + ex.Message + "). Upload it again under Documents.", contract.Id);
                 await _db.SaveChangesAsync(cancellationToken);
             }
         }

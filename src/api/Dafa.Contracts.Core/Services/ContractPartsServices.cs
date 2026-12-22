@@ -665,10 +665,11 @@ public class IntakeService
     private readonly IContractAnalyzer _analyzer;
     private readonly ITemplateEngine _templates;
     private readonly AuditService _audit;
+    private readonly IContractAccessService? _access;
 
     public IntakeService(
         IAppDbContext db, ICurrentUser currentUser, IClock clock, IContractAnalyzer analyzer,
-        ITemplateEngine templates, AuditService audit)
+        ITemplateEngine templates, AuditService audit, IContractAccessService? access = null)
     {
         _db = db;
         _currentUser = currentUser;
@@ -676,9 +677,10 @@ public class IntakeService
         _analyzer = analyzer;
         _templates = templates;
         _audit = audit;
+        _access = access;
     }
 
-    private async Task<AccessProfile> RequireCreatorAsync(CancellationToken cancellationToken)
+    internal async Task<AccessProfile> RequireCreatorAsync(CancellationToken cancellationToken)
     {
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
         if (!ContractAccessRules.CanCreate(profile))
@@ -691,6 +693,16 @@ public class IntakeService
     public async Task<ExtractResultDto> ExtractAsync(string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
         var profile = await RequireCreatorAsync(cancellationToken);
+        return await AnalyzeAndStageAsync(profile, fileName, content, null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Checks and reads one uploaded file and keeps it as a pending upload (with its analysis and
+    /// text) until a record is saved. December 2026: <paramref name="batchId"/> puts it in an upload batch.
+    /// </summary>
+    internal async Task<ExtractResultDto> AnalyzeAndStageAsync(
+        AccessProfile profile, string fileName, byte[] content, Guid? batchId, CancellationToken cancellationToken)
+    {
         var name = DocumentWriter.SafeFileName(fileName);
         var extension = Path.GetExtension(name).ToLowerInvariant();
         if (!AllowedExtensions.Contains(extension))
@@ -706,7 +718,7 @@ public class IntakeService
         if (pending >= ContractCommandService.MaxPendingUploadsPerUser)
         {
             throw new InputValidationException("file",
-                "You have too many uploaded files that are not attached to a contract yet. Finish or discard a draft first; unused uploads are removed after 7 days.");
+                "You have too many uploaded files that are not attached to a contract yet. Finish or discard a draft or an upload batch first; unused uploads are removed after 7 days.");
         }
         if (content.Length == 0)
         {
@@ -718,6 +730,17 @@ public class IntakeService
         }
 
         var analysis = await _analyzer.AnalyzeAsync(name, content, cancellationToken);
+        var settings = await AppSettingsStore.LoadAsync(_db, cancellationToken);
+        if (!settings.Features.AiSuggestions)
+        {
+            // Release 3 feature toggle: the file is kept and read (search, OCR, its role in a batch),
+            // but no fields, summary or deviations are suggested.
+            analysis.Suggestions.Clear();
+            analysis.Deviations.Clear();
+            analysis.Summary = "";
+            analysis.Note = "AI suggestions are turned off";
+        }
+        var hash = SignatureService.Sha256Hex(content);
         var upload = new PendingUpload
         {
             Id = Guid.NewGuid(),
@@ -727,13 +750,12 @@ public class IntakeService
             Summary = string.IsNullOrWhiteSpace(analysis.Summary) ? null : analysis.Summary,
             DeviationsJson = JsonDefaults.Write(analysis.Deviations),
             CreatedById = profile.UserId,
-            CreatedAt = _clock.UtcNow
+            CreatedAt = _clock.UtcNow,
+            BatchId = batchId,
+            ExtractedText = string.IsNullOrEmpty(analysis.Text) ? null : analysis.Text,
+            ContentHash = hash
         };
-        _db.PendingUploads.Add(upload);
-        _audit.Record("intake.extracted", "Analyzed uploaded file " + name);
-        await _db.SaveChangesAsync(cancellationToken);
-
-        return new ExtractResultDto
+        var result = new ExtractResultDto
         {
             UploadId = upload.Id,
             FileName = name,
@@ -742,8 +764,36 @@ public class IntakeService
             Suggestions = analysis.Suggestions,
             Summary = analysis.Summary,
             Deviations = analysis.Deviations,
-            Note = analysis.Note
+            Note = analysis.Note,
+            Role = analysis.Role,
+            Ocr = analysis.Ocr,
+            Duplicate = await FindDuplicateAsync(hash, cancellationToken)
         };
+        upload.AnalysisJson = JsonDefaults.Write(result);
+        _db.PendingUploads.Add(upload);
+        _audit.Record("intake.extracted", "Analyzed uploaded file " + name + (analysis.Ocr ? " (text recognition)" : ""));
+        await _db.SaveChangesAsync(cancellationToken);
+        return result;
+    }
+
+    /// <summary>A stored document with the same content, on a record the user can see.</summary>
+    private async Task<DuplicateDto?> FindDuplicateAsync(string hash, CancellationToken cancellationToken)
+    {
+        if (_access is null)
+        {
+            return null;
+        }
+        var visible = await _access.FilterAsync(_db.Contracts.AsNoTracking(), cancellationToken);
+        return await _db.Documents.AsNoTracking()
+            .Where(d => d.ContentHash == hash)
+            .Join(visible, d => d.ContractId, c => c.Id, (d, c) => new DuplicateDto
+            {
+                ContractId = c.Id,
+                ContractNo = c.ContractNo,
+                Title = c.Title,
+                DocumentName = d.Name
+            })
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public static TemplateDto ToDto(ContractTemplate template) => TemplateCatalog.ToDto(template);

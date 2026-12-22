@@ -575,6 +575,7 @@ function createBaseSeed(today: string): BaseDb {
       { id: seedId(G.cover, 1), userId: USER.tho, deputyId: USER.hen, from: addDays(today, 20), to: addDays(today, 34) },
     ],
     uploads: [],
+    uploadBatches: [],
     roleHolders: { GroupCFO: USER.ras, GroupCEO: USER.kar, Legal: USER.lou },
     departmentHeads: {
       [departmentId(DEP.management)]: USER.kar,

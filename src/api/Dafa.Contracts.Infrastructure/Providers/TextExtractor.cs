@@ -9,10 +9,11 @@ using W = DocumentFormat.OpenXml.Wordprocessing;
 namespace Dafa.Contracts.Infrastructure.Providers;
 
 /// <summary>Note is set when the file was not (fully) read because it hit an extraction limit.</summary>
-public sealed record ExtractedText(string Text, int Pages, string? Note = null);
+public sealed record ExtractedText(string Text, int Pages, string? Note = null, bool Ocr = false);
 
 /// <summary>
-/// Plain text from PDF (PdfPig) and DOCX (Open XML SDK). Scanned PDFs give no text; there is no OCR.
+/// Plain text from PDF (PdfPig) and DOCX (Open XML SDK). A scanned PDF (no text of its own) is read
+/// with text recognition on this server (<see cref="OcrReader"/>, December 2026), within a longer time budget.
 /// Extraction is bounded (M7): file size, pages, extracted characters, decompressed size of a
 /// .docx and a time budget. A file over a limit gives no suggestions and a note instead of an error.
 /// </summary>
@@ -26,6 +27,8 @@ public static class TextExtractor
     public const long MaxDocxTotalBytes = 150L * 1024 * 1024;
     public const int MaxDocxEntries = 2000;
     public static readonly TimeSpan TimeBudget = TimeSpan.FromSeconds(20);
+    /// <summary>A PDF may be a scan that needs OCR, at a few seconds a page.</summary>
+    public static readonly TimeSpan OcrTimeBudget = TimeSpan.FromSeconds(120);
 
     public const string TooLargeNote =
         "The file is too large or too complex to read automatically, so there are no suggestions. Enter the fields manually.";
@@ -37,14 +40,17 @@ public static class TextExtractor
     /// <summary>Runs the extraction off the request thread with the time budget. Never throws for a bad file.</summary>
     public static async Task<ExtractedText> ExtractAsync(string fileName, byte[] content, CancellationToken cancellationToken = default)
     {
+        var limit = OcrReader.Available && Path.GetExtension(fileName ?? "").Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+            ? OcrTimeBudget
+            : TimeBudget;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        budget.CancelAfter(TimeBudget);
+        budget.CancelAfter(limit);
         var token = budget.Token;
-        var work = Task.Run(() => Extract(fileName, content, token));
+        var work = Task.Run(() => Extract(fileName ?? "", content, token));
         try
         {
             // WaitAsync returns at the deadline even when a parser is stuck inside one page.
-            return await work.WaitAsync(TimeBudget + TimeSpan.FromSeconds(2), cancellationToken);
+            return await work.WaitAsync(limit + TimeSpan.FromSeconds(2), cancellationToken);
         }
         catch (TimeoutException)
         {
@@ -56,6 +62,9 @@ public static class TextExtractor
     public static ContractAnalysis ToAnalysis(ExtractedText extracted, string fileName)
     {
         var analysis = HeuristicExtraction.Analyze(extracted.Text, fileName, extracted.Pages);
+        analysis.Role = DocumentRoleDetector.Detect(extracted.Text, fileName);
+        analysis.Ocr = extracted.Ocr;
+        analysis.Text = extracted.Text;
         if (extracted.Note is not null)
         {
             analysis.Note = extracted.Note;
@@ -123,6 +132,21 @@ public static class TextExtractor
             pages++;
             var words = page.GetWords().Select(w => w.Text);
             text.AppendLine(string.Join(" ", words));
+        }
+        if (pages > 0 && text.ToString().Trim().Length == 0)
+        {
+            // A scan: no text of its own. Read the page pictures with OCR when it is available.
+            var ocr = OcrReader.Read(document, cancellationToken);
+            if (ocr is null)
+            {
+                return new ExtractedText("", pages, OcrReader.NoOcrNote);
+            }
+            var recognised = ocr.Text.Length > MaxCharacters ? ocr.Text.Substring(0, MaxCharacters) : ocr.Text;
+            if (recognised.Trim().Length == 0)
+            {
+                return new ExtractedText("", pages, OcrReader.NoOcrNote, true);
+            }
+            return new ExtractedText(recognised, ocr.Pages, ocr.Truncated ? OcrReader.ScanTruncatedNote : OcrReader.ScanNote, true);
         }
         return new ExtractedText(Limit(text), pages, note);
     }

@@ -14,6 +14,9 @@ public class DocumentTextIndexer
 {
     public const int DefaultBatch = 100;
 
+    /// <summary>December 2026: text rows marked Empty before this moment are from before OCR.</summary>
+    public static readonly DateTime OcrIntroducedAt = new(2026, 12, 22, 0, 0, 0, DateTimeKind.Utc);
+
     private readonly IAppDbContext _db;
     private readonly IDocumentStore _store;
     private readonly IDocumentTextExtractor _extractor;
@@ -120,6 +123,13 @@ public class DocumentTextIndexer
         var now = _clock.UtcNow;
         var texts = _db.DocumentTexts.AsNoTracking();
         var due = _db.DocumentTexts.AsNoTracking().Where(t => t.Status == "Retry" && (t.NextAttemptAt == null || t.NextAttemptAt <= now));
+        if (_extractor.ReadsScans)
+        {
+            // December 2026: PDFs that gave no text before OCR existed (scans) are read once more.
+            var since = OcrIntroducedAt;
+            var scans = _db.DocumentTexts.AsNoTracking().Where(t => t.Status == "Empty" && t.ExtractedAt < since);
+            due = due.Concat(scans.Where(t => _db.Documents.Any(d => d.Id == t.DocumentId && d.Name.ToLower().EndsWith(".pdf"))));
+        }
         var pending = await _db.Documents.AsNoTracking()
             .Where(d => !texts.Any(t => t.DocumentId == d.Id) || due.Any(t => t.DocumentId == d.Id))
             .OrderBy(d => d.UploadedAt)

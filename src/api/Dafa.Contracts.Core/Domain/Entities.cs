@@ -532,4 +532,29 @@ public class PendingUpload
     public string? DeviationsJson { get; set; }
     public Guid CreatedById { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    // December 2026, multi-document upload (schema step 11). All null on single uploads from before.
+    /// <summary>The upload batch the file belongs to; null for a single upload.</summary>
+    public Guid? BatchId { get; set; }
+    /// <summary>The analysis as returned to the browser (suggestions, role, note), so a resumed batch shows it again.</summary>
+    public string? AnalysisJson { get; set; }
+    /// <summary>The text read from the file (OCR for scans), stored with the document at save so it is not read twice.</summary>
+    public string? ExtractedText { get; set; }
+    /// <summary>SHA-256 of the content (lower-case hex), to spot duplicates.</summary>
+    public string? ContentHash { get; set; }
+}
+
+/// <summary>
+/// December 2026 (schema step 11): several files uploaded together, sorted into proposed records and
+/// reviewed before one final step creates them. Private to its creator. StateJson is the browser's
+/// working state (groups, roles, the reviewed fields per group); the server keeps it as it is.
+/// A batch nobody touches for <see cref="Services.UploadBatchService.KeepDays"/> days is deleted with its files.
+/// </summary>
+public class UploadBatch
+{
+    public Guid Id { get; set; }
+    public Guid CreatedById { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public string StateJson { get; set; } = "{}";
 }

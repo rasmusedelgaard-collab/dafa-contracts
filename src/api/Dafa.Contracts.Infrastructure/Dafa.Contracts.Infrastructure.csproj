@@ -18,6 +18,13 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.3.0" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <!-- December 2026: free text recognition (OCR) of scanned PDFs. Apache-2.0; bundles Tesseract and
+         Leptonica for Windows (x86, x64), Linux and macOS. Language data is in tessdata/. -->
+    <PackageReference Include="TesseractOCR" Version="5.5.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="tessdata\*.traineddata" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -19,6 +19,8 @@ import type {
   ContractDocument,
   UploadDocumentOptions,
   ExtractResult,
+  UploadBatch,
+  UploadBatchSummary,
   FileDownload,
   FromTemplateInput,
   FromTemplateResult,
@@ -233,6 +235,14 @@ export interface Api {
 
   // Intake
   extract(file: File): Promise<ExtractResult>;
+  /** December 2026: multi-document upload. */
+  listUploadBatches(): Promise<UploadBatchSummary[]>;
+  createUploadBatch(): Promise<UploadBatch>;
+  getUploadBatch(id: Id): Promise<UploadBatch>;
+  addUploadBatchFile(id: Id, file: File): Promise<ExtractResult>;
+  removeUploadBatchFile(id: Id, uploadId: Id): Promise<void>;
+  saveUploadBatchState(id: Id, state: Record<string, unknown>): Promise<UploadBatchSummary>;
+  deleteUploadBatch(id: Id): Promise<void>;
   getTemplates(): Promise<Template[]>;
   fromTemplate(input: FromTemplateInput): Promise<FromTemplateResult>;
 

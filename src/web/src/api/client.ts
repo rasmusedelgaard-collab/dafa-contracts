@@ -179,6 +179,13 @@ export function createHttpApi(): Api {
     deleteLink: (id: Id) => del(`links/${id}`),
 
     extract: (file: File) => multipart('intake/extract', file),
+    listUploadBatches: () => get('intake/batches'),
+    createUploadBatch: () => post('intake/batches'),
+    getUploadBatch: (id: Id) => get(`intake/batches/${id}`),
+    addUploadBatchFile: (id: Id, file: File) => multipart(`intake/batches/${id}/files`, file),
+    removeUploadBatchFile: (id: Id, uploadId: Id) => del(`intake/batches/${id}/files/${uploadId}`),
+    saveUploadBatchState: (id: Id, state: unknown) => put(`intake/batches/${id}/state`, { state }),
+    deleteUploadBatch: (id: Id) => del(`intake/batches/${id}`),
     getTemplates: () => get('templates'),
     fromTemplate: (input: unknown) => post('intake/from-template', input),
 

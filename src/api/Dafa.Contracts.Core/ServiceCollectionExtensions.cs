@@ -28,6 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<LinkService>();
         services.AddScoped<DocumentService>();
         services.AddScoped<IntakeService>();
+        services.AddScoped<UploadBatchService>();
         services.AddScoped<JobService>();
         services.AddScoped<AdminService>();
         // Release 3

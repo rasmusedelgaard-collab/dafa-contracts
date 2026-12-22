@@ -235,6 +235,28 @@ public sealed class ContractAnalysis
     public List<Deviation> Deviations { get; set; } = new();
     /// <summary>Set when the file could not be read within the extraction limits; there are then no suggestions.</summary>
     public string? Note { get; set; }
+    /// <summary>December 2026: what the file probably is (main contract, appendix, amendment) and what it refers to.</summary>
+    public DocumentRoleSuggestion? Role { get; set; }
+    /// <summary>December 2026: the text was read from a scan with OCR.</summary>
+    public bool Ocr { get; set; }
+    /// <summary>December 2026: the extracted text (not sent to the browser), kept with an upload so it is not read twice.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? Text { get; set; }
+}
+
+/// <summary>
+/// December 2026 (multi-document upload): the suggested role of an uploaded file. Kind is one of
+/// Main, Appendix, Amendment, Other (DocumentKind names). Number is the appendix or amendment
+/// number as written ("2", "B"); ParentTitle the agreement it says it belongs to.
+/// </summary>
+public sealed class DocumentRoleSuggestion
+{
+    public string Kind { get; set; } = "Main";
+    public string? Number { get; set; }
+    public string? ParentTitle { get; set; }
+    public double Confidence { get; set; }
+    /// <summary>Short reason shown to the user, e.g. "The first page says \"Appendix 2 to ...\"".</summary>
+    public string? Reason { get; set; }
 }
 
 public interface IContractAnalyzer
@@ -287,6 +309,9 @@ public interface IExportStorage
 public interface IDocumentTextExtractor
 {
     Task<DocumentTextResult> ExtractAsync(string fileName, byte[] content, CancellationToken cancellationToken = default);
+
+    /// <summary>December 2026: true when scanned PDFs are read with text recognition (OCR).</summary>
+    bool ReadsScans => false;
 }
 
 public sealed record DocumentTextResult(string Text, string? Note);

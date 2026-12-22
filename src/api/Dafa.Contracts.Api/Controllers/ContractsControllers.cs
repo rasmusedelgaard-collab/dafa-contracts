@@ -220,11 +220,60 @@ public class IntakeController : ApiControllerBase
     private readonly Dafa.Contracts.Core.Abstractions.IAppDbContext _db;
     private readonly TemplateCatalogService _templates;
 
-    public IntakeController(IntakeService intake, Dafa.Contracts.Core.Abstractions.IAppDbContext db, TemplateCatalogService templates)
+    private readonly UploadBatchService _batches;
+
+    public IntakeController(IntakeService intake, Dafa.Contracts.Core.Abstractions.IAppDbContext db, TemplateCatalogService templates, UploadBatchService batches)
     {
         _intake = intake;
         _db = db;
         _templates = templates;
+        _batches = batches;
+    }
+
+    // ----- December 2026: multi-document upload -----
+
+    [HttpGet("intake/batches")]
+    public Task<List<UploadBatchSummaryDto>> Batches(CancellationToken cancellationToken) => _batches.ListMineAsync(cancellationToken);
+
+    [HttpPost("intake/batches")]
+    public Task<UploadBatchDto> CreateBatch(CancellationToken cancellationToken) => _batches.CreateAsync(cancellationToken);
+
+    [HttpGet("intake/batches/{id:guid}")]
+    public Task<UploadBatchDto> Batch(Guid id, CancellationToken cancellationToken) => _batches.GetAsync(id, cancellationToken);
+
+    [HttpPut("intake/batches/{id:guid}/state")]
+    [RequestSizeLimit(UploadBatchService.MaxStateBytes + 64 * 1024)]
+    public Task<UploadBatchSummaryDto> SaveBatchState(Guid id, [FromBody] UploadBatchStateInput input, CancellationToken cancellationToken) =>
+        _batches.SaveStateAsync(id, input, cancellationToken);
+
+    [HttpDelete("intake/batches/{id:guid}")]
+    public async Task<IActionResult> DeleteBatch(Guid id, CancellationToken cancellationToken)
+    {
+        await _batches.DeleteAsync(id, cancellationToken);
+        return NoContent();
+    }
+
+    [HttpPost("intake/batches/{id:guid}/files")]
+    [RequestSizeLimit(30L * 1024 * 1024)]
+    public async Task<ActionResult<ExtractResultDto>> AddBatchFile(Guid id, IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            throw new InputValidationException("file", "Choose a PDF or Word document to upload.");
+        }
+        if (file.Length > IntakeService.MaxUploadBytes)
+        {
+            throw new InputValidationException("file", "The file is larger than 25 MB.");
+        }
+        var bytes = await ReadAllAsync(file, cancellationToken);
+        return await _batches.AddFileAsync(id, file.FileName, bytes, cancellationToken);
+    }
+
+    [HttpDelete("intake/batches/{id:guid}/files/{uploadId:guid}")]
+    public async Task<IActionResult> RemoveBatchFile(Guid id, Guid uploadId, CancellationToken cancellationToken)
+    {
+        await _batches.RemoveFileAsync(id, uploadId, cancellationToken);
+        return NoContent();
     }
 
     [HttpPost("intake/extract")]
@@ -240,23 +289,8 @@ public class IntakeController : ApiControllerBase
             throw new InputValidationException("file", "The file is larger than 25 MB.");
         }
         var bytes = await ReadAllAsync(file, cancellationToken);
+        // The AI suggestions toggle (release 3) is applied inside the service.
         var result = await _intake.ExtractAsync(file.FileName, bytes, cancellationToken);
-        var settings = await AppSettingsStore.LoadAsync(_db, cancellationToken);
-        if (!settings.Features.AiSuggestions)
-        {
-            // Release 3 feature toggle: the file is kept, but nothing is suggested.
-            var upload = await _db.PendingUploads.FirstOrDefaultAsync(u => u.Id == result.UploadId, cancellationToken);
-            if (upload is not null)
-            {
-                upload.Summary = null;
-                upload.DeviationsJson = null;
-                await _db.SaveChangesAsync(cancellationToken);
-            }
-            result.Suggestions.Clear();
-            result.Deviations.Clear();
-            result.Summary = "";
-            result.Note = "AI suggestions are turned off";
-        }
         return result;
     }
 
