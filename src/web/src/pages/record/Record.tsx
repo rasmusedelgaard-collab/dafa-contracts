@@ -469,7 +469,7 @@ function ObligationsTab({ c, open }: { c: ContractDetail; open: (d: Dialog) => v
                   ) : (
                     <>
                       {mayComplete ? (
-                        <Button size="sm" icon="check" onClick={() => setCompleting(o)} aria-label={`Mark done: ${o.description}`}>
+                        <Button size="sm" onClick={() => setCompleting(o)} aria-label={`Mark done: ${o.description}`}>
                           Mark done
                         </Button>
                       ) : null}
