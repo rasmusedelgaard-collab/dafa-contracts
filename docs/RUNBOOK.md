@@ -68,6 +68,7 @@ In environment variables and App Service settings, write `:` as `__` (for exampl
 | `Signing:Webhook:Secret` | empty (the webhook route answers 404) | a random secret of at least 24 characters | Shared secret the e-signature provider must prove on `POST /api/esign/webhooks/{provider}`. |
 | `Signing:DocuSign:*`, `Signing:Penneo:*` | not used | set for the chosen provider | Credentials of the e-signature provider (section 4c). Never stored in the database. |
 | `Analyzer:Provider` | `Heuristic` (default) | `AzureOpenAI` (or stay on `Heuristic`) | Field extraction and summary at intake. |
+| `Assistant:Provider` | `Rules` (default, test mode) | `AzureOpenAI` | AI assistant. Uses the `AzureOpenAI:*` settings; `Assistant:Deployment` overrides the deployment for the assistant only (it needs one that supports function calling). |
 | `Suppliers:Provider` | `Seed` (default) | `PowerBi` | Supplier master source. |
 | `Notifications:Provider` | `Outbox` (rows shown in admin, default) | `Graph` (mail) | How reminders are delivered. With `Graph`, a reminder whose mail fails is retried by the hourly job (up to 5 attempts) instead of being marked as sent. |
 | `Seed:DemoData` | `true` (set by the deployment) | `false` (default) | Creates demo users, contracts and approvals. Off unless set to `true`, and ignored unless `Auth:Mode=Dev`. |

@@ -53,6 +53,7 @@ import type {
   Template,
   TemplateInput,
 } from './types';
+import type { AssistantAnswer, AssistantChatMessage, AssistantSettings, AssistantStatus } from './assistant';
 import type {
   AccessMapping,
   Branding,
@@ -346,6 +347,12 @@ export interface Api {
   /** `GET template-fields` */
   getTemplateFields(): Promise<TemplateFieldCatalog>;
 
+  // ----- AI assistant (December 2026, src/api/assistant.ts) -----
+  /** `GET assistant/status` */
+  getAssistantStatus(): Promise<AssistantStatus>;
+  /** `POST assistant/ask`: the conversation so far; the last message is the new question. */
+  askAssistant(messages: AssistantChatMessage[]): Promise<AssistantAnswer>;
+
   // Admin (role Admin)
   admin: {
     getApprovalRules(): Promise<ApprovalRule[]>;
@@ -362,6 +369,9 @@ export interface Api {
     removeApproverRoleHolder(roleId: Id, holderId: Id): Promise<ApproverRoleDef>;
     addApproverRoleGroup(roleId: Id, input: { groupId: string; scopeId: Id | null }): Promise<ApproverRoleDef>;
     removeApproverRoleGroup(roleId: Id, mappingId: Id): Promise<ApproverRoleDef>;
+    /** December 2026: Settings > AI assistant. */
+    getAssistantSettings(): Promise<AssistantSettings>;
+    updateAssistantSettings(input: AssistantSettings): Promise<AssistantSettings>;
 
     getRetentionRules(): Promise<RetentionRule[]>;
     createRetentionRule(input: RetentionRuleInput): Promise<RetentionRule>;

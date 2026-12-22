@@ -133,7 +133,7 @@ type R3Top = Pick<
   | 'getDataRoomExport'
   | 'getDataRoomContent'
 >;
-type R3Admin = Omit<Api['admin'], keyof ReturnType<typeof _legacyAdminKeys> | R4AdminKeys>;
+type R3Admin = Omit<Api['admin'], keyof ReturnType<typeof _legacyAdminKeys> | R4AdminKeys | 'getAssistantSettings' | 'updateAssistantSettings'>;
 type R4AdminKeys = 'getAuditFacets' | 'exportAudit' | 'getOutboxMessages' | 'getOutboxMessage' | 'resendOutboxMessage' | 'getTemplateCategories' | 'createTemplateCategory' | 'updateTemplateCategory' | 'deleteTemplateCategory' | 'orderTemplateCategories' | 'uploadLogo' | 'deleteLogo' | 'getDepartmentsV4' | 'updateDepartmentV4' | 'testEntityLink' | 'testDepartmentLink' | 'getAccessMapping' | 'getESignSettings' | 'updateESignSettings' | 'getStorageHealth' | 'getReconciliation' | 'runReconciliation';
 // Only a type helper: the release 1–2 admin methods stay in mockApi.ts.
 declare function _legacyAdminKeys(): Pick<

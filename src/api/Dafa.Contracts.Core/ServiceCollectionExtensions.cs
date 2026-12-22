@@ -60,6 +60,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OrgLinkService>();
         // SharePoint hardening: storage health and reconciliation (the host registers StorageHealthState).
         services.AddScoped<StorageService>();
+        // AI assistant (December 2026). The host registers IAssistantModel.
+        services.AddScoped<AssistantTools>();
+        services.AddScoped<AssistantService>();
         // Release 5. The host also registers IMailResender (the mail channel) and the OutboxService.
         services.AddScoped<CoverService>();
         services.AddScoped<AuditLogService>();

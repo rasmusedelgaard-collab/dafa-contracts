@@ -3,6 +3,7 @@
 // on it behave like they will against the real API.
 import { paymentTermsOf, sortTerms } from './paymentTerms';
 import { createApproverRoles } from './approverRoles';
+import { createMockAssistant } from './assistant';
 import type { Api } from '../api';
 import { conflict, forbidden, invalid, invalidFields, notFound, problem } from './problems';
 import type {
@@ -1204,11 +1205,15 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   /** Release 4: the top-bar entity scope (`entityId`, repeatable); empty = no filter. */
   const inScope = (cs: ContractRec[], scope?: Id[]) => (scope?.length ? cs.filter((c) => scope.includes(c.entityId)) : cs);
 
+  // The assistant answers through the finished (decorated) API, assigned at the end.
+  let finished: MockApi | null = null;
+  const assistant = createMockAssistant(today, () => finished as MockApi, () => me());
   const api: MockApi = {
     db,
     ...r3.top,
     ...r4.top,
     ...r5.top,
+    ...assistant.top,
 
     getMe: () => run(() => toMe(me())),
 
@@ -2160,6 +2165,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       ...r3.admin,
       ...r4.admin,
       ...r5.admin,
+      ...assistant.admin,
       getHolidayCover: () => run(() => (admin(), db.holidayCover.map(toCover))),
     },
 
@@ -2192,5 +2198,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const departmentsCrud = namedCrud(db.departments, 'department', (id) => db.contracts.some((c) => c.departmentId === id) || db.users.some((u) => u.departmentIds.includes(id)));
   const typesCrud = namedCrud(db.contractTypes, 'contract type', (id) => db.contracts.some((c) => c.typeId === id));
 
-  return r5.decorate(r4.decorate(api));
+  const result = r5.decorate(r4.decorate(api));
+  finished = result;
+  return result;
 }

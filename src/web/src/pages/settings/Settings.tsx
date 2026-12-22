@@ -23,6 +23,7 @@ import { TeamCover } from '../../features/Cover';
 import { SectionHead, SettingsGroupContext } from './common';
 import { FormFieldsReference } from './FormFields';
 import { ESignAdmin } from './ESign';
+import { AssistantAdmin } from './Assistant';
 import { AccessMappingAdmin, DepartmentLinks, StorageHealthAdmin } from './Storage';
 import { TemplateCategories, Templates } from './Templates';
 
@@ -65,6 +66,7 @@ const SECTIONS: { id: string; label: string; group: string; render: () => ReactN
     </>
   ) },
   { id: 'general', label: 'General', group: 'System', render: () => <GeneralAdmin /> },
+  { id: 'assistant', label: 'AI assistant', group: 'System', render: () => <AssistantAdmin /> },
   { id: 'jobs', label: 'Jobs', group: 'System', render: () => <JobsAdmin /> },
   { id: 'storage', label: 'Storage health', group: 'System', render: () => <StorageHealthAdmin /> },
   { id: 'audit', label: 'Audit log', group: 'System', render: () => <AuditLog /> },
