@@ -200,10 +200,14 @@ public class DocumentWriter
                 }
                 else
                 {
-                    number = taken.Count == 0 ? 1 : taken.Max() + 1;
+                    // "Appendix 2 – price list.pdf" suggests number 2 when it is free.
+                    var parsed = DocumentVersioning.ParseNumberedName(name).Number;
+                    number = parsed is int p && !taken.Contains(p) ? p : taken.Count == 0 ? 1 : taken.Max() + 1;
                 }
             }
-            title = DocumentVersioning.CleanTitle(input?.Title) ?? DocumentVersioning.TitleFromFileName(name);
+            title = DocumentVersioning.CleanTitle(input?.Title)
+                ?? (DocumentVersioning.IsNumbered(kind) ? DocumentVersioning.ParseNumberedName(name).Title : null)
+                ?? DocumentVersioning.TitleFromFileName(name);
             if (kind == DocumentKind.Amendment && input?.AmendsSeriesId is Guid target)
             {
                 if (!existing.Any(d => d.SeriesId == target))

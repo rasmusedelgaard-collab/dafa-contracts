@@ -7,6 +7,7 @@ import type {
   GetContractOptions,
   TemplateInput,
   DocumentKind,
+  UploadDocumentOptions,
   FileDownload,
   Id,
   ProblemDetails,
@@ -155,9 +156,14 @@ export function createHttpApi(): Api {
     signContract: (id: Id, input: unknown) => post(`contracts/${id}/sign`, input),
     decideRenewal: (id: Id, input: unknown) => post(`contracts/${id}/renewal-decision`, input),
 
-    uploadDocument: (contractId: Id, file: File, kind: DocumentKind) =>
-      multipart(`contracts/${contractId}/documents`, file, { kind }),
+    uploadDocument: (contractId: Id, file: File, kind: DocumentKind, options?: UploadDocumentOptions) => {
+      const extra: Record<string, string> = { kind };
+      for (const [k, v] of Object.entries(options ?? {})) if (v !== undefined && v !== null && v !== '') extra[k] = String(v);
+      return multipart(`contracts/${contractId}/documents`, file, extra);
+    },
     getDocumentContent: (documentId: Id) => download(`documents/${documentId}/content`, 'document'),
+    getDocumentSets: (contractId: Id) => get(`contracts/${contractId}/document-sets`),
+    getValidDocuments: (contractId: Id, asAt: string) => get(`contracts/${contractId}/documents/valid${qs({ asAt })}`),
 
     getObligations: (contractId: Id) => get(`contracts/${contractId}/obligations`),
     createObligation: (contractId: Id, input: unknown) => post(`contracts/${contractId}/obligations`, input),

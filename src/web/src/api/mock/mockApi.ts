@@ -55,6 +55,7 @@ import { newId, type ApprovalRec, type ContractRec, type Db, type DocumentRec, t
 import { makePdf, makeRtf } from './files';
 import { filterRows, queryRows, sortRows, toCsv, type RegisterRow } from './query';
 import { createSeed } from './seed';
+import { addVersion, documentSets, normalize, toDocument, validAsAt, type AddVersionInput } from './documents';
 import { createR3, type MockCtx } from './r3';
 import { createR4 } from './r4';
 import { createR5 } from './r5';
@@ -476,10 +477,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       nextReminderDate: nextReminderDate(plan, today()),
       lifecycle: lifecycleOf(c),
       people,
-      documents: db.documents
+      documents: (normalize(db, c.id, now()), db.documents)
         .filter((d) => d.contractId === c.id)
         .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
-        .map((d) => ({ id: d.id, name: d.name, kind: d.kind, version: d.version, size: d.size, uploadedAt: d.uploadedAt, uploadedBy: userName(d.uploadedBy) })),
+        .map((d) => toDocument(d, userName)),
       obligations: db.obligations.filter((o) => o.contractId === c.id).map(toObligation),
       links,
       approval: approval ? toApproval(approval) : null,
@@ -631,12 +632,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     return lines;
   }
 
-  function addDocument(c: ContractRec, name: string, kind: DocumentKind, blob: Blob, uploadedBy: Id): DocumentRec {
-    const version = Math.max(0, ...db.documents.filter((d) => d.contractId === c.id && d.name === name).map((d) => d.version)) + 1;
-    const doc: DocumentRec = { id: newId(), contractId: c.id, name, kind, storeKey: `mock/${c.id}/${name}`, version, size: blob.size, uploadedBy, uploadedAt: now(), blob, text: '' };
+  function addDocument(c: ContractRec, name: string, kind: DocumentKind, blob: Blob, uploadedBy: Id, input?: AddVersionInput): DocumentRec {
+    const doc = addVersion(db, c.id, name, kind, { blob, size: blob.size }, uploadedBy, now(), input);
     // Plain-text uploads are searchable in the mock; other files match on their name.
     if (/\.txt$/i.test(name) && typeof blob.text === 'function') void blob.text().then((t) => (doc.text = t.slice(0, 400_000)));
-    db.documents.push(doc);
     return doc;
   }
 
@@ -1443,21 +1442,63 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         return toDetail(c, u);
       }),
 
-    uploadDocument: (contractId, file, kind) =>
+    uploadDocument: (contractId, file, kind, options) =>
       run(() => {
         const u = me();
         const c = editable(contractId, u);
         if (!file || file.size === 0) throw invalid('Choose a file to upload.', { file: ['Required'] });
         if (file.size > 25 * 1024 * 1024) throw invalid('The file is larger than 25 MB.', { file: ['File too large'] });
         if (!UPLOAD_TYPES.test(file.name)) throw invalid('This file type cannot be uploaded.', { file: ['File type not allowed'] });
-        const replacesMain = db.documents.some((d) => d.contractId === c.id && d.kind === 'Main' && d.name === file.name);
-        if ((kind === 'Main' || replacesMain) && !isAdmin(u) && c.status !== 'Draft') {
-          throw conflict('The main document is locked once the contract is submitted. Upload the file as an amendment, or ask an administrator.', 'locked-fields');
+        normalize(db, c.id, now());
+        const mine = db.documents.filter((d) => d.contractId === c.id);
+        // December 2026: a chosen document, or (as before version control) the same file name.
+        const head = options?.seriesId
+          ? mine.filter((d) => d.seriesId === options.seriesId).sort((a, b) => b.version - a.version)[0]
+          : mine.filter((d) => d.name === file.name).sort((a, b) => b.version - a.version)[0];
+        if (options?.seriesId && !head) throw invalid('The document to add a version to is not on this record.', { seriesId: ['Unknown'] });
+        if (head?.kind === 'ApprovalLog' || (!head && kind === 'ApprovalLog')) throw invalid('Approval logs are created by the system.', { kind: ['System'] });
+        const changeNote = options?.changeNote?.trim() || (head && !options?.seriesId ? 'Uploaded again under the same file name' : '');
+        if (options?.seriesId && !changeNote) throw invalid('Say in a line what changed in this version.', { changeNote: ['Required'] });
+        const docKind = head?.kind ?? kind;
+        // What was approved is locked: a new main document, or a new version of the main document or an appendix.
+        const changesApproved = c.status !== 'Draft' && (head ? docKind === 'Main' || docKind === 'Appendix' : docKind === 'Main');
+        if (changesApproved && !isAdmin(u)) {
+          throw conflict(
+            head
+              ? 'The main document and the appendices are locked once the document is submitted. Upload the change as an amendment, or ask an administrator.'
+              : 'The main document is locked once the document is submitted. Upload the change as an amendment, or ask an administrator.',
+            'locked-fields',
+          );
         }
-        const doc = addDocument(c, file.name, kind, file, u.id);
-        audit('DocumentUploaded', c.id, `${doc.name} uploaded${doc.version > 1 ? ` (version ${doc.version})` : ''}`);
+        if (changesApproved && head && !changeNote) throw invalid('Say why the approved document is changed. The reason is kept in the audit log.', { changeNote: ['Required'] });
+        if (!head && docKind === 'Main' && mine.some((d) => d.kind === 'Main')) throw invalid('The record already has a main document. Upload the file as a new version of it.', { kind: ['Taken'] });
+        const doc = addDocument(c, file.name, docKind, file, u.id, {
+          seriesId: head?.seriesId,
+          number: options?.number,
+          title: options?.title,
+          status: options?.status,
+          validFrom: options?.validFrom,
+          changeNote: changeNote || undefined,
+          amendsSeriesId: options?.amendsSeriesId,
+        });
+        const what = toDocument(doc, userName).label;
+        audit('DocumentUploaded', c.id, `${doc.name} uploaded as ${what}${doc.version > 1 ? ` (version ${doc.version})` : ''}${doc.changeNote ? `: ${doc.changeNote}` : ''}`);
+        if (changesApproved) audit('ApprovedTermsChanged', c.id, `Administrator added ${what} v${doc.version} after submission${doc.changeNote ? `. Reason: ${doc.changeNote}` : ''}`);
         r3.watchersChanged(c, u, `uploaded ${doc.name}`);
         return toDetail(c, u);
+      }),
+
+    getDocumentSets: (contractId) =>
+      run(() => {
+        const c = contractFor(contractId, me());
+        return documentSets(db, c.id, userName, now());
+      }),
+
+    getValidDocuments: (contractId, asAt) =>
+      run(() => {
+        const c = contractFor(contractId, me());
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(asAt ?? '')) throw invalid('Enter a date.', { asAt: ['Required'] });
+        return validAsAt(db, c.id, asAt, now()).map((d) => toDocument(d, userName));
       }),
 
     getDocumentContent: (documentId) =>

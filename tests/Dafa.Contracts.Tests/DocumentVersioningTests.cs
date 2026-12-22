@@ -230,8 +230,11 @@ public class DocumentVersioningTests
     }
 
     [Fact]
-    public void StoredNames_FollowTheNamingStandard()
+    public void StoredNames_FollowTheNamingStandard_AndNumbersAreReadFromNames()
     {
+        Assert.Equal((2, "price list 2026"), DocumentVersioning.ParseNumberedName("Appendix 2 \u2013 price list 2026.pdf"));
+        Assert.Equal((3, (string?)null), DocumentVersioning.ParseNumberedName("Bilag 3.pdf"));
+        Assert.Equal(((int?)null, (string?)null), DocumentVersioning.ParseNumberedName("SLA.pdf"));
         Assert.Equal("C-2026-0012 \u2013 Appendix 03 \u2013 SLA.pdf", DocumentVersioning.StoredBaseName("C-2026-0012", DocumentKind.Appendix, 3, "SLA", "whatever.pdf"));
         Assert.Equal("C-2026-0012 \u2013 Main document \u2013 Supply agreement.docx", DocumentVersioning.StoredBaseName("C-2026-0012", DocumentKind.Main, null, "Supply agreement", "a.docx"));
         Assert.Equal("C-2026-0012 \u2013 Approval log.txt", DocumentVersioning.StoredBaseName("C-2026-0012", DocumentKind.ApprovalLog, null, "Approval log C-2026-0012", "a.txt"));

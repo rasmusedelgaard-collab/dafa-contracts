@@ -69,6 +69,22 @@ public static class DocumentVersioning
         return value.Length > 200 ? value.Substring(0, 200).Trim() : value;
     }
 
+    private static readonly System.Text.RegularExpressions.Regex NumberedName = new(
+        @"^\s*(?:appendix|annex|bilag|amendment|till\u00e6g)\s*(\d{1,3})\s*(?:[-\u2013\u2014:.]\s*)?(.*)$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>"Appendix 2 – price list 2026.pdf" -> (2, "price list 2026"); no number in the name -> (null, null).</summary>
+    public static (int? Number, string? Title) ParseNumberedName(string fileName)
+    {
+        var match = NumberedName.Match(Path.GetFileNameWithoutExtension(fileName ?? ""));
+        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var number) || number < 1)
+        {
+            return (null, null);
+        }
+        var title = match.Groups[2].Value.Trim();
+        return (number, title.Length == 0 ? null : CleanTitle(title));
+    }
+
     /// <summary>"SLA v2 final.pdf" -> "SLA v2 final".</summary>
     public static string TitleFromFileName(string fileName)
     {
@@ -310,7 +326,7 @@ public class DocumentMetadataSync
 /// December 2026 (after schema step 9): gives rows from before version control their document
 /// identity. Each (record, file name) becomes one document; its highest version is current and the
 /// rest superseded; the kind of the latest upload applies to all versions; appendices and amendments
-/// are numbered in upload order. Files with different names are never merged. One "Migration"
+/// take the number in their name when it is free ("Appendix 2 – prices.pdf"), else the next one in upload order. Files with different names are never merged. One "Migration"
 /// document set per record. Idempotent: only rows without a series are touched.
 /// </summary>
 public static class DocumentVersionBackfill
@@ -323,10 +339,10 @@ public static class DocumentVersionBackfill
         foreach (var contractId in contractIds)
         {
             var documents = await db.Documents.Where(d => d.ContractId == contractId).ToListAsync(cancellationToken);
-            var numbers = new Dictionary<DocumentKind, int>();
+            var taken = new Dictionary<DocumentKind, HashSet<int>>();
             foreach (var kind in new[] { DocumentKind.Appendix, DocumentKind.Amendment })
             {
-                numbers[kind] = documents.Where(d => d.SeriesId != null && d.Kind == kind && d.Number.HasValue).Select(d => d.Number!.Value).DefaultIfEmpty(0).Max();
+                taken[kind] = documents.Where(d => d.SeriesId != null && d.Kind == kind && d.Number.HasValue).Select(d => d.Number!.Value).ToHashSet();
             }
             var groups = documents.Where(d => d.SeriesId == null).GroupBy(d => d.Name)
                 .OrderBy(g => g.Min(d => d.UploadedAt)).ToList();
@@ -336,12 +352,22 @@ public static class DocumentVersionBackfill
                 var latest = versions[^1];
                 var seriesId = Guid.NewGuid();
                 int? number = null;
+                var title = DocumentVersioning.TitleFromFileName(latest.Name);
                 if (DocumentVersioning.IsNumbered(latest.Kind))
                 {
-                    numbers[latest.Kind] = numbers[latest.Kind] + 1;
-                    number = numbers[latest.Kind];
+                    // The number in the name when it is free ("Appendix 2 – prices.pdf"), else the next one.
+                    var (parsed, parsedTitle) = DocumentVersioning.ParseNumberedName(latest.Name);
+                    if (parsed is int p && !taken[latest.Kind].Contains(p))
+                    {
+                        number = p;
+                        title = parsedTitle ?? title;
+                    }
+                    else
+                    {
+                        number = taken[latest.Kind].Count == 0 ? 1 : taken[latest.Kind].Max() + 1;
+                    }
+                    taken[latest.Kind].Add(number.Value);
                 }
-                var title = DocumentVersioning.TitleFromFileName(latest.Name);
                 foreach (var version in versions)
                 {
                     version.SeriesId = seriesId;

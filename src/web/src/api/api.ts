@@ -15,6 +15,9 @@ import type {
   DevConfig,
   DevUser,
   DocumentKind,
+  DocumentSet,
+  ContractDocument,
+  UploadDocumentOptions,
   ExtractResult,
   FileDownload,
   FromTemplateInput,
@@ -198,8 +201,12 @@ export interface Api {
   decideRenewal(id: Id, input: RenewalDecisionInput): Promise<ContractDetail>;
 
   // Documents
-  uploadDocument(contractId: Id, file: File, kind: DocumentKind): Promise<ContractDetail>;
+  uploadDocument(contractId: Id, file: File, kind: DocumentKind, options?: UploadDocumentOptions): Promise<ContractDetail>;
   getDocumentContent(documentId: Id): Promise<FileDownload>;
+  /** December 2026: the document set snapshots of a record, newest first. */
+  getDocumentSets(contractId: Id): Promise<DocumentSet[]>;
+  /** December 2026: the version of each document that applied on a date (yyyy-mm-dd). */
+  getValidDocuments(contractId: Id, asAt: string): Promise<ContractDocument[]>;
 
   // Obligations
   getObligations(contractId: Id): Promise<Obligation[]>;

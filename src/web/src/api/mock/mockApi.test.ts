@@ -407,11 +407,12 @@ describe('obligations, links and documents', () => {
   it('uploads a document, versions a re-upload and serves the same bytes back', async () => {
     const api = as(USER.tho);
     const id = idOf(api, 'Freight framework – Nordics');
+    // December 2026: amendments stay open after approval (the main document and appendices are locked).
     const file = new File(['price list contents'], 'Price list 2027.pdf', { type: 'application/pdf' });
-    const first = await api.uploadDocument(id, file, 'Appendix');
+    const first = await api.uploadDocument(id, file, 'Amendment');
     const doc = first.documents.find((d) => d.name === 'Price list 2027.pdf')!;
-    expect(doc).toMatchObject({ kind: 'Appendix', version: 1, uploadedBy: 'Thomas Riis' });
-    const second = await api.uploadDocument(id, file, 'Appendix');
+    expect(doc).toMatchObject({ kind: 'Amendment', version: 1, uploadedBy: 'Thomas Riis', isCurrent: true, status: 'Final' });
+    const second = await api.uploadDocument(id, file, 'Amendment');
     expect(second.documents.filter((d) => d.name === 'Price list 2027.pdf').map((d) => d.version).sort()).toEqual([1, 2]);
     const content = await api.getDocumentContent(doc.id);
     expect(await content.blob.text()).toBe('price list contents');
