@@ -108,6 +108,7 @@ import type {
   Currency,
   CustomFieldDef,
   CustomFieldInput,
+  DataRoomEstimate,
   DataRoomExport,
   DataRoomInput,
   DuplicateGroup,
@@ -316,6 +317,8 @@ export interface Api {
   deleteView(id: Id): Promise<void>;
   /** `POST data-room/exports`, `GET data-room/exports`, `GET data-room/exports/{id}`, `GET data-room/exports/{id}/content` */
   createDataRoomExport(input: DataRoomInput): Promise<DataRoomExport>;
+  /** `POST data-room/estimate` */
+  estimateDataRoomExport(input: Omit<DataRoomInput, 'name'>): Promise<DataRoomEstimate>;
   getDataRoomExports(): Promise<DataRoomExport[]>;
   getDataRoomExport(id: Id): Promise<DataRoomExport>;
   getDataRoomContent(id: Id): Promise<FileDownload>;

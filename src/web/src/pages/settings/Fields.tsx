@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { qk, useApi, useLookups } from '../../app/context';
 import { OPTIONAL_STANDARD_FIELDS, type CustomFieldDef, type CustomFieldInput, type CustomFieldType, type FieldRules, type OptionalStandardField, type ReminderRecipient, type TypeFieldRules } from '../../api/types';
-import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, Select, SkeletonRows, Textarea, TextInput, useToast } from '../../components';
+import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, ScopePicker, Select, SkeletonRows, Textarea, TextInput, useToast } from '../../components';
 import { STANDARD_FIELD_LABELS } from '../../lib/customFields';
 import { ConfirmDelete, SectionHead } from './common';
 import { problemErrors, useRefreshReference } from './Reference';
@@ -42,37 +42,6 @@ export function validateFieldInput(d: CustomFieldInput, others: CustomFieldDef[]
   if (choice && d.options.filter((o) => o.trim()).length === 0) e.options = 'Add at least one option';
   if (choice && new Set(d.options.map((o) => o.trim().toLowerCase())).size !== d.options.length) e.options = 'Each option only once';
   return e;
-}
-
-/**
- * Multiple choice of where a field applies (December 2026): tick any number of contract types or
- * departments. Nothing ticked, or "All", means every one.
- */
-function ScopePicker({ legend, allLabel, items, value, error, onChange }: { legend: string; allLabel: string; items: { id: string; name: string }[]; value: string[]; error?: string; onChange: (ids: string[]) => void }) {
-  const toggle = (id: string, on: boolean) => onChange(on ? [...value, id] : value.filter((x) => x !== id));
-  return (
-    <fieldset className="field fieldset-plain">
-      <legend className="field__label">{legend}</legend>
-      <div className="scope-picker">
-        <label className="check">
-          <input type="checkbox" checked={value.length === 0} onChange={(e) => e.target.checked && onChange([])} />
-          {allLabel}
-        </label>
-        {items.map((it) => (
-          <label key={it.id} className="check">
-            <input type="checkbox" checked={value.includes(it.id)} onChange={(e) => toggle(it.id, e.target.checked)} />
-            {it.name}
-          </label>
-        ))}
-      </div>
-      <span className="field__hint">{value.length === 0 ? `Applies to ${allLabel.toLowerCase()}.` : `Applies to ${value.length} of ${items.length}.`}</span>
-      {error ? (
-        <span className="field__error" role="alert">
-          {error}
-        </span>
-      ) : null}
-    </fieldset>
-  );
 }
 
 function FieldDialog({ item, all, onClose }: { item: CustomFieldDef | null; all: CustomFieldDef[]; onClose: () => void }) {

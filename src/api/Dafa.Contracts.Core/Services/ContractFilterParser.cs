@@ -12,7 +12,7 @@ namespace Dafa.Contracts.Core.Services;
 /// </summary>
 public static class ContractFilterParser
 {
-    private static readonly string[] ListKeys = { "id", "entityId", "departmentId", "typeId", "side", "status", "counterpartyId", "ownerId", "valueBand", "tagId", "columns" };
+    private static readonly string[] ListKeys = { "id", "entityId", "departmentId", "typeId", "side", "status", "counterpartyKind", "counterpartyId", "ownerId", "valueBand", "tagId", "columns" };
 
     /// <summary>Release 4: the date columns that have their own &lt;name&gt;From / &lt;name&gt;To parameters.</summary>
     public static readonly string[] RangeDateFields = { "notice", "end", "start", "signed", "created" };
@@ -224,6 +224,17 @@ public static class ContractFilterParser
                 }
                 var match = parsed.ToString();
                 if (!filter.Sides.Contains(match)) filter.Sides.Add(match);
+            }
+        }
+        if (values.TryGetValue("counterpartyKind", out var kinds))
+        {
+            foreach (var kind in kinds.SelectMany(k => k.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+            {
+                if (!Enum.TryParse<Domain.CounterpartyKind>(kind, true, out var parsed) || !Enum.IsDefined(parsed) || int.TryParse(kind, out _))
+                {
+                    throw new InputValidationException("counterpartyKind", Domain.CounterpartyKinds.Valid);
+                }
+                if (!filter.CounterpartyKinds.Contains(parsed)) filter.CounterpartyKinds.Add(parsed);
             }
         }
         if (values.TryGetValue("valueBand", out var bands))

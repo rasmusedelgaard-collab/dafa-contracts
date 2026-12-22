@@ -205,6 +205,45 @@ public class CustomerContractsTests
         Assert.Contains(ContractQueryService.ExportColumns, c => c.Key == "side");
     }
 
+    [Fact]
+    public async Task DataRoom_FiltersOnCounterpartyKindTypeAndStatus_AndTheEstimateMatchesTheExport()
+    {
+        using var world = new TestWorld();
+        var supplier = AddCounterparty(world, "Only Supplier", CounterpartyKind.Supplier, "S-1", null);
+        var customer = AddCounterparty(world, "Only Customer", CounterpartyKind.Customer, null, "C-1");
+        var both = AddCounterparty(world, "Both Ways", CounterpartyKind.CustomerAndSupplier, "S-2", "C-2");
+        var otherType = AddType(world, "Sales agreement", ContractSide.Sell);
+        world.AddContract(c => { c.Title = "S active"; c.SupplierId = supplier; c.Status = ContractStatus.Active; });
+        world.AddContract(c => { c.Title = "C notice"; c.SupplierId = customer; c.Status = ContractStatus.NoticeGiven; });
+        world.AddContract(c => { c.Title = "C draft"; c.SupplierId = customer; c.Status = ContractStatus.Draft; });
+        world.AddContract(c => { c.Title = "C expired"; c.SupplierId = customer; c.Status = ContractStatus.Expired; });
+        var typed = world.AddContract(c => { c.Title = "B active"; c.SupplierId = both; c.TypeId = otherType; c.Status = ContractStatus.Active; });
+        world.AddContract(c => { c.Title = "No record"; c.SupplierId = null; c.Status = ContractStatus.Active; });
+        await world.As(world.Admin).Documents.UploadAsync(typed.Id, "b.txt", "Main", new MemoryStream(Encoding.UTF8.GetBytes("12345")));
+        var room = world.As(world.Admin).DataRoom;
+        DataRoomInput Input(object filter) => new() { Name = "DD", Filter = System.Text.Json.JsonSerializer.SerializeToElement(filter) };
+        async Task<int> Count(object filter) => (await room.EstimateAsync(Input(filter))).ContractCount;
+
+        var inForce = new[] { "Active", "NoticeGiven" };
+        Assert.Equal(6, await Count(new { }));
+        Assert.Equal(4, await Count(new { counterpartyKind = "Customer" }));
+        Assert.Equal(2, await Count(new { counterpartyKind = new[] { "Supplier" } }));
+        Assert.Equal(5, await Count(new { counterpartyKind = new[] { "Supplier", "Customer" } }));
+        Assert.Equal(0, await Count(new { counterpartyKind = "Partner" }));
+        Assert.Equal(4, await Count(new { status = inForce }));
+        Assert.Equal(2, await Count(new { counterpartyKind = "Customer", status = inForce }));
+
+        var narrow = Input(new { counterpartyKind = "Customer", typeId = new[] { otherType }, status = inForce });
+        var estimate = await room.EstimateAsync(narrow);
+        var export = await room.CreateAsync(narrow);
+        Assert.Equal("Ready", export.Status);
+        Assert.Equal((1, 1, 5L), (estimate.ContractCount, estimate.DocumentCount, estimate.SizeBytes));
+        Assert.Equal((1, 1), (export.ContractCount, export.DocumentCount));
+
+        await Assert.ThrowsAsync<InputValidationException>(() => room.EstimateAsync(Input(new { counterpartyKind = "Nonsense" })));
+        await Assert.ThrowsAsync<ForbiddenException>(() => world.As(world.Cfo).DataRoom.EstimateAsync(Input(new { })));
+    }
+
     // ---------- approvals ----------
 
     [Fact]

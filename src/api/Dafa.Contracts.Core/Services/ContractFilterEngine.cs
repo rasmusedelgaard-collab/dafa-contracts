@@ -168,6 +168,18 @@ public class ContractFilterEngine
             var ids = await _db.ContractTypes.AsNoTracking().Where(t => sides.Contains(t.Side)).Select(t => t.Id).ToListAsync(cancellationToken);
             query = query.Where(c => ids.Contains(c.TypeId));
         }
+        if (filter.CounterpartyKinds.Count > 0)
+        {
+            // December 2026: a record that is both customer and supplier counts as either (as in Settings).
+            // A contract without a counterparty record has no kind and never matches.
+            var kinds = filter.CounterpartyKinds.ToList();
+            if ((kinds.Contains(CounterpartyKind.Customer) || kinds.Contains(CounterpartyKind.Supplier)) && !kinds.Contains(CounterpartyKind.CustomerAndSupplier))
+            {
+                kinds.Add(CounterpartyKind.CustomerAndSupplier);
+            }
+            var suppliers = _db.Suppliers.AsNoTracking();
+            query = query.Where(c => suppliers.Any(s => s.Id == c.SupplierId && kinds.Contains(s.Kind)));
+        }
         if (filter.CounterpartyIds.Count > 0)
         {
             var ids = filter.CounterpartyIds.Distinct().ToList();

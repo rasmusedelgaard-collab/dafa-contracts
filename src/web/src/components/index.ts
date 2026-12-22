@@ -8,6 +8,7 @@ export { Icon } from './Icon';
 export type { IconName } from './Icon';
 export { Modal } from './Modal';
 export { NoticePill, Pill, StatusDot, StatusPill } from './Pill';
+export { ScopePicker } from './ScopePicker';
 export { Segmented } from './Segmented';
 export { Skeleton, SkeletonRows } from './Skeleton';
 export { Table } from './Table';
