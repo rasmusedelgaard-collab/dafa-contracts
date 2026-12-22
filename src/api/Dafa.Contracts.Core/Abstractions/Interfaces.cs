@@ -218,6 +218,9 @@ public sealed class FieldSuggestion
     public string Field { get; set; } = "";
     public string Value { get; set; } = "";
     public double Confidence { get; set; }
+    /// <summary>December 2026: what the user should check, e.g. a date that can be read two ways.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; set; }
 }
 
 public sealed class Deviation

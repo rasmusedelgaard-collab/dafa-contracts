@@ -5,8 +5,8 @@ namespace Dafa.Contracts.Core.Services;
 
 /// <summary>
 /// December 2026 (multi-document upload): suggests whether a file is a main contract, an appendix,
-/// an amendment or something else, from its file name and the start of its text. Danish and
-/// English keywords. Used by the test-mode analyzer and as the fallback of the Azure OpenAI analyzer.
+/// an amendment or something else, from its file name and the start of its text. Keywords in
+/// English, Danish, German, Swedish, Norwegian, Polish and Italian. Used by the test-mode analyzer and as the fallback of the Azure OpenAI analyzer.
 /// Only a suggestion: the user confirms every role before anything is saved.
 /// </summary>
 public static class DocumentRoleDetector
@@ -15,16 +15,20 @@ public static class DocumentRoleDetector
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(1);
 
     // "Appendix 2", "Bilag B", "Schedule 3", "Annex 1", "Exhibit A", "Underbilag 2.1".
-    private const string AppendixWords = @"(?:under)?bilag|appendix|annex|schedule|exhibit|attachment";
+    private const string AppendixWords = @"bilaga|(?:under)?bilag|appendix|annex|schedule|exhibit|attachment|anlage|anhang|bilaga|vedlegg|załącznik|zalacznik|allegato|annesso";
     // "Amendment 1", "Addendum No. 2", "Tillæg 3", "Allonge 1", "Side letter", "Change order".
-    private const string AmendmentWords = @"amendment|addendum|tillæg|tillaeg|allonge|side\s+letter|change\s+order|ændringsaftale|aendringsaftale|supplement";
-    private const string NumberPart = @"(?:\s*(?:no\.?|nr\.?|number|#)?\s*([0-9]{1,3}(?:\.[0-9]{1,2})?|[A-Z](?![a-z])))?";
+    private const string AmendmentWords = @"amendment|addendum|tillæg|tillaeg|allonge|side\s+letter|change\s+order|ændringsaftale|aendringsaftale|supplement|" +
+        @"nachtrag|änderungsvereinbarung|ergänzungsvereinbarung|tilläggsavtal|tillägg|ändringsavtal|tillegg|endringsavtale|aneks|atto\s+(?:integrativo|modificativo)|modifica";
+    private const string NumberPart = @"(?:\s*(?:no\.?|nr\.?|number|nummer|numer|n\.|n°|#)?\s*([0-9]{1,3}(?:\.[0-9]{1,2})?|[A-Z](?![a-z])))?";
     // "to the Master Supply Agreement dated ...", "til Rammeaftale om levering ...".
-    private const string ParentPart = @"\s*(?:to|til|of|for|af|vedr\.?|vedrørende|under)\s+(?:the\s+|den\s+|det\s+)?(.{4,120}?)(?:\s+dated|\s+dateret|\s+af\s+\d|\s+of\s+\d|\s+between|\s+mellem|\s*[,.;:(\n]|$)";
+    private const string ParentPart =
+        @"\s*(?:to|til|of|for|af|vedr\.?|vedrørende|under|zu[mr]?|zur|till|do|al|alla|allo|del|della|dello)\s+(?:the\s+|den\s+|det\s+|dem\s+|der\s+|des\s+|il\s+|la\s+|lo\s+|l')?(.{4,120}?)" +
+        @"(?:\s+dated|\s+dateret|\s+vom|\s+daterat|\s+datert|\s+z\s+dnia|\s+del\s+\d|\s+af\s+\d|\s+of\s+\d|\s+between|\s+mellem|\s+zwischen|\s+mellan|\s+mellom|\s+między|\s+pomiędzy|\s+tra\s|\s*[,.;:(\n]|$)";
 
     private static readonly string[] OtherWords =
     {
-        "approval log", "godkendelseslog", "invoice", "faktura", "purchase order", "indkøbsordre", "price list", "prisliste"
+        "approval log", "godkendelseslog", "invoice", "faktura", "purchase order", "indkøbsordre", "price list", "prisliste",
+        "rechnung", "bestellung", "preisliste", "inköpsorder", "prislista", "innkjøpsordre", "zamówienie", "cennik", "fattura", "ordine d'acquisto", "listino prezzi"
     };
 
     public static DocumentRoleSuggestion Detect(string? text, string fileName)
@@ -58,7 +62,7 @@ public static class DocumentRoleDetector
         }
 
         // 3. Nothing says appendix or amendment: most likely a main contract, but not certain.
-        var looksLikeContract = Regex.IsMatch(head, @"\b(agreement|contract|aftale|kontrakt|lease|lejekontrakt|nda|fortrolighed)\b", Flags, Timeout);
+        var looksLikeContract = Regex.IsMatch(head, @"(?<!\p{L})\p{L}*?(?:agreement|contract|aftale|kontrakt|lease|nda|fortrolighed|vertrag|vereinbarung|avtal|avtale|umowa|umowy|contratto|accordo)(?!\p{L})", Flags, Timeout);
         return new DocumentRoleSuggestion
         {
             Kind = "Main",

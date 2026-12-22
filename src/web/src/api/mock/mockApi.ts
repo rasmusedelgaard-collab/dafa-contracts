@@ -956,7 +956,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       ...(supplier ? [s('counterpartyName', supplier.name, named ? 0.93 : 0.58)] : []),
       ...(type ? [s('typeId', type.id, 0.81)] : []),
       ...(entity ? [s('entityId', entity.id, 0.88)] : []),
-      s('startDate', start, 0.9),
+      // Like the API: a date written as 03/04/2026 can be read two ways and comes with a note.
+      /\b\d{2}-\d{2}-\d{4}\b/.test(base)
+        ? { field: 'startDate', value: start, confidence: 0.3, note: `Check this date: it can be read as day/month or month/day.` }
+        : s('startDate', start, 0.9),
       s('endDate', end, 0.86),
       s('noticePeriodDays', String(notice), 0.83),
       s('autoRenew', String(renews), 0.79),

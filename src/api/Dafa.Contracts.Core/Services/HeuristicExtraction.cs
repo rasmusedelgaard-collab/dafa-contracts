@@ -14,35 +14,12 @@ public static class HeuristicExtraction
     private const RegexOptions RegexFlags = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
 
-    private const string DatePattern =
-        @"(\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2}(?:st|nd|rd|th)?\.?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4})";
-
-    private static readonly string[] DateFormats =
-    {
-        "yyyy-MM-dd", "d.M.yyyy", "dd.MM.yyyy", "d/M/yyyy", "dd/MM/yyyy",
-        "d MMMM yyyy", "MMMM d yyyy", "MMMM d, yyyy"
-    };
-
-    private static readonly Dictionary<string, int> NumberWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["one"] = 1, ["two"] = 2, ["three"] = 3, ["four"] = 4, ["five"] = 5, ["six"] = 6, ["seven"] = 7,
-        ["eight"] = 8, ["nine"] = 9, ["ten"] = 10, ["eleven"] = 11, ["twelve"] = 12, ["eighteen"] = 18,
-        ["twenty-four"] = 24, ["twenty four"] = 24, ["thirty"] = 30, ["thirty-six"] = 36, ["sixty"] = 60, ["ninety"] = 90
-    };
-
-    private const string NumberPattern =
-        @"(\d{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|eighteen|twenty[- ]four|thirty[- ]six|thirty|sixty|ninety)";
-
-    private static readonly (string Keyword, string Law)[] Laws =
-    {
-        ("Denmark", "Danish law"), ("Danish", "Danish law"), ("Sweden", "Swedish law"), ("Swedish", "Swedish law"),
-        ("Germany", "German law"), ("German", "German law"), ("England", "English law"), ("English", "English law"),
-        ("Poland", "Polish law"), ("Polish", "Polish law"), ("Italy", "Italian law"), ("Italian", "Italian law"),
-        ("People's Republic of China", "Chinese law"), ("Chinese", "Chinese law"), ("PRC", "Chinese law"),
-        ("New York", "New York law"), ("Delaware", "Delaware law"), ("Norway", "Norwegian law"), ("Norwegian", "Norwegian law"),
-        ("Netherlands", "Dutch law"), ("Dutch", "Dutch law"), ("Switzerland", "Swiss law"), ("Swiss", "Swiss law")
-    };
-
+    /// <summary>
+    /// Reads the fields of a contract from its text. December 2026: in English, Danish, German, Swedish,
+    /// Norwegian, Polish and Italian, with dates, amounts and currencies in their local formats; the
+    /// words are in <see cref="ContractLexicon"/>. A date that can be read two ways (03/04/2026) is
+    /// suggested with a note asking the user to check it.
+    /// </summary>
     public static ContractAnalysis Analyze(string? rawText, string fileName, int pages)
     {
         var analysis = new ContractAnalysis { Pages = pages };
@@ -52,6 +29,7 @@ public static class HeuristicExtraction
             analysis.Summary = "No readable text was found in the file. If it is a scanned document, enter the fields manually.";
             return analysis;
         }
+        var language = ContractLexicon.DetectLanguage(text);
 
         var title = FindTitle(text, fileName);
         Suggest(analysis, "title", title, 0.5);
@@ -60,58 +38,80 @@ public static class HeuristicExtraction
         var counterparty = analysis.Parties.FirstOrDefault(p => !IsOwnName(p, null));
         Suggest(analysis, "counterpartyName", counterparty, 0.6);
 
-        var startDate = FindDate(text, @"(?:effective\s+date|effective\s+as\s+of|effective\s+from|commenc\w+\s+on|enters?\s+into\s+force\s+on|with\s+effect\s+from|dated|made\s+on)\D{0,40}?" + DatePattern);
-        Suggest(analysis, "startDate", FormatDate(startDate), 0.6);
+        var start = FindDate(text, ContractLexicon.StartWords) ?? FindDate(text, ContractLexicon.SignedWords);
+        SuggestDate(analysis, "startDate", start, 0.6);
+        var startDate = start?.Date;
 
-        var endDate = FindDate(text, @"(?:expir\w+\s+on|terminat\w+\s+on|remain\w*\s+in\s+(?:force|effect)\s+until|until|ends?\s+on|end\s+date)\D{0,30}?" + DatePattern);
-        int? termMonths = FindPeriodMonths(text, @"(?:initial\s+)?(?:term|period)\s+of\s+" + NumberPattern + @"\s*(?:\(\d+\)\s*)?(year|month)s?");
+        var end = FindDate(text, ContractLexicon.EndWords);
+        DateOnly? endDate = end?.Date;
+        var termMonths = FindPeriodMonths(text, ContractLexicon.TermPattern);
         if (endDate is null && startDate is not null && termMonths is not null)
         {
             endDate = startDate.Value.AddMonths(termMonths.Value).AddDays(-1);
+            end = new ContractLexicon.DateRead(endDate.Value, null, "");
         }
-        if (endDate is not null && (startDate is null || endDate.Value > startDate.Value))
+        if (end is not null && endDate is not null && (startDate is null || endDate.Value > startDate.Value))
         {
-            Suggest(analysis, "endDate", FormatDate(endDate), 0.55);
+            SuggestDate(analysis, "endDate", end, 0.55);
+        }
+        else
+        {
+            endDate = null;
         }
 
         var noticeDays = FindNoticeDays(text);
         Suggest(analysis, "noticePeriodDays", noticeDays?.ToString(CultureInfo.InvariantCulture), 0.65);
 
-        var autoRenew = Regex.IsMatch(text, @"automatic(?:ally)?\s+(?:be\s+)?renew|auto[- ]?renew|renew(?:s|ed)?\s+automatically|tacit(?:ly)?\s+renew|successive\s+(?:periods?|terms?)|shall\s+be\s+extended\s+automatically", RegexFlags, RegexTimeout);
+        var autoRenew = FindAutoRenew(text);
         Suggest(analysis, "autoRenew", autoRenew ? "true" : "false", autoRenew ? 0.75 : 0.4);
         int? renewalMonths = null;
         if (autoRenew)
         {
-            renewalMonths = FindPeriodMonths(text, @"(?:successive|additional|further|renewal|subsequent)\s+(?:periods?|terms?)\s+of\s+" + NumberPattern + @"\s*(?:\(\d+\)\s*)?(year|month)s?")
-                ?? FindPeriodMonths(text, @"renew\w*\s+(?:automatically\s+)?for\s+(?:successive\s+|additional\s+|further\s+)?(?:periods?\s+of\s+|terms?\s+of\s+)?" + NumberPattern + @"\s*(?:\(\d+\)\s*)?(year|month)s?");
+            renewalMonths = ContractLexicon.RenewalPatterns.Select(p => FindPeriodMonths(text, p)).FirstOrDefault(m => m is not null);
             Suggest(analysis, "renewalMonths", renewalMonths?.ToString(CultureInfo.InvariantCulture), 0.6);
         }
 
         var law = FindGoverningLaw(text);
         Suggest(analysis, "governingLaw", law, 0.7);
 
-        var liabilityCap = FindFirst(text, @"liabilit\w+[^.]{0,200}?(?:shall\s+not\s+exceed|limited\s+to|capped\s+at|not\s+exceed)\s+([^.;]{3,140})");
+        var liabilityCap = FindFirst(text,
+            "(?:" + ContractLexicon.LiabilityWords + @")[^.]{0,200}?(?:" + ContractLexicon.LimitWords + @")\s+((?:[^.;\n]|\n(?!\s*\n)|(?<=\d)\.(?=\d)|(?<=\b(?:pr|kr|ca|inkl|ekskl|excl|incl|nr|bzw|ggf|zł|r|tys|mln|mio|zzgl|ca|ok|ecc))\.){3,140})");
+        if (liabilityCap is not null)
+        {
+            liabilityCap = Regex.Replace(liabilityCap, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
+        }
         Suggest(analysis, "liabilityCap", liabilityCap, 0.55);
         int? capMonths = null;
         if (liabilityCap is not null)
         {
-            capMonths = FindPeriodMonths(liabilityCap, NumberPattern + @"\s*(?:\(\d+\)\s*)?(year|month)s?");
+            capMonths = FindPeriodMonths(liabilityCap, ContractLexicon.PeriodPattern);
         }
 
-        var changeOfControl = Regex.IsMatch(text, @"change\s+of\s+control|change\s+in\s+control", RegexFlags, RegexTimeout);
+        var changeOfControl = Matches(text, ContractLexicon.ChangeOfControlPattern);
         Suggest(analysis, "changeOfControl", changeOfControl ? "true" : "false", changeOfControl ? 0.8 : 0.45);
 
-        var paymentDays = FindFirst(text, @"(?:within\s+|net\s+)(\d{1,3})\s*(?:\(\w+\)\s*)?days?(?:\s+(?:net|from|after|of)\b)?[^.]{0,40}?invoice")
-            ?? FindFirst(text, @"net\s+(\d{1,3})\s+days");
-        Suggest(analysis, "paymentTerms", paymentDays is null ? null : "Net " + paymentDays + " days", 0.55);
+        Suggest(analysis, "paymentTerms", FindPaymentTerms(text), 0.55);
 
-        var currency = FindFirst(text, @"\b(DKK|EUR|USD|SEK|NOK|GBP|PLN|CNY)\b");
-        Suggest(analysis, "currency", currency?.ToUpperInvariant(), 0.5);
+        var (annual, total) = FindValues(text, language);
+        if (annual is not null)
+        {
+            Suggest(analysis, "annualValue", FormatAmount(annual.Value.Value), 0.5);
+        }
+        if (total is not null)
+        {
+            Suggest(analysis, "totalValue", FormatAmount(total.Value.Value), 0.5);
+        }
+        var currency = annual?.Currency ?? total?.Currency
+            ?? FindFirst(text, @"\b(" + ContractLexicon.CurrencyCodes + @")\b")?.ToUpperInvariant()
+            ?? ContractLexicon.CurrencyCode(FindFirst(text, @"\d\s*(" + ContractLexicon.CurrencySymbols + @")(?!\p{L})"), language)
+            ?? ContractLexicon.CurrencyCode(FindFirst(text, @"(?<!\p{L})(" + ContractLexicon.CurrencySymbols + @")\s*\d"), language);
+        Suggest(analysis, "currency", currency, 0.5);
 
         // Price adjustment
         string? priceAdjustment = null;
-        var fixedIncrease = FindFirst(text, @"(?:prices?|fees?|rates?|charges?)[^.]{0,120}?(?:increase\w*|adjust\w*|rais\w*)[^.]{0,60}?(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|per\s*cent|percent)");
-        var indexLinked = Regex.IsMatch(text, @"(?:consumer\s+price\s+index|net\s+price\s+index|\bCPI\b|\bHICP\b|index[- ]linked|adjust\w*[^.]{0,60}?\bindex\b|\bindex\w*\s+(?:regulat|adjust))", RegexFlags, RegexTimeout);
+        var fixedIncrease = FindFirst(text,
+            "(?:" + ContractLexicon.PriceWords + @")[^.]{0,120}?(?:" + ContractLexicon.IncreaseWords + @")[^.]{0,60}?(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:" + ContractLexicon.PercentWords + ")");
+        var indexLinked = Matches(text, ContractLexicon.IndexPattern);
         if (indexLinked)
         {
             priceAdjustment = "Index-linked";
@@ -122,8 +122,7 @@ public static class HeuristicExtraction
         }
         Suggest(analysis, "priceAdjustment", priceAdjustment, 0.5);
 
-        var exclusive = Regex.IsMatch(text, @"\bexclusiv(?:e|ity)\b", RegexFlags, RegexTimeout)
-            && !Regex.IsMatch(text, @"non[- ]exclusive", RegexFlags, RegexTimeout);
+        var exclusive = Matches(text, ContractLexicon.ExclusivityPattern) && !Matches(text, ContractLexicon.NonExclusivePattern);
         if (exclusive)
         {
             Suggest(analysis, "exclusivity", "Exclusivity clause found", 0.5);
@@ -133,6 +132,7 @@ public static class HeuristicExtraction
         analysis.Summary = BuildSummary(title, counterparty, startDate, endDate, noticeDays, autoRenew, renewalMonths, law, changeOfControl);
         return analysis;
     }
+
 
     /// <summary>Deviations from the DAFA standard position (placeholder standard until Legal confirms it).</summary>
     public static List<Deviation> FindDeviations(
@@ -201,11 +201,11 @@ public static class HeuristicExtraction
         return cleaned.Length > 400000 ? cleaned.Substring(0, 400000) : cleaned.Trim();
     }
 
-    private static void Suggest(ContractAnalysis analysis, string field, string? value, double confidence)
+    private static void Suggest(ContractAnalysis analysis, string field, string? value, double confidence, string? note = null)
     {
         if (!string.IsNullOrWhiteSpace(value))
         {
-            analysis.Suggestions.Add(new FieldSuggestion { Field = field, Value = value.Trim(), Confidence = confidence });
+            analysis.Suggestions.Add(new FieldSuggestion { Field = field, Value = value.Trim(), Confidence = confidence, Note = note });
         }
     }
 
@@ -226,99 +226,123 @@ public static class HeuristicExtraction
         return null;
     }
 
-    private static DateOnly? FindDate(string text, string pattern)
+
+    private static bool Matches(string text, string pattern)
     {
-        return ParseDate(FindFirst(text, pattern));
+        try
+        {
+            return Regex.IsMatch(text, pattern, RegexFlags, RegexTimeout);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
     }
 
-    public static DateOnly? ParseDate(string? value)
+    /// <summary>The first date after one of <paramref name="words"/> ("træder i kraft den 1. april 2025").</summary>
+    private static ContractLexicon.DateRead? FindDate(string text, string words)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        try
         {
-            return null;
+            foreach (Match match in Regex.Matches(text, @"(?:" + words + @")\D{0,40}?" + ContractLexicon.DatePattern, RegexFlags, RegexTimeout))
+            {
+                var date = ContractLexicon.ParseDate(match.Groups["date"].Value);
+                if (date is not null)
+                {
+                    return date;
+                }
+            }
         }
-        var cleaned = Regex.Replace(value.Trim(), @"(?<=\d)(st|nd|rd|th)\b", "", RegexFlags, RegexTimeout);
-        cleaned = cleaned.Replace(". ", " ");
-        cleaned = Regex.Replace(cleaned, @"\s+", " ", RegexOptions.None, RegexTimeout);
-        if (DateOnly.TryParseExact(cleaned, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var date)
-            && date.Year >= 1990 && date.Year <= 2100)
+        catch (RegexMatchTimeoutException)
         {
-            return date;
         }
         return null;
     }
 
-    private static string? FormatDate(DateOnly? date) =>
-        date is null ? null : date.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    public static DateOnly? ParseDate(string? value) => ContractLexicon.ParseDate(value)?.Date;
 
-    public static int? ParseNumber(string? value)
+    public static int? ParseNumber(string? value) => ContractLexicon.ParseNumber(value);
+
+    private static void SuggestDate(ContractAnalysis analysis, string field, ContractLexicon.DateRead? date, double confidence)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        if (date is null)
         {
-            return null;
+            return;
         }
-        var cleaned = value.Trim();
-        if (int.TryParse(cleaned, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+        string? note = null;
+        if (date.Alternative is not null)
         {
-            return number;
+            var culture = CultureInfo.InvariantCulture;
+            note = "Check this date: \u201C" + date.Text + "\u201D can mean " + date.Date.ToString("d MMMM yyyy", culture)
+                + " or " + date.Alternative.Value.ToString("d MMMM yyyy", culture) + ".";
+            confidence = 0.3;
         }
-        return NumberWords.TryGetValue(cleaned, out var word) ? word : (int?)null;
+        Suggest(analysis, field, FormatDate(date.Date), confidence, note);
     }
 
-    /// <summary>Matches "N year(s)/month(s)" with the number in group 1 and the unit in group 2.</summary>
+    private static string FormatDate(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>"N years/months" in any language: group 1 the number, group 2 the unit. Months, or null.</summary>
     private static int? FindPeriodMonths(string text, string pattern)
     {
         try
         {
-            var match = Regex.Match(text, pattern, RegexFlags | RegexOptions.Singleline, RegexTimeout);
-            if (!match.Success || match.Groups.Count < 3)
+            foreach (Match match in Regex.Matches(text, pattern, RegexFlags | RegexOptions.Singleline, RegexTimeout))
             {
-                return null;
+                var number = ContractLexicon.ParseNumber(match.Groups[1].Value);
+                var perUnit = ContractLexicon.MonthsPerUnit(match.Groups[2].Value);
+                if (number is > 0 && perUnit is not null)
+                {
+                    return number.Value * perUnit.Value;
+                }
             }
-            var number = ParseNumber(match.Groups[1].Value);
-            if (number is null || number.Value <= 0)
-            {
-                return null;
-            }
-            var unit = match.Groups[2].Value.ToLowerInvariant();
-            return unit.StartsWith("year", StringComparison.Ordinal) ? number.Value * 12 : number.Value;
         }
         catch (RegexMatchTimeoutException)
         {
-            return null;
         }
+        return null;
     }
 
+    private const string TerminationWords = @"terminat|opsig|ophør|kündig|uppsäg|oppsig|wypowied|rozwiąz|recess|disdett|cancel|sagt\s+op|siges\s+op|sägas\s+upp|sies\s+opp";
+    private const string CureWords = @"(?:within|inden\s+for|indenfor|innen|inom|innerhalb(?:\s+von)?|binnen|w\s+ciągu|w\s+terminie|entro)\s*$";
+
+    /// <summary>
+    /// The notice period in days: "6 months' notice", "3 måneders varsel", "Kündigungsfrist von drei
+    /// Monaten", "3-miesięcznego okresu wypowiedzenia", "preavviso di 3 mesi". A period in a sentence
+    /// about termination wins; "within 30 days of notice" (a cure period) does not count.
+    /// </summary>
     private static int? FindNoticeDays(string text)
     {
         try
         {
-            var match = Regex.Match(
-                text,
-                NumberPattern + @"\s*(?:\(\d+\)\s*)?(day|month|year)s?'?\s*(?:prior\s+|advance\s+)?(?:written\s+)?notice",
-                RegexFlags | RegexOptions.Singleline,
-                RegexTimeout);
-            if (!match.Success)
+            var hits = new List<(int Index, int Days, bool Termination)>();
+            var patterns = new[]
             {
-                match = Regex.Match(
-                    text,
-                    @"notice\s+(?:period\s+)?of\s+(?:at\s+least\s+|not\s+less\s+than\s+)?" + NumberPattern + @"\s*(?:\(\d+\)\s*)?(day|month|year)s?",
-                    RegexFlags | RegexOptions.Singleline,
-                    RegexTimeout);
-            }
-            if (!match.Success)
+                ContractLexicon.PeriodPattern + @"[^.\n]{0,40}?(?:" + ContractLexicon.NoticeWords + ")",
+                @"(?:" + ContractLexicon.NoticeWords + @")[^.\n]{0,60}?" + ContractLexicon.PeriodPattern
+            };
+            foreach (var pattern in patterns)
             {
-                return null;
+                foreach (Match match in Regex.Matches(text, pattern, RegexFlags, RegexTimeout))
+                {
+                    var number = ContractLexicon.ParseNumber(match.Groups[1].Value);
+                    if (number is null or <= 0)
+                    {
+                        continue;
+                    }
+                    var numberAt = match.Groups[1].Index;
+                    var before = text.Substring(Math.Max(0, numberAt - 25), numberAt - Math.Max(0, numberAt - 25));
+                    if (Regex.IsMatch(before, CureWords, RegexFlags, RegexTimeout))
+                    {
+                        continue;
+                    }
+                    var from = Math.Max(0, match.Index - 120);
+                    var around = text.Substring(from, Math.Min(text.Length, match.Index + match.Length + 60) - from);
+                    hits.Add((match.Index, number.Value * ContractLexicon.DaysPerUnit(match.Groups[2].Value), Regex.IsMatch(around, TerminationWords, RegexFlags, RegexTimeout)));
+                }
             }
-            var number = ParseNumber(match.Groups[1].Value);
-            if (number is null || number.Value <= 0)
-            {
-                return null;
-            }
-            var unit = match.Groups[2].Value.ToLowerInvariant();
-            if (unit.StartsWith("month", StringComparison.Ordinal)) return number.Value * 30;
-            if (unit.StartsWith("year", StringComparison.Ordinal)) return number.Value * 365;
-            return number.Value;
+            var best = hits.OrderBy(h => h.Termination ? 0 : 1).ThenBy(h => h.Index).FirstOrDefault();
+            return hits.Count == 0 ? null : best.Days;
         }
         catch (RegexMatchTimeoutException)
         {
@@ -326,44 +350,165 @@ public static class HeuristicExtraction
         }
     }
 
+    /// <summary>Automatic renewal; "forlænges ikke automatisk" or "does not renew automatically" is no.</summary>
+    private static bool FindAutoRenew(string text)
+    {
+        try
+        {
+            foreach (var pattern in ContractLexicon.AutoRenewPatterns)
+            {
+                foreach (Match match in Regex.Matches(text, pattern, RegexFlags, RegexTimeout))
+                {
+                    var from = Math.Max(0, match.Index - 25);
+                    var window = text.Substring(from, match.Index + match.Length - from);
+                    if (!Regex.IsMatch(window, ContractLexicon.Negation, RegexFlags, RegexTimeout))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+        }
+        return false;
+    }
+
     private static string? FindGoverningLaw(string text)
     {
-        var clause = FindFirst(text, @"(governed\s+by[^.]{0,160}|governing\s+law[^.]{0,160}|subject\s+to\s+the\s+laws?\s+of[^.]{0,80}|construed\s+in\s+accordance\s+with[^.]{0,120})");
-        if (clause is null)
+        try
+        {
+            var best = ContractLexicon.LawPhrases
+                .Select(l => (Match: Regex.Match(text, l.Pattern, RegexFlags, RegexTimeout), l.Law))
+                .Where(x => x.Match.Success)
+                .OrderBy(x => x.Match.Index)
+                .FirstOrDefault();
+            if (best.Law is not null)
+            {
+                return best.Law;
+            }
+        }
+        catch (RegexMatchTimeoutException)
         {
             return null;
         }
-        foreach (var (keyword, law) in Laws)
-        {
-            if (clause.Contains(keyword, StringComparison.OrdinalIgnoreCase))
-            {
-                return law;
-            }
-        }
-        var country = FindFirst(clause, @"laws?\s+of\s+(?:the\s+)?([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,3})");
+        var clause = FindFirst(text, @"(governed\s+by[^.]{0,160}|governing\s+law[^.]{0,160}|subject\s+to\s+the\s+laws?\s+of[^.]{0,80}|construed\s+in\s+accordance\s+with[^.]{0,120})");
+        var country = clause is null ? null : FindFirst(clause, @"laws?\s+of\s+(?:the\s+)?([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,3})");
         return country is null ? null : "Law of " + country;
     }
 
     /// <summary>
-    /// December 2026: the party lines of a contract laid out as "Supplier: Nordlys Data ApS, ..." or
-    /// "Kunde: Vestkyst Byg A/S, ...". The label must start the line; the name ends at a comma, a
-    /// bracket or "CVR".
+    /// Payment terms: "30 days net", "netto 30 dage", "løbende måned + 30 dage", "30 Tage netto",
+    /// "w terminie 30 dni od daty doręczenia faktury", "30 giorni data fattura".
     /// </summary>
-    private const string PartyLabels =
-        @"supplier|customer|vendor|buyer|seller|purchaser|contractor|client|service\s+provider|provider|licensor|licensee|landlord|tenant|lessor|lessee|consultant|distributor|party\s+[a-d1-4]|" +
-        @"kunde|køber|leverandør|sælger|udlejer|lejer|leasinggiver|leasingtager|rådgiver|konsulent|entreprenør|bygherre|forhandler|licensgiver|licenstager|part\s+[a-d1-4]";
+    private static string? FindPaymentTerms(string text)
+    {
+        var current = FindFirst(text, @"(?:" + ContractLexicon.CurrentMonthWords + @")\s*\+\s*(\d{1,3})\s*(?:" + ContractLexicon.DayUnit + @")\b");
+        if (current is not null)
+        {
+            return "Current month + " + current + " days";
+        }
+        var days = FindFirst(text, @"(?:" + ContractLexicon.WithinWords + @")\s+(\d{1,3})\s*(?:\(\w+\)\s*)?(?:" + ContractLexicon.DayUnit + @")\b[^.]{0,60}?(?:" + ContractLexicon.InvoiceWords + ")")
+            ?? FindFirst(text, @"\b(?:" + ContractLexicon.NetWords + @")\s*(\d{1,3})\s*(?:" + ContractLexicon.DayUnit + @")\b")
+            ?? FindFirst(text, @"\b(\d{1,3})\s*(?:" + ContractLexicon.DayUnit + @")\s+(?:" + ContractLexicon.NetWords + @")\b")
+            ?? FindFirst(text, @"\b(\d{1,3})\s*(?:" + ContractLexicon.DayUnit + @")\s+(?:from|after|efter|nach|ab|från|etter|fra|od|dalla|data)\b[^.]{0,40}?(?:" + ContractLexicon.InvoiceWords + ")");
+        return days is null ? null : "Net " + days + " days";
+    }
 
+    private readonly record struct Amount(decimal Value, string? Currency);
+
+    /// <summary>
+    /// The annual and the total contract value: the first amount with a currency whose sentence says
+    /// "annual" (årlig, jährlich, rocznie, annuo, ...) or "total" (samlet, Gesamt, łączna, complessivo, ...).
+    /// Liability caps, discounts, penalties and thresholds are skipped.
+    /// </summary>
+    private static (Amount? Annual, Amount? Total) FindValues(string text, string language)
+    {
+        Amount? annual = null;
+        Amount? total = null;
+        var scan = text.Length > 60000 ? text.Substring(0, 60000) : text;
+        try
+        {
+            foreach (Match match in Regex.Matches(scan, ContractLexicon.AmountPattern, RegexFlags, RegexTimeout))
+            {
+                var code = match.Groups["c1"].Success ? match.Groups["c1"].Value : match.Groups["c2"].Success ? match.Groups["c2"].Value : null;
+                if (code is null)
+                {
+                    continue;
+                }
+                var value = ContractLexicon.ParseAmount(match.Groups["n"].Value, match.Groups["x"].Success ? match.Groups["x"].Value : null);
+                if (value is null || value < 1000)
+                {
+                    continue;
+                }
+                var from = Math.Max(0, match.Index - 160);
+                var before = scan.Substring(from, match.Index - from);
+                var boundary = Regex.Matches(before, @"[.;!?]\s+(?=\p{Lu})|\n\s*\n", RegexOptions.None, RegexTimeout).LastOrDefault();
+                if (boundary is not null)
+                {
+                    before = before.Substring(boundary.Index + boundary.Length);
+                }
+                var afterEnd = Math.Min(scan.Length, match.Index + match.Length + 40);
+                var after = scan.Substring(match.Index + match.Length, afterEnd - match.Index - match.Length);
+                var cut = Regex.Match(after, @"[.;!?]\s+\p{Lu}|\n", RegexOptions.None, RegexTimeout);
+                if (cut.Success)
+                {
+                    after = after.Substring(0, cut.Index);
+                }
+                var near = before.Length > 60 ? before.Substring(before.Length - 60) : before;
+                if (Regex.IsMatch(near, ContractLexicon.NotValueWords, RegexFlags, RegexTimeout))
+                {
+                    continue;
+                }
+                var amount = new Amount(value.Value, ContractLexicon.CurrencyCode(code, language));
+                var annualAt = LastIndex(before, ContractLexicon.AnnualWords);
+                var totalAt = LastIndex(before, ContractLexicon.TotalWords);
+                var annualAfter = Regex.IsMatch(after, @"^\W{0,3}(?:" + ContractLexicon.AnnualWords + ")", RegexFlags, RegexTimeout);
+                if (annualAfter || (annualAt >= 0 && annualAt > totalAt))
+                {
+                    annual ??= amount;
+                }
+                else if (totalAt >= 0)
+                {
+                    total ??= amount;
+                }
+                if (annual is not null && total is not null)
+                {
+                    break;
+                }
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+        }
+        return (annual, total);
+    }
+
+    private static int LastIndex(string text, string pattern)
+    {
+        var last = Regex.Matches(text, pattern, RegexFlags, RegexTimeout).LastOrDefault();
+        return last is null ? -1 : last.Index;
+    }
+
+    private static string FormatAmount(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+    // ---------- parties ----------
+
+    /// <summary>
+    /// Every party the text names: the two names of a "between X and Y" sentence (in any language,
+    /// the group's own name last), then the names on party lines ("Supplier: Nordlys Data ApS, ...",
+    /// "Kunde: ...", "Auftragnehmer: ...", "Zamawiający: ...", "Fornitore: ...").
+    /// </summary>
     private static List<string> FindParties(string text)
     {
         var parties = new List<string>();
         var head = text.Length > 4000 ? text.Substring(0, 4000) : text;
         try
         {
-            var sentence = FindCounterpartySentence(head);
-            parties.AddRange(sentence);
+            parties.AddRange(FindCounterpartySentence(head));
             foreach (Match match in Regex.Matches(
                 head,
-                @"^[ \t]*(?:" + PartyLabels + @")[ \t]*:[ \t]*([^\n]{2,160})",
+                @"^[ \t]*(?:" + ContractLexicon.PartyLabels + @")[ \t]*:[ \t]*([^\n]{2,160})",
                 RegexFlags | RegexOptions.Multiline,
                 RegexTimeout))
             {
@@ -382,9 +527,73 @@ public static class HeuristicExtraction
 
     private static string? PartyName(string line)
     {
-        var cut = Regex.Split(line, @",|\(|;|\s+CVR\b|\s+reg\.|\s+org\.", RegexFlags, RegexTimeout)[0];
+        var cut = Regex.Split(line, @",|\(|;|\s+(?:" + ContractLexicon.NameEndWords + @")\b|\s+reg\.|\s+org\.", RegexFlags, RegexTimeout)[0];
         return Empty(CleanParty(cut));
     }
+
+    private static List<string> FindCounterpartySentence(string head)
+    {
+        var end = @"(?:\s*\(|,|\s+(?:" + ContractLexicon.NameEndWords + @")\b|\.(?=\s+\p{Lu}\p{Ll})|\.$|\n)";
+        foreach (var (between, and) in ContractLexicon.BetweenAnd)
+        {
+            var match = Regex.Match(
+                head,
+                @"\b" + between + @"[:\s]+(?:\(1\)\s*)?(.{2,120}?)" + end + @"[\s\S]{0,400}?\b" + and + @"\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)" + end,
+                RegexFlags,
+                RegexTimeout);
+            if (!match.Success)
+            {
+                continue;
+            }
+            // The second party first, as before, unless it is the group's own name.
+            var names = new[] { Empty(CleanParty(match.Groups[2].Value)), Empty(CleanParty(match.Groups[1].Value)) }
+                .Where(n => n is not null)
+                .Select(n => n!)
+                .ToList();
+            if (names.Count > 0)
+            {
+                return names.OrderBy(n => IsOwnName(n, null) ? 1 : 0).ToList();
+            }
+        }
+        return new List<string>();
+    }
+
+    // ---------- title ----------
+
+    private static string? FindTitle(string text, string fileName)
+    {
+        var lines = text.Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !Regex.IsMatch(l, ContractLexicon.BannerPattern, RegexFlags, RegexTimeout))
+            .ToList();
+        // A title line near the top: "IT Service and Support Agreement", "Leverance- og samarbejdsaftale",
+        // "Liefervertrag", "Umowa dostawy", "Contratto di fornitura".
+        var titleLine = lines.Take(8).FirstOrDefault(l =>
+            l.Length is >= 3 and <= 90
+            && !l.Contains(':')
+            && !l.EndsWith('.')
+            && l.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 10
+            && char.IsLetter(l[0])
+            && Regex.IsMatch(l, @"(?<!\p{L})\p{L}*?(?:" + ContractLexicon.TitleWords + @")(?!\p{L})", RegexFlags, RegexTimeout));
+        if (titleLine is not null)
+        {
+            return ToSentenceCase(titleLine);
+        }
+        var head = string.Join("\n", lines);
+        head = head.Length > 600 ? head.Substring(0, 600) : head;
+        var match = Regex.Match(head, @"\b((?:[A-Z][A-Za-z&\-]*\s+){0,5}(?:AGREEMENT|Agreement|CONTRACT|Contract|NDA|LEASE|Lease|ADDENDUM|Addendum))\b", RegexOptions.CultureInvariant, RegexTimeout);
+        if (match.Success)
+        {
+            var title = match.Groups[1].Value.Trim();
+            if (title.Length >= 3 && title.Length <= 90)
+            {
+                return ToSentenceCase(title);
+            }
+        }
+        var name = Path.GetFileNameWithoutExtension(fileName ?? "").Replace('_', ' ').Replace('-', ' ').Trim();
+        return name.Length == 0 ? null : name;
+    }
+
 
     /// <summary>
     /// True for a name of the group itself: anything with "DAFA" in it, or one of the legal entity
@@ -407,76 +616,17 @@ public static class HeuristicExtraction
     private static string NameKey(string value) =>
         Regex.Replace(value.ToLowerInvariant(), @"[^\p{L}\p{Nd}]+", " ", RegexOptions.None, RegexTimeout).Trim();
 
-    /// <summary>The two names of a "between X and Y" or "mellem X og Y" sentence, the group's own name last.</summary>
-    private static List<string> FindCounterpartySentence(string head)
-    {
-        var match = Regex.Match(
-            head,
-            @"between[:\s]+(?:\(1\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+hereinafter|\s+a\s+company)[\s\S]{0,400}?\band\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+hereinafter|\s+a\s+company|\.|\n)",
-            RegexFlags,
-            RegexTimeout);
-        if (!match.Success)
-        {
-            // December 2026: Danish contracts, "mellem DAFA A/S (...) og Nordisk Plast ApS (...)".
-            match = Regex.Match(
-                head,
-                @"mellem[:\s]+(?:\(1\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR)[\s\S]{0,400}?\bog\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR|\.|\n)",
-                RegexFlags,
-                RegexTimeout);
-        }
-        if (!match.Success)
-        {
-            return new List<string>();
-        }
-        // The second party first, as before, unless it is the group's own name.
-        var names = new[] { Empty(CleanParty(match.Groups[2].Value)), Empty(CleanParty(match.Groups[1].Value)) }
-            .Where(n => n is not null)
-            .Select(n => n!)
-            .ToList();
-        return names.OrderBy(n => IsOwnName(n, null) ? 1 : 0).ToList();
-    }
-
     private static string CleanParty(string value)
     {
         var cleaned = value.Replace("\n", " ").Trim().Trim(',', ';', ':', '"', '\'').Trim();
+        // "der Nordwerk GmbH", "the Supplier Ltd", "la Rossi S.r.l.": no leading article.
+        cleaned = Regex.Replace(cleaned, @"^(?:the|der|die|das|den|dem|des|il|la|lo|l'|i|la\s+società|la\s+ditta|firma|spółką|spółka)\s+", "", RegexFlags, RegexTimeout);
+        // OCR reads the Polish "Sp. z o.o." as "Sp. z 0.0.".
+        cleaned = Regex.Replace(cleaned, @"\bz\s*[o0]\.\s*[o0]\.", "z o.o.", RegexFlags, RegexTimeout);
         return cleaned.Length > 100 ? cleaned.Substring(0, 100).Trim() : cleaned;
     }
 
     private static string? Empty(string value) => value.Length < 2 ? null : value;
-
-    /// <summary>December 2026: banner lines such as "DRAFT", "CONFIDENTIAL" or "FICTIONAL TEST DOCUMENT - NOT A REAL CONTRACT".</summary>
-    private const string BannerPattern =
-        @"not\s+a\s+real|fictional|fiktiv|test\s*document|testdokument|ikke\s+en\s+rigtig|sample|eksempel|confidential|fortrolig|draft|udkast|page\s+\d|side\s+\d";
-
-    private static string? FindTitle(string text, string fileName)
-    {
-        var lines = text.Split('\n')
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0 && !Regex.IsMatch(l, BannerPattern, RegexFlags, RegexTimeout))
-            .ToList();
-        var head = string.Join("\n", lines);
-        head = head.Length > 600 ? head.Substring(0, 600) : head;
-        // A title line near the top: "IT Service and Support Agreement", "Leverance- og samarbejdsaftale", "Lejekontrakt".
-        var titleLine = lines.Take(8).FirstOrDefault(l =>
-            l.Length is >= 4 and <= 90
-            && (Regex.IsMatch(l, @"^\p{L}[\p{L}\s\-&/,]*?(?:aftale|kontrakt|overenskomst|tillæg|allonge)$", RegexFlags, RegexTimeout)
-                || Regex.IsMatch(l, @"^\p{Lu}[\p{L}\s\-&/,]*?\b(?:agreement|contract|lease|addendum|amendment)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout)));
-        if (titleLine is not null)
-        {
-            return ToSentenceCase(titleLine);
-        }
-        var match = Regex.Match(head, @"\b((?:[A-Z][A-Za-z&\-]*\s+){0,5}(?:AGREEMENT|Agreement|CONTRACT|Contract|NDA|LEASE|Lease|ADDENDUM|Addendum))\b", RegexOptions.CultureInvariant, RegexTimeout);
-        if (match.Success)
-        {
-            var title = match.Groups[1].Value.Trim();
-            if (title.Length >= 3 && title.Length <= 90)
-            {
-                return ToSentenceCase(title);
-            }
-        }
-        var name = Path.GetFileNameWithoutExtension(fileName ?? "").Replace('_', ' ').Replace('-', ' ').Trim();
-        return name.Length == 0 ? null : name;
-    }
 
     private static string ToSentenceCase(string value)
     {

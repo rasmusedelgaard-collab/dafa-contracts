@@ -11,11 +11,14 @@ namespace Dafa.Contracts.Infrastructure.Providers;
 /// No file or text leaves the server and there is no cost per page.
 ///
 /// A scanned PDF holds one picture per page. The largest picture of each page is handed to
-/// Tesseract (Danish and English); pages with real text keep that text. Bounded like the rest of
+/// Tesseract; pages with real text keep that text. December 2026: seven languages (English, Danish,
+/// German, Swedish, Norwegian, Polish, Italian). Reading with all seven at once is slow, so the first
+/// scanned page is read in English, the language is told from that text, and every page is then read
+/// with that language plus English. Bounded like the rest of
 /// the extraction: at most <see cref="MaxPages"/> pages are recognised, within the caller's time budget.
 ///
 /// Settings: Ocr:Enabled (default true), Ocr:TessdataPath (default the tessdata folder next to the app),
-/// Ocr:Languages (default "dan+eng"). When the engine cannot start on the server (missing native
+/// Ocr:Languages (default all seven: "eng+dan+deu+swe+nor+pol+ita"; a language without its file is skipped). When the engine cannot start on the server (missing native
 /// library, no language data), OCR switches itself off and scans get no text, as before.
 /// </summary>
 public static class OcrReader
@@ -31,7 +34,8 @@ public static class OcrReader
 
     private static readonly object Gate = new();
     private static bool _enabled = true;
-    private static string _languages = "dan+eng";
+    public const string DefaultLanguages = "eng+dan+deu+swe+nor+pol+ita";
+    private static string _languages = DefaultLanguages;
     private static string? _tessdataPath;
     private static bool _broken;
 
@@ -45,7 +49,7 @@ public static class OcrReader
         {
             _enabled = enabled;
             _tessdataPath = string.IsNullOrWhiteSpace(tessdataPath) ? null : tessdataPath;
-            _languages = string.IsNullOrWhiteSpace(languages) ? "dan+eng" : languages.Trim();
+            _languages = string.IsNullOrWhiteSpace(languages) ? DefaultLanguages : languages.Trim();
             _broken = false;
             LastError = null;
         }
@@ -62,11 +66,15 @@ public static class OcrReader
             {
                 return false;
             }
-            var path = TessdataPath;
-            return _languages.Split('+', StringSplitOptions.RemoveEmptyEntries)
-                .All(l => File.Exists(Path.Combine(path, l + ".traineddata")));
+            return Languages.Count > 0;
         }
     }
+
+    /// <summary>The configured languages that have their language data file.</summary>
+    public static IReadOnlyList<string> Languages =>
+        _languages.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(l => File.Exists(Path.Combine(TessdataPath, l + ".traineddata")))
+            .ToList();
 
     /// <summary>
     /// Recognises the text of the pages of <paramref name="document"/> that have no text of their own.
@@ -78,16 +86,15 @@ public static class OcrReader
         {
             return null;
         }
-        Engine engine;
-        try
+        var languages = Languages;
+        var chosen = languages.Count <= 2 ? string.Join("+", languages) : ChooseLanguages(document, languages, cancellationToken);
+        if (chosen is null)
         {
-            engine = new Engine(TessdataPath, _languages, EngineMode.Default);
+            return null;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        var engine = StartEngine(chosen);
+        if (engine is null)
         {
-            // DllNotFoundException, TypeInitializationException, bad language data: off until restart.
-            _broken = true;
-            LastError = ex.GetType().Name + ": " + (ex.InnerException?.Message ?? ex.Message);
             return null;
         }
 
@@ -134,8 +141,63 @@ public static class OcrReader
                     break;
                 }
             }
-            return new OcrResult(text.ToString(), pages, recognised, truncated);
+            return new OcrResult(text.ToString(), pages, recognised, truncated, chosen);
         }
+    }
+
+    private static Engine? StartEngine(string languages)
+    {
+        try
+        {
+            return new Engine(TessdataPath, languages, EngineMode.Default);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // DllNotFoundException, TypeInitializationException, bad language data: off until restart.
+            _broken = true;
+            LastError = ex.GetType().Name + ": " + (ex.InnerException?.Message ?? ex.Message);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Reads the first scanned page with one base language (English when it is installed), tells the
+    /// language of the document from that text and returns "language+English". Null when the engine cannot start.
+    /// </summary>
+    private static string? ChooseLanguages(PdfDocument document, IReadOnlyList<string> languages, CancellationToken cancellationToken)
+    {
+        var basis = languages.Contains("eng") ? "eng" : languages[0];
+        var image = document.GetPages()
+            .Where(p => string.Join(" ", p.GetWords().Select(w => w.Text)).Trim().Length == 0)
+            .Select(PageImage)
+            .FirstOrDefault(i => i is not null);
+        if (image is null)
+        {
+            return basis;
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        var engine = StartEngine(basis);
+        if (engine is null)
+        {
+            return null;
+        }
+        string sample;
+        using (engine)
+        {
+            try
+            {
+                using var pix = TesseractOCR.Pix.Image.LoadFromMemory(image);
+                using var result = engine.Process(pix);
+                sample = result.Text;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return basis;
+            }
+        }
+        var code = Dafa.Contracts.Core.Services.ContractLexicon.DetectLanguage(sample);
+        var tesseract = Dafa.Contracts.Core.Services.ContractLexicon.TesseractNames.TryGetValue(code, out var name) ? name : basis;
+        return tesseract == basis || !languages.Contains(tesseract) ? basis : tesseract + "+" + basis;
     }
 
     /// <summary>The bytes of the largest picture on the page, in a format Leptonica reads (PNG, JPEG, TIFF).</summary>
@@ -163,4 +225,5 @@ public static class OcrReader
     }
 }
 
-public sealed record OcrResult(string Text, int Pages, int RecognisedPages, bool Truncated);
+/// <summary>The recognised text; <see cref="Languages"/> the Tesseract languages used ("dan+eng").</summary>
+public sealed record OcrResult(string Text, int Pages, int RecognisedPages, bool Truncated, string Languages = "");

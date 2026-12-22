@@ -272,4 +272,20 @@ describe('New document', () => {
     expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All suggestions handled' })).toBeDisabled();
   });
+
+  it('marks a date that can be read two ways, and Accept all leaves it for the user to check', async () => {
+    const user = userEvent.setup();
+    renderApp('/contracts/new', USER.tho);
+    await screen.findByRole('heading', { name: 'New document' });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    await user.upload(input, new File([new Uint8Array(300_000)], 'Freight agreement ScanFreight 03-04-2026.pdf', { type: 'application/pdf' }));
+    expect(await screen.findByText('Check')).toBeInTheDocument();
+    expect(screen.getByText('Check this date: it can be read as day/month or month/day.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Accept all suggestions' }));
+    expect(screen.getByText('Check')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check the marked fields' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Accept suggestion for Start date' }));
+    expect(screen.queryByText('Check')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All suggestions handled' })).toBeDisabled();
+  });
 });

@@ -11,7 +11,7 @@ import { takeHandedOffFiles } from '../../lib/batchHandoff';
 import { errorMessage } from '../../lib/errors';
 import { fileExtension, formatFileSize, plural } from '../../lib/format';
 import { formatDate } from '../../lib/dates';
-import { applySuggestions } from '../../lib/suggestions';
+import { acceptAllLabel, applySuggestions, suggestionNotes } from '../../lib/suggestions';
 import { INTAKE_ACCEPT, intakeUploadError } from '../../lib/uploads';
 import { draftToInput, emptyDraft, hasErrors, validateDraft, type ContractDraft, type DraftErrors } from '../../lib/validation';
 
@@ -286,6 +286,9 @@ export function BatchUpload() {
     setState((s) => ({ ...s, groups: s.groups.map((g) => (g.id === active.id ? { ...g, draft, pending, reviewed: false } : g)) }));
     if (tried) setErrors(validateDraft(draft, pending, rules));
   };
+
+  const activeNotes = active ? suggestionNotes(mainOf(active)?.suggestions) : {};
+  const activeAcceptable = active ? active.pending.filter((f) => !activeNotes[f]) : [];
 
   const acceptActive = (fields: string[]) => {
     if (!active?.draft) return;
@@ -659,8 +662,8 @@ export function BatchUpload() {
                   <Button variant="secondary" size="md" onClick={() => setStage('sort')}>
                     Change files
                   </Button>
-                  <Button variant="tint" size="md" disabled={!active.draft || active.pending.length === 0} onClick={() => acceptActive(active.pending)}>
-                    {active.pending.length === 0 ? 'All suggestions handled' : 'Accept all suggestions'}
+                  <Button variant="tint" size="md" disabled={!active.draft || activeAcceptable.length === 0} onClick={() => acceptActive(activeAcceptable)}>
+                    {acceptAllLabel(active.pending.length, activeAcceptable.length)}
                   </Button>
                 </div>
               </Card>
@@ -671,7 +674,7 @@ export function BatchUpload() {
               ) : null}
               {active.draft ? (
                 <Card>
-                  <ContractForm key={active.id} applyTypeDefaults showTags draft={active.draft} errors={errors} onPatch={patchActive} suggestions={{ pending: new Set(active.pending), accepted: new Set(active.accepted), onAccept: (f) => acceptActive([f]) }} />
+                  <ContractForm key={active.id} applyTypeDefaults showTags draft={active.draft} errors={errors} onPatch={patchActive} suggestions={{ pending: new Set(active.pending), accepted: new Set(active.accepted), notes: activeNotes, onAccept: (f) => acceptActive([f]) }} />
                 </Card>
               ) : (
                 <Skeleton height={320} />

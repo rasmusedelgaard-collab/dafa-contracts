@@ -72,3 +72,17 @@ export function applySuggestions(draft: ContractDraft, suggestions: Suggestion[]
   if (fields.includes('endDate')) next.openEnded = false;
   return { draft: next, fields: [...new Set(fields)] };
 }
+
+/** December 2026: per field, what the reader asks the user to check (a date that can be read two ways). */
+export function suggestionNotes(suggestions: readonly Suggestion[] | undefined): Record<string, string> {
+  const notes: Record<string, string> = {};
+  for (const s of suggestions ?? []) if (s.note) notes[s.field] = s.note;
+  return notes;
+}
+
+/** "Accept all" leaves the fields with a note: the user checks those one by one. */
+export function acceptAllLabel(pending: number, acceptable: number): string {
+  if (pending === 0) return 'All suggestions handled';
+  if (acceptable === 0) return 'Check the marked fields';
+  return 'Accept all suggestions';
+}
