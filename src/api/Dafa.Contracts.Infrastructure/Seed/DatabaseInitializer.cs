@@ -66,6 +66,25 @@ public class DatabaseInitializer
             await SeedRelease4DemoAsync(cancellationToken);
             await SeedCustomerDemoAsync(cancellationToken);
         }
+        await BackfillDocumentVersionsAsync(cancellationToken);
+    }
+
+    /// <summary>December 2026: document identity for rows from before schema step 9 (and seeded rows). Logged, never fatal.</summary>
+    private async Task BackfillDocumentVersionsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var rows = await Dafa.Contracts.Core.Services.DocumentVersionBackfill.RunAsync(_db, _clock, cancellationToken);
+            if (rows > 0)
+            {
+                _logger.LogInformation("Document version control: gave {Count} earlier document rows their document identity", rows);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Back-fill of document identities did not complete; it is tried again at the next start");
+            _db.DiscardChanges();
+        }
     }
 
     /// <summary>

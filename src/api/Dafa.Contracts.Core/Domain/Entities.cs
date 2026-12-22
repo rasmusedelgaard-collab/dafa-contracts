@@ -251,6 +251,64 @@ public class ContractDocument
     public string? CTag { get; set; }
     /// <summary>Hex SHA-256 of the uploaded bytes.</summary>
     public string? ContentHash { get; set; }
+
+    // December 2026 (schema step 9): document identity and version control. A "series" is one
+    // logical document of the record (the main document, Appendix 3 - SLA, Amendment 1); every
+    // row is one version of it. The file name no longer decides what is a version.
+    /// <summary>The logical document this row is a version of. Null only on rows from before step 9 until the start-up backfill.</summary>
+    public Guid? SeriesId { get; set; }
+    /// <summary>Appendix or amendment number (1, 2, 3 ...). Null for the main document and other files.</summary>
+    public int? Number { get; set; }
+    /// <summary>Title of the logical document, e.g. "SLA". The same on every version.</summary>
+    public string? Title { get; set; }
+    /// <summary>What this version is. Never changes after upload; "superseded" is derived from IsCurrent.</summary>
+    public DocumentVersionStatus Status { get; set; } = DocumentVersionStatus.Final;
+    /// <summary>The version of its series that applies now. Exactly one per series.</summary>
+    public bool IsCurrent { get; set; }
+    /// <summary>When this version takes effect. Null = from the upload date.</summary>
+    public DateOnly? ValidFrom { get; set; }
+    /// <summary>Why this version was made. Required from version 2 on uploads by people.</summary>
+    public string? ChangeNote { get; set; }
+    /// <summary>For an amendment: the logical document it amends (optional).</summary>
+    public Guid? AmendsSeriesId { get; set; }
+    /// <summary>When the version metadata (columns, Superseded folder) was last written to the store. Null = to do.</summary>
+    public DateTime? StoreMetadataAt { get; set; }
+    /// <summary>Why the last metadata write failed (retried by the UploadCleanup job).</summary>
+    public string? StoreMetadataError { get; set; }
+}
+
+/// <summary>
+/// December 2026 (schema step 9): a snapshot of which version of each document of a record applied
+/// after a change. Written whenever a current version changes; never edited afterwards. Snapshots
+/// made at signing or at an amendment are baselines.
+/// </summary>
+public class DocumentSet
+{
+    public Guid Id { get; set; }
+    public Guid ContractId { get; set; }
+    /// <summary>1, 2, 3 ... per record.</summary>
+    public int Number { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Guid? CreatedById { get; set; }
+    /// <summary>Upload, NewVersion, Signed, Amendment, Migration.</summary>
+    public string Reason { get; set; } = "";
+    /// <summary>True for snapshots taken at signing or at an amendment.</summary>
+    public bool IsBaseline { get; set; }
+    public string? Note { get; set; }
+    /// <summary>JSON array of DocumentSetItem.</summary>
+    public string ItemsJson { get; set; } = "[]";
+}
+
+public class DocumentSetItem
+{
+    public Guid SeriesId { get; set; }
+    public Guid DocumentId { get; set; }
+    public string Kind { get; set; } = "";
+    public int? Number { get; set; }
+    public string Title { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Version { get; set; }
+    public string Status { get; set; } = "";
 }
 
 public class ApprovalRule

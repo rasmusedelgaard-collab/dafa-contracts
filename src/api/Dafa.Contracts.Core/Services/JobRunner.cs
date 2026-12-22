@@ -29,12 +29,14 @@ public class JobRunner
     private readonly ILogger<JobRunner> _logger;
     private readonly SignatureService? _signatures;
     private readonly StorageService? _storage;
+    private readonly DocumentMetadataSync? _metadata;
 
     public JobRunner(
         IAppDbContext db, IClock clock, JobService jobs, ApprovalService approvals, IDirectoryService directory,
         SyncService sync, DocumentTextIndexer indexer, DigestService digest, IExportStorage exports, ILogger<JobRunner> logger,
-        SignatureService? signatures = null, StorageService? storage = null)
+        SignatureService? signatures = null, StorageService? storage = null, DocumentMetadataSync? metadata = null)
     {
+        _metadata = metadata;
         _signatures = signatures;
         _storage = storage;
         _db = db;
@@ -90,8 +92,11 @@ public class JobRunner
                 var indexed = await _indexer.BackfillAsync(DocumentTextIndexer.DefaultBatch, cancellationToken);
                 // SharePoint hardening: approval logs that could not be stored when the approval was completed.
                 var logs = await _approvals.WritePendingLogsAsync(cancellationToken);
+                // December 2026: version columns and Superseded folders in SharePoint still to write.
+                var labelled = _metadata is null ? 0 : await _metadata.SyncPendingAsync(DocumentMetadataSync.DefaultBatch, cancellationToken);
                 return ("Succeeded", sessions + " import sessions removed, " + indexed + " documents indexed for search"
-                    + (logs > 0 ? ", " + logs + " approval logs stored" : ""));
+                    + (logs > 0 ? ", " + logs + " approval logs stored" : "")
+                    + (labelled > 0 ? ", " + labelled + " document versions labelled in storage" : ""));
             }
             case JobKeys.DataRoomCleanup:
             {

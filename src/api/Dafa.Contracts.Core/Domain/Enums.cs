@@ -12,6 +12,9 @@ public enum ObligationStatus { Open, Done }
 
 public enum DocumentKind { Main, Appendix, Amendment, ApprovalLog, Other }
 
+/// <summary>December 2026: what a document version is. Superseded is not a status: it is a version that is no longer current.</summary>
+public enum DocumentVersionStatus { Draft, Final, Signed }
+
 public enum RetentionAction { ReviewThenDelete, DeleteAutomatically, Keep }
 
 public enum ApprovalStatus { Pending, Approved, Rejected }

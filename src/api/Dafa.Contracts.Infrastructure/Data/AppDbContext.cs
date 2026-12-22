@@ -29,6 +29,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<Obligation> Obligations => Set<Obligation>();
     public DbSet<ObligationCompletion> ObligationCompletions => Set<ObligationCompletion>();
     public DbSet<ContractDocument> Documents => Set<ContractDocument>();
+    public DbSet<DocumentSet> DocumentSets => Set<DocumentSet>();
     public DbSet<ApprovalRule> ApprovalRules => Set<ApprovalRule>();
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
     public DbSet<ApprovalStep> ApprovalSteps => Set<ApprovalStep>();
@@ -263,6 +264,18 @@ public class AppDbContext : DbContext, IAppDbContext
             e.Property(x => x.ContentHash).HasMaxLength(64);
             // Two uploads of the same name can never share a version (and so never one file).
             e.HasIndex(x => new { x.ContractId, x.Name, x.Version }).IsUnique();
+            // December 2026 (schema step 9): document identity and version control.
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.ChangeNote).HasMaxLength(500);
+            e.Property(x => x.StoreMetadataError).HasMaxLength(1000);
+            e.HasIndex(x => x.SeriesId);
+        });
+        modelBuilder.Entity<DocumentSet>(e =>
+        {
+            e.ToTable("DocumentSets");
+            e.Property(x => x.Reason).HasMaxLength(40);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasIndex(x => new { x.ContractId, x.Number }).IsUnique();
         });
         modelBuilder.Entity<ApprovalRule>(e =>
         {

@@ -1182,7 +1182,7 @@ public class Release5SchemaTests
         using (var db = new AppDbContext(options))
         {
             var first = await new SchemaUpgrader(db).UpgradeAsync();
-            Assert.Equal(new List<int> { 5, 6, 7, 8, 10 }, first.AppliedVersions);
+            Assert.Equal(new List<int> { 5, 6, 7, 8, 9, 10 }, first.AppliedVersions);
             Assert.Equal(10, first.CurrentVersion);
             Assert.Contains(first.Statements, s => s.Contains("\"OutboxMessages\"") && s.Contains("\"Status\"") && s.Contains("NOT NULL DEFAULT 'Stored'"));
             Assert.Contains(first.Statements, s => s.Contains("\"OutboxMessages\"") && s.Contains("\"Attempts\"") && s.Contains("NOT NULL DEFAULT 0"));
@@ -1220,7 +1220,7 @@ public class Release5SchemaTests
             var second = await new SchemaUpgrader(db).UpgradeAsync();
             Assert.Empty(second.AppliedVersions);
             Assert.Empty(second.Statements);
-            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 10 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
         }
         Assert.Equal("Christmas", Scalar(connection, "SELECT \"Note\" FROM \"HolidayCovers\""));
     }

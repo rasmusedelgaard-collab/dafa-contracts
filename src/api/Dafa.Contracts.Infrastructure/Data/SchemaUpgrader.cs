@@ -35,6 +35,7 @@ public sealed class SchemaUpgradeResult
 /// - Step 1 = phase 2 baseline, step 2 = release 3, step 3 = release 4, step 4 = SharePoint hardening,
 ///   step 5 = release 5 (outbox HTML and status, holiday cover bookkeeping), step 6 = custom field
 ///   department scope and payment terms, step 7 = customer contracts (side, ERP customer number), step 8 = approver roles,
+///   step 9 = document identity and version control.
 ///   step 10 = task and obligation completion history.
 /// - A failed table or column statement stops startup (better than running on a half schema); a
 ///   failed index (for example duplicates already in the data) is logged as a warning and tried
@@ -221,7 +222,25 @@ public sealed class SchemaUpgrader
             new[] { "ApproverRoles", "ApproverRoleHolders", "ApproverRoleGroups" },
             Array.Empty<ColumnRef>(),
             new[] { "ApproverRoles", "ApproverRoleHolders", "ApproverRoleGroups" }),
-        // Step 9 is reserved for document versioning (document sets), built in parallel.
+        new Step(9,
+            "December 2026: document identity and version control (series, number, title, status, current, valid from, change note), document sets, SharePoint metadata state",
+            new[] { "DocumentSets" },
+            new[]
+            {
+                new ColumnRef("Documents", "SeriesId"),
+                new ColumnRef("Documents", "Number"),
+                new ColumnRef("Documents", "Title"),
+                // NOT NULL, default 1 = Final: every existing upload was a finished file.
+                new ColumnRef("Documents", "Status"),
+                // NOT NULL, default 0; the start-up backfill marks the latest version of each name current.
+                new ColumnRef("Documents", "IsCurrent"),
+                new ColumnRef("Documents", "ValidFrom"),
+                new ColumnRef("Documents", "ChangeNote"),
+                new ColumnRef("Documents", "AmendsSeriesId"),
+                new ColumnRef("Documents", "StoreMetadataAt"),
+                new ColumnRef("Documents", "StoreMetadataError")
+            },
+            new[] { "Documents", "DocumentSets" }),
         new Step(10,
             "December 2026: completion history for tasks and obligations (who marked each period done, when, and an optional note)",
             new[] { "ObligationCompletions" },
@@ -238,7 +257,9 @@ public sealed class SchemaUpgrader
         ["UserPreferences.Theme"] = "'light'",
         // Release 5.
         ["OutboxMessages.Status"] = "'Stored'",
-        ["OutboxMessages.Attempts"] = "0"
+        ["OutboxMessages.Attempts"] = "0",
+        // December 2026 (step 9): existing documents are finished files.
+        ["Documents.Status"] = "1"
     };
 
     private bool IsSqlServer => (_db.Database.ProviderName ?? "").IndexOf("SqlServer", StringComparison.OrdinalIgnoreCase) >= 0;

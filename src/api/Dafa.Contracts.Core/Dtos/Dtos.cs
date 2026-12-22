@@ -160,6 +160,62 @@ public class DocumentDto
     public long Size { get; set; }
     public DateTime UploadedAt { get; set; }
     public string UploadedBy { get; set; } = "";
+    // December 2026: document identity and version control.
+    /// <summary>The logical document this file is a version of; all versions share it.</summary>
+    public Guid SeriesId { get; set; }
+    public int? Number { get; set; }
+    public string Title { get; set; } = "";
+    /// <summary>"Appendix 3 – SLA".</summary>
+    public string Label { get; set; } = "";
+    /// <summary>Draft, Final or Signed (as uploaded).</summary>
+    public string Status { get; set; } = "";
+    /// <summary>True for the version that applies now; an older version is shown as superseded.</summary>
+    public bool IsCurrent { get; set; }
+    public DateOnly? ValidFrom { get; set; }
+    public string? ChangeNote { get; set; }
+    public Guid? AmendsSeriesId { get; set; }
+}
+
+/// <summary>December 2026: the fields of a document upload besides the file (multipart form).</summary>
+public class DocumentUploadInput
+{
+    public string? Kind { get; set; }
+    /// <summary>Add a version to this document. Empty = a new document.</summary>
+    public string? SeriesId { get; set; }
+    public int? Number { get; set; }
+    public string? Title { get; set; }
+    public string? Status { get; set; }
+    /// <summary>yyyy-MM-dd.</summary>
+    public string? ValidFrom { get; set; }
+    public string? ChangeNote { get; set; }
+    public string? AmendsSeriesId { get; set; }
+}
+
+public class DocumentSetItemDto
+{
+    public Guid SeriesId { get; set; }
+    public Guid DocumentId { get; set; }
+    public string Kind { get; set; } = "";
+    public int? Number { get; set; }
+    public string Title { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Version { get; set; }
+    public string Status { get; set; } = "";
+}
+
+/// <summary>December 2026: which version of each document applied after a change.</summary>
+public class DocumentSetDto
+{
+    public Guid Id { get; set; }
+    public int Number { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+    /// <summary>Upload, NewVersion, Signed, Amendment, Migration.</summary>
+    public string Reason { get; set; } = "";
+    public bool IsBaseline { get; set; }
+    public string? Note { get; set; }
+    public List<DocumentSetItemDto> Items { get; set; } = new();
 }
 
 public class ObligationDto

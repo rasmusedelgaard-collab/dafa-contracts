@@ -151,6 +151,9 @@ export interface ContractPerson {
   getsReminders: boolean;
 }
 
+/** December 2026: what a document version is. "Superseded" is shown for a version that is no longer current. */
+export type DocumentVersionStatus = 'Draft' | 'Final' | 'Signed';
+
 export interface ContractDocument {
   id: Id;
   name: string;
@@ -159,6 +162,55 @@ export interface ContractDocument {
   size: number;
   uploadedAt: string;
   uploadedBy: string;
+  /** December 2026: the logical document (Main document, Appendix 3, ...) this file is a version of. */
+  seriesId: Id;
+  /** Appendix or amendment number. */
+  number: number | null;
+  title: string;
+  /** "Appendix 3 – SLA". */
+  label: string;
+  status: DocumentVersionStatus;
+  /** The version that applies now; older versions are superseded. */
+  isCurrent: boolean;
+  validFrom: string | null;
+  changeNote: string | null;
+  amendsSeriesId: Id | null;
+}
+
+/** December 2026: the fields of an upload besides the file and its type. */
+export interface UploadDocumentOptions {
+  /** Add a version to this document; leave out for a new document. */
+  seriesId?: Id;
+  number?: number;
+  title?: string;
+  status?: DocumentVersionStatus;
+  validFrom?: string;
+  changeNote?: string;
+  amendsSeriesId?: Id;
+}
+
+export interface DocumentSetItem {
+  seriesId: Id;
+  documentId: Id;
+  kind: string;
+  number: number | null;
+  title: string;
+  label: string;
+  name: string;
+  version: number;
+  status: string;
+}
+
+/** December 2026: which version of each document applied after a change. */
+export interface DocumentSet {
+  id: Id;
+  number: number;
+  createdAt: string;
+  createdBy: string;
+  reason: 'Upload' | 'NewVersion' | 'Signed' | 'Amendment' | 'Migration' | string;
+  isBaseline: boolean;
+  note: string | null;
+  items: DocumentSetItem[];
 }
 
 export interface ContractLink {

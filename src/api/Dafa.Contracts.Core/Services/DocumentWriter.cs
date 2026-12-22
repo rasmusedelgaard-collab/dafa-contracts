@@ -88,31 +88,144 @@ public class DocumentWriter
             string.IsNullOrWhiteSpace(department?.LibraryName) ? null : department!.LibraryName);
     }
 
+    public Task<ContractDocument> AddAsync(
+        Contract contract, string fileName, DocumentKind kind, Stream content, Guid? uploadedById,
+        CancellationToken cancellationToken = default) =>
+        AddAsync(contract, fileName, kind, content, uploadedById, null, cancellationToken);
+
+    /// <summary>
+    /// December 2026: adds a version of a logical document (series). Without <paramref name="input"/>
+    /// (system callers: approval log, intake) a file whose name is already on the record becomes the
+    /// next version of that name's document, anything else a new document. With input, the caller
+    /// says which document it is a version of (or that it is a new one), and the name decides nothing.
+    /// Older versions stop being current when a non-draft version arrives; a document set snapshot is
+    /// recorded whenever a current version changes; the store metadata is marked as to be written.
+    /// </summary>
     public async Task<ContractDocument> AddAsync(
         Contract contract, string fileName, DocumentKind kind, Stream content, Guid? uploadedById,
-        CancellationToken cancellationToken = default)
+        DocumentVersionInput? input, CancellationToken cancellationToken = default)
     {
         var name = SafeFileName(fileName);
         var contractId = contract.Id;
-        var versions = await _db.Documents.AsNoTracking()
-            .Where(d => d.ContractId == contractId && d.Name == name)
-            .Select(d => d.Version)
-            .ToListAsync(cancellationToken);
+        // Tracked: older versions of the series may stop being current.
+        var existing = await _db.Documents.Where(d => d.ContractId == contractId).ToListAsync(cancellationToken);
         // Also count documents added in this unit of work that are not saved yet.
-        versions.AddRange(_db.Documents.Local.Where(d => d.ContractId == contractId && d.Name == name).Select(d => d.Version));
-        // A same-name upload is always a new version: the unique index on (contract, name, version)
-        // refuses a second row, and the store never overwrites (Local: a random part in the key and
-        // CreateNew; SharePoint: conflictBehavior=fail and a new name when the name is taken).
-        var version = versions.Count == 0 ? 1 : versions.Max() + 1;
+        foreach (var local in _db.Documents.Local.Where(d => d.ContractId == contractId))
+        {
+            if (!existing.Contains(local))
+            {
+                existing.Add(local);
+            }
+        }
 
-        // The bytes are hashed before they leave, so the row always knows what was uploaded.
+        // Which logical document this is a version of.
+        List<ContractDocument> series;
+        if (input?.SeriesId is Guid seriesId)
+        {
+            series = existing.Where(d => d.SeriesId == seriesId).ToList();
+            if (series.Count == 0)
+            {
+                throw new InputValidationException("seriesId", "The document to add a version to is not on this record.");
+            }
+            kind = series[0].Kind;
+        }
+        else if (input is null)
+        {
+            var sameName = existing.Where(d => d.Name == name).OrderByDescending(d => d.Version).FirstOrDefault();
+            series = sameName?.SeriesId is Guid found
+                ? existing.Where(d => d.SeriesId == found).ToList()
+                : sameName is not null ? existing.Where(d => d.Name == name).ToList() : new List<ContractDocument>();
+        }
+        else
+        {
+            series = new List<ContractDocument>();
+        }
+        var head = series.OrderByDescending(d => d.Version).FirstOrDefault();
+
+        // A name belongs to one document of the record: the unique index on (contract, name,
+        // version) and the reader who sees two documents with one file name both need that.
+        var otherWithName = existing.FirstOrDefault(d => d.Name == name && !series.Contains(d));
+        if (otherWithName is not null)
+        {
+            throw new InputValidationException("file",
+                "A file named " + name + " is already on this record as " + DocumentVersioning.Label(otherWithName)
+                + ". Upload it as a new version of that document, or rename the file.");
+        }
+
+        // The same bytes twice are no new version (people only; system files may repeat).
         using var buffer = new MemoryStream();
         await content.CopyToAsync(buffer, cancellationToken);
         var bytes = buffer.ToArray();
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        if (input is not null && input.RejectDuplicate)
+        {
+            var same = existing.FirstOrDefault(d => d.ContentHash == hash);
+            if (same is not null)
+            {
+                throw new InputValidationException("file",
+                    "This file is already on the record as " + DocumentVersioning.Label(same) + " v" + same.Version + ".");
+            }
+        }
 
+        // A same-name upload is always a new version: the unique index on (contract, name, version)
+        // refuses a second row, and the store never overwrites (Local: a random part in the key and
+        // CreateNew; SharePoint: conflictBehavior=fail and a new name when the name is taken).
+        var version = head is null ? 1 : series.Max(d => d.Version) + 1;
+        var newSeriesId = head?.SeriesId ?? series.Select(d => d.SeriesId).FirstOrDefault(id => id.HasValue) ?? Guid.NewGuid();
+        foreach (var older in series.Where(d => d.SeriesId is null))
+        {
+            older.SeriesId = newSeriesId;
+        }
+
+        int? number = head?.Number;
+        string title;
+        Guid? amends = head?.AmendsSeriesId;
+        if (head is null)
+        {
+            if (DocumentVersioning.IsNumbered(kind))
+            {
+                var taken = existing.Where(d => d.Kind == kind && d.Number.HasValue).Select(d => d.Number!.Value).ToHashSet();
+                if (input?.Number is int wanted)
+                {
+                    if (wanted < 1 || wanted > 999)
+                    {
+                        throw new InputValidationException("number", "Enter a number from 1 to 999.");
+                    }
+                    if (taken.Contains(wanted))
+                    {
+                        throw new InputValidationException("number",
+                            DocumentVersioning.KindLabel(kind) + " " + wanted + " is already on this record. Upload a new version of it, or choose another number.");
+                    }
+                    number = wanted;
+                }
+                else
+                {
+                    // "Appendix 2 – price list.pdf" suggests number 2 when it is free.
+                    var parsed = DocumentVersioning.ParseNumberedName(name).Number;
+                    number = parsed is int p && !taken.Contains(p) ? p : taken.Count == 0 ? 1 : taken.Max() + 1;
+                }
+            }
+            title = DocumentVersioning.CleanTitle(input?.Title)
+                ?? (DocumentVersioning.IsNumbered(kind) ? DocumentVersioning.ParseNumberedName(name).Title : null)
+                ?? DocumentVersioning.TitleFromFileName(name);
+            if (kind == DocumentKind.Amendment && input?.AmendsSeriesId is Guid target)
+            {
+                if (!existing.Any(d => d.SeriesId == target))
+                {
+                    throw new InputValidationException("amendsSeriesId", "The document this amends is not on this record.");
+                }
+                amends = target;
+            }
+        }
+        else
+        {
+            title = head.Title ?? DocumentVersioning.TitleFromFileName(head.Name);
+        }
+
+        var status = input?.Status ?? DocumentVersionStatus.Final;
         var location = await GetLocationAsync(contract, cancellationToken);
-        var stored = await _store.SaveAsync(location, name, version, new MemoryStream(bytes, false), cancellationToken);
+        var storedName = DocumentVersioning.StoredBaseName(contract.ContractNo, kind, number, title, name);
+        var stored = await _store.SaveAsync(location, storedName, version, new MemoryStream(bytes, false), cancellationToken);
 
         var document = new ContractDocument
         {
@@ -131,9 +244,39 @@ public class DocumentWriter
             RelativePath = stored.RelativePath,
             ETag = stored.ETag,
             CTag = stored.CTag,
-            ContentHash = hash
+            ContentHash = hash,
+            SeriesId = newSeriesId,
+            Number = number,
+            Title = title,
+            Status = status,
+            ValidFrom = input?.ValidFrom,
+            ChangeNote = string.IsNullOrWhiteSpace(input?.ChangeNote) ? null : input!.ChangeNote!.Trim(),
+            AmendsSeriesId = amends
         };
+
+        // Which version applies now: a finished version replaces everything before it; a draft only
+        // replaces earlier drafts, never a final or signed version that still applies.
+        var currentFinished = series.FirstOrDefault(d => d.IsCurrent && d.Status != DocumentVersionStatus.Draft);
+        var becomesCurrent = status != DocumentVersionStatus.Draft || currentFinished is null;
+        foreach (var older in series)
+        {
+            var keep = !becomesCurrent && older == currentFinished;
+            if (older.IsCurrent != keep)
+            {
+                older.IsCurrent = keep;
+                older.StoreMetadataAt = null;
+            }
+        }
+        document.IsCurrent = becomesCurrent;
         _db.Documents.Add(document);
+        existing.Add(document);
+
+        if (becomesCurrent)
+        {
+            var reason = input?.SetReason ?? (head is null ? (kind == DocumentKind.Amendment ? "Amendment" : "Upload") : "NewVersion");
+            await AddSetAsync(contract.Id, existing, reason, uploadedById, input?.SetNote, cancellationToken);
+        }
+
         // The contract's folder is stored once (when the contract row is tracked), so reading a
         // contract never has to ask the store for it.
         if (stored.Folder is not null && string.IsNullOrEmpty(contract.StoreFolderId))
@@ -145,11 +288,39 @@ public class DocumentWriter
         return document;
     }
 
+    /// <summary>Records a snapshot of the current version of every document of the record.</summary>
+    public async Task<DocumentSet> AddSetAsync(Guid contractId, IEnumerable<ContractDocument> documents, string reason, Guid? createdById, string? note, CancellationToken cancellationToken = default)
+    {
+        var numbers = await _db.DocumentSets.AsNoTracking().Where(s => s.ContractId == contractId).Select(s => s.Number).ToListAsync(cancellationToken);
+        numbers.AddRange(_db.DocumentSets.Local.Where(s => s.ContractId == contractId).Select(s => s.Number));
+        var set = new DocumentSet
+        {
+            Id = Guid.NewGuid(),
+            ContractId = contractId,
+            Number = numbers.Count == 0 ? 1 : numbers.Max() + 1,
+            CreatedAt = _clock.UtcNow,
+            CreatedById = createdById,
+            Reason = reason,
+            IsBaseline = reason == "Signed" || reason == "Amendment",
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            ItemsJson = JsonDefaults.Write(DocumentVersioning.Snapshot(documents))
+        };
+        _db.DocumentSets.Add(set);
+        return set;
+    }
+
     public Task<ContractDocument> AddAsync(
         Contract contract, string fileName, DocumentKind kind, byte[] content, Guid? uploadedById,
         CancellationToken cancellationToken = default)
     {
-        return AddAsync(contract, fileName, kind, new MemoryStream(content, false), uploadedById, cancellationToken);
+        return AddAsync(contract, fileName, kind, new MemoryStream(content, false), uploadedById, null, cancellationToken);
+    }
+
+    public Task<ContractDocument> AddAsync(
+        Contract contract, string fileName, DocumentKind kind, byte[] content, Guid? uploadedById,
+        DocumentVersionInput? input, CancellationToken cancellationToken = default)
+    {
+        return AddAsync(contract, fileName, kind, new MemoryStream(content, false), uploadedById, input, cancellationToken);
     }
 }
 

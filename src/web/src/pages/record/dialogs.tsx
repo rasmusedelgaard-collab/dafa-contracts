@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { permissions, qk, useApi, useAppConfig, useInvalidateContracts, useMe } from '../../app/context';
+import { qk, useApi, useAppConfig, useInvalidateContracts } from '../../app/context';
 import { fieldError, fieldErrors } from '../../lib/errors';
-import type { ContractDetail, DocumentKind, LinkKind, Obligation } from '../../api/types';
-import { Button, Field, Modal, Select, Skeleton, TextInput, useToast } from '../../components';
+import type { ContractDetail, DocumentKind, DocumentVersionStatus, LinkKind, Obligation } from '../../api/types';
+import { groupDocuments, likelySeries, suggestFromFileName } from '../../lib/documents';
+import { Button, Field, Modal, Segmented, Select, Skeleton, TextInput, useToast } from '../../components';
 import { ContractForm } from '../../features/ContractForm';
-import { isIsoDate, todayIso } from '../../lib/dates';
+import { formatDateTime, isIsoDate, todayIso } from '../../lib/dates';
 import { RoutePreview } from '../../features/Approval';
 import { formatFileSize, formatMoney, toDkk } from '../../lib/format';
 import { LOCKED_MESSAGE, UPLOAD_ACCEPT, UPLOAD_HINT, uploadError } from '../../lib/uploads';
@@ -113,7 +114,7 @@ export function SubmitDialog({ contract, submitting, onSubmit, onClose }: Dialog
       }
     >
       {missing.length > 0 ? <p className="banner tone-amber">Complete the contract before you submit it. Missing: {missing.join(', ').toLowerCase()}.</p> : null}
-      <p className="secondary">From submission on, the key terms and the main document are locked. Only an administrator can change them, or the contract comes back to you as a draft if an approver rejects it.</p>
+      <p className="secondary">From submission on, the key terms are locked. Only an administrator can change them, or the contract comes back to you as a draft if an approver rejects it. A new version of an approved document needs a reason, which is kept in the audit log.</p>
       <div className="stack" style={{ gap: 10 }}>
         <h3 className="card-title">Approval route</h3>
         <RoutePreview preview={preview.data} loading={preview.isLoading} />
@@ -187,41 +188,116 @@ const DOC_KINDS: { value: DocumentKind; label: string }[] = [
   { value: 'Other', label: 'Other' },
 ];
 
-export function UploadDialog({ contract, onClose }: DialogProps) {
+const STATUSES: { value: DocumentVersionStatus; label: string }[] = [
+  { value: 'Draft', label: 'Draft' },
+  { value: 'Final', label: 'Final' },
+  { value: 'Signed', label: 'Signed' },
+];
+
+type UploadMode = 'new' | 'version';
+
+/**
+ * December 2026: a file is either a new document of the record (main document, Appendix n, Amendment n,
+ * other) or a new version of one that is there. The file name decides nothing; the dialog suggests the
+ * likely document. Everyone who can see the record may upload (owner decision, December 2026). From
+ * submission on, a new version of the main document or an appendix needs a reason and is audited.
+ */
+export function UploadDialog({ contract, onClose, seriesId: presetSeries }: DialogProps & { seriesId?: string }) {
   const api = useApi();
   const toast = useToast();
   const fileError = useFileError();
   const invalidate = useInvalidateContracts();
   const inputRef = useRef<HTMLInputElement>(null);
+  const submitted = contract.status !== 'Draft';
+  const series = groupDocuments(contract.documents).filter((s) => s.kind !== 'ApprovalLog');
+  const versionable = series;
+  const hasMain = series.some((s) => s.kind === 'Main');
+  const kinds = DOC_KINDS.filter((k) => k.value !== 'Main' || !hasMain);
+
   const [file, setFile] = useState<File | null>(null);
-  const me = useMe();
-  const hasMain = contract.documents.some((d) => d.kind === 'Main');
-  // From submission on only an administrator may replace the main document; others add an amendment.
-  const mainLocked = hasMain && !permissions(me).isAdmin && contract.status !== 'Draft';
-  const kinds = mainLocked ? DOC_KINDS.filter((k) => k.value !== 'Main') : DOC_KINDS;
-  const [kind, setKind] = useState<DocumentKind>(hasMain ? (mainLocked ? 'Amendment' : 'Appendix') : 'Main');
-  const [error, setError] = useState<string>();
+  const [mode, setMode] = useState<UploadMode>(presetSeries ? 'version' : 'new');
+  const [seriesId, setSeriesId] = useState(presetSeries ?? versionable[0]?.seriesId ?? '');
+  const [suggested, setSuggested] = useState<string | null>(null);
+  const [kind, setKind] = useState<DocumentKind>(kinds.some((k) => k.value === 'Main') ? 'Main' : submitted ? 'Amendment' : 'Appendix');
+  const [number, setNumber] = useState('');
+  const [title, setTitle] = useState('');
+  const [titleTouched, setTitleTouched] = useState(false);
+  const [amends, setAmends] = useState('');
+  const [status, setStatus] = useState<DocumentVersionStatus>('Final');
+  const [validFrom, setValidFrom] = useState('');
+  const [changeNote, setChangeNote] = useState('');
+  const [errors, setErrors] = useState<{ file?: string; seriesId?: string; number?: string; changeNote?: string }>({});
+
+  const target = series.find((s) => s.seriesId === seriesId);
+  const numbered = kind === 'Appendix' || kind === 'Amendment';
+  const nextNumber = (k: string) => Math.max(0, ...series.filter((s) => s.kind === k && s.number).map((s) => s.number!)) + 1;
+  const targetLocked = mode === 'version' && !!target && submitted && (target.kind === 'Main' || target.kind === 'Appendix');
+
+  const pick = (picked: File | null) => {
+    setFile(picked);
+    setErrors((e) => ({ ...e, file: picked ? (uploadError(picked) ?? undefined) : undefined }));
+    if (!picked) return;
+    const fromName = suggestFromFileName(picked.name);
+    if (!titleTouched) setTitle(fromName.title);
+    if (fromName.number && !series.some((s) => s.kind === kind && s.number === fromName.number)) setNumber(String(fromName.number));
+    // Suggest the document this is likely a version of (not when the dialog was opened for one).
+    if (!presetSeries) {
+      const likely = likelySeries(picked.name, versionable);
+      setSuggested(likely?.seriesId ?? null);
+      if (likely) {
+        setMode('version');
+        setSeriesId(likely.seriesId);
+      }
+    }
+  };
 
   const save = useMutation({
-    mutationFn: (f: File) => api.uploadDocument(contract.id, f, kind),
+    mutationFn: (f: File) => {
+      if (mode === 'version' && target) {
+        return api.uploadDocument(contract.id, f, target.kind as DocumentKind, {
+          seriesId: target.seriesId,
+          status,
+          validFrom: validFrom || undefined,
+          changeNote: changeNote.trim(),
+        });
+      }
+      return api.uploadDocument(contract.id, f, kind, {
+        number: numbered && number ? Number(number) : undefined,
+        title: title.trim() || undefined,
+        status,
+        validFrom: validFrom || undefined,
+        changeNote: changeNote.trim() || undefined,
+        amendsSeriesId: kind === 'Amendment' && amends ? amends : undefined,
+      });
+    },
     onSuccess: async (_d, f) => {
       await invalidate();
-      toast.show(`${f.name} uploaded`);
+      toast.show(mode === 'version' && target ? `${target.label}: version uploaded` : `${f.name} uploaded`);
       onClose();
     },
     onError: (e, f) => fileError(e, 'The file could not be uploaded. Try again.', () => save.mutate(f)),
   });
 
   const submit = () => {
-    const found = uploadError(file);
-    if (found || !file) return setError(found ?? 'Choose a file');
-    setError(undefined);
+    const found: typeof errors = {};
+    const fileProblem = uploadError(file);
+    if (fileProblem || !file) found.file = fileProblem ?? 'Choose a file';
+    if (mode === 'version' && !target) found.seriesId = 'Choose the document this is a new version of';
+    if (mode === 'version' && !changeNote.trim()) found.changeNote = 'Say in a line what changed in this version';
+    if (mode === 'new' && numbered && number && !/^\d{1,3}$/.test(number.trim())) found.number = 'Enter a whole number from 1 to 999';
+    setErrors(found);
+    if (Object.keys(found).length > 0 || !file) return;
     save.mutate(file);
   };
 
+  const modes = [
+    { value: 'new' as const, label: 'New document' },
+    { value: 'version' as const, label: 'New version' },
+  ];
+
   return (
     <Modal
-      title="Upload a document"
+      title={mode === 'version' && target ? `New version of ${target.label}` : 'Upload a document'}
       subtitle={contract.title}
       onClose={onClose}
       onSubmit={submit}
@@ -236,7 +312,7 @@ export function UploadDialog({ contract, onClose }: DialogProps) {
         </>
       }
     >
-      <Field label="File" error={error} hint={file ? `${file.name} · ${formatFileSize(file.size)}` : `${UPLOAD_HINT} A file with the same name becomes a new version.`}>
+      <Field label="File" error={errors.file} hint={file ? `${file.name} · ${formatFileSize(file.size)}` : UPLOAD_HINT}>
         {(p) => (
           <input
             {...p}
@@ -245,18 +321,178 @@ export function UploadDialog({ contract, onClose }: DialogProps) {
             className="input"
             style={{ padding: '9px 14px', height: 'auto' }}
             accept={UPLOAD_ACCEPT}
-            onChange={(e) => {
-              const picked = e.target.files?.[0] ?? null;
-              setFile(picked);
-              // Say what is wrong as soon as the file is chosen, not only on Upload.
-              setError(picked ? uploadError(picked) : undefined);
-            }}
+            onChange={(e) => pick(e.target.files?.[0] ?? null)}
           />
         )}
       </Field>
-      <Field label="Document type" hint={mainLocked ? 'The main contract is locked once it is submitted. Only an administrator can replace it; upload changes as an amendment.' : undefined}>
-        {(p) => <Select {...p} value={kind} onChange={(e) => setKind(e.target.value as DocumentKind)} options={kinds} />}
+      {versionable.length > 0 && !presetSeries ? (
+        <Field label="What is this file?" hint={suggested && mode === 'version' && suggested === seriesId ? 'Suggested from the file name. Change it if it is wrong.' : undefined}>
+          {() => <Segmented options={modes} value={mode} onChange={setMode} ariaLabel="What is this file?" block />}
+        </Field>
+      ) : null}
+      {mode === 'version' ? (
+        <>
+          {!presetSeries ? (
+            <Field label="Document" error={errors.seriesId}>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={seriesId}
+                  onChange={(e) => setSeriesId(e.target.value)}
+                  options={versionable.map((s) => ({ value: s.seriesId, label: `${s.label} (now v${s.current.version})` }))}
+                />
+              )}
+            </Field>
+          ) : null}
+          {targetLocked ? (
+            <p className="caption" role="note">
+              This document was approved. Say why it changes; the reason is kept in the audit log.
+            </p>
+          ) : null}
+          <Field label="What changed" error={errors.changeNote}>
+            {(p) => <TextInput {...p} value={changeNote} maxLength={500} onChange={(e) => setChangeNote(e.target.value)} placeholder="For example: New prices from 1 January" />}
+          </Field>
+        </>
+      ) : (
+        <>
+          <Field
+            label="Document type"
+            hint={submitted ? 'To change an approved document, upload a new version of it, or add an amendment.' : undefined}
+          >
+            {(p) => (
+              <Select
+                {...p}
+                value={kind}
+                onChange={(e) => {
+                  const k = e.target.value as DocumentKind;
+                  setKind(k);
+                  if ((k === 'Appendix' || k === 'Amendment') && !number) setNumber(String(nextNumber(k)));
+                }}
+                options={kinds}
+              />
+            )}
+          </Field>
+          <div className="form-grid form-grid--flat">
+            {numbered ? (
+              <Field label="Number" error={errors.number} hint={`Next free: ${nextNumber(kind)}`}>
+                {(p) => <TextInput {...p} inputMode="numeric" value={number} onChange={(e) => setNumber(e.target.value)} placeholder={String(nextNumber(kind))} />}
+              </Field>
+            ) : null}
+            <Field label="Title" optional hint="Taken from the file name when empty.">
+              {(p) => (
+                <TextInput
+                  {...p}
+                  value={title}
+                  maxLength={200}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    setTitleTouched(true);
+                  }}
+                  placeholder="For example: SLA"
+                />
+              )}
+            </Field>
+          </div>
+          {kind === 'Amendment' && series.length > 0 ? (
+            <Field label="Amends" optional>
+              {(p) => <Select {...p} value={amends} onChange={(e) => setAmends(e.target.value)} placeholder="Not a specific document" options={series.map((s) => ({ value: s.seriesId, label: s.label }))} />}
+            </Field>
+          ) : null}
+        </>
+      )}
+      <div className="form-grid form-grid--flat">
+        <Field label="Status" hint={status === 'Draft' ? 'A draft does not replace a final or signed version.' : undefined}>
+          {() => <Segmented options={STATUSES} value={status} onChange={setStatus} ariaLabel="Status" block />}
+        </Field>
+        <Field label="Valid from" optional hint="Leave empty: from today.">
+          {(p) => <TextInput {...p} type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />}
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+const SET_REASON: Record<string, string> = {
+  Upload: 'Document added',
+  NewVersion: 'New version',
+  Signed: 'Signed',
+  Amendment: 'Amendment added',
+  Migration: 'Starting point',
+};
+
+/** December 2026: which version of each document applied on a date, and the history of document sets. */
+export function DocumentSetsDialog({ contract, onClose }: DialogProps) {
+  const api = useApi();
+  const [asAt, setAsAt] = useState(todayIso());
+  const valid = useQuery({
+    queryKey: ['valid-documents', contract.id, asAt],
+    queryFn: () => api.getValidDocuments(contract.id, asAt),
+    enabled: isIsoDate(asAt),
+  });
+  const sets = useQuery({ queryKey: ['document-sets', contract.id], queryFn: () => api.getDocumentSets(contract.id) });
+  return (
+    <Modal
+      title="Document sets"
+      subtitle={contract.title}
+      onClose={onClose}
+      wide
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <Field label="Documents valid on" hint="The final or signed version of each document that had taken effect on that date.">
+        {(p) => <TextInput {...p} type="date" value={asAt} onChange={(e) => setAsAt(e.target.value)} />}
       </Field>
+      {valid.isLoading ? (
+        <Skeleton height={60} />
+      ) : valid.data && valid.data.length > 0 ? (
+        <table className="table" aria-label={`Documents valid on ${asAt}`}>
+          <thead>
+            <tr>
+              <th>Document</th>
+              <th>Version</th>
+              <th>File</th>
+            </tr>
+          </thead>
+          <tbody>
+            {valid.data.map((d) => (
+              <tr key={d.id}>
+                <td>{d.label}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  v{d.version} · {d.status}
+                </td>
+                <td>{d.name}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="caption">No final or signed document had taken effect on that date.</p>
+      )}
+      <h3 className="h3" style={{ marginTop: 20 }}>
+        History
+      </h3>
+      {sets.isLoading ? (
+        <Skeleton height={80} />
+      ) : (
+        <ol aria-label="Document set history" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          {(sets.data ?? []).map((s) => (
+            <li key={s.id} className="list-row" style={{ display: 'block' }}>
+              <strong>
+                Set {s.number} · {SET_REASON[s.reason] ?? s.reason}
+              </strong>
+              {s.isBaseline ? <span className="caption"> · baseline</span> : null}
+              <div className="caption">
+                {formatDateTime(s.createdAt)} · {s.createdBy}
+                {s.note ? ` · ${s.note}` : ''}
+              </div>
+              <div className="caption">{s.items.map((i) => `${i.label} v${i.version}`).join(' · ') || 'No documents'}</div>
+            </li>
+          ))}
+        </ol>
+      )}
     </Modal>
   );
 }

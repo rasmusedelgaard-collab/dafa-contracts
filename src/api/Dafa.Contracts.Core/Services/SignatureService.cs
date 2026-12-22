@@ -1091,8 +1091,23 @@ public class SignatureService
         }
 
         var firstDocumentId = JsonDefaults.ReadList<Guid>(request.DocumentIdsJson).FirstOrDefault();
-        var originalName = await _db.Documents.AsNoTracking().Where(d => d.Id == firstDocumentId).Select(d => d.Name).FirstOrDefaultAsync(cancellationToken);
-        var document = await _documents.AddAsync(contract, SignedFileName(originalName ?? contract.ContractNo), DocumentKind.Main, signed.Content, null, cancellationToken);
+        var original = await _db.Documents.AsNoTracking().Where(d => d.Id == firstDocumentId)
+            .Select(d => new { d.Name, d.SeriesId, d.Kind }).FirstOrDefaultAsync(cancellationToken);
+        // December 2026: the signed copy is the Signed version of the document that was sent, not a
+        // new document (when the sent file is gone: a new main document, marked signed); the
+        // snapshot taken now is the signing baseline.
+        var signedVersion = new DocumentVersionInput
+        {
+            SeriesId = original?.SeriesId,
+            Status = DocumentVersionStatus.Signed,
+            ValidFrom = _clock.Today,
+            ChangeNote = "Signed copy returned by e-signature (" + request.Provider + ")",
+            SetReason = "Signed",
+            SetNote = "Signed by e-signature (" + request.Provider + ")"
+        };
+        var document = await _documents.AddAsync(
+            contract, SignedFileName(original?.Name ?? contract.ContractNo), original?.Kind ?? DocumentKind.Main, signed.Content, null,
+            signedVersion, cancellationToken);
 
         request.Status = SignatureRequestStatus.Completed;
         request.CompletedAt = at;

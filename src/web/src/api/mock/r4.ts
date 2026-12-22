@@ -3,6 +3,7 @@
 // Fields release 4 adds to existing payloads are put on by `decorate`, which wraps the finished
 // mock so the release 1–3 code stays as it was.
 import type { Api } from '../api';
+import { addVersion } from './documents';
 import type {
   AccessMapping,
   AdminUser,
@@ -231,20 +232,17 @@ export function createR4(ctx: MockCtx) {
   function complete(r: SignatureRequest, c: ContractRec, u: UserRec) {
     const source = db.documents.find((d) => d.id === r.documentIds[0]);
     const base = (source?.name ?? c.title).replace(/\.[a-z0-9]+$/i, '');
-    const doc: DocumentRec = {
-      id: newId(),
-      contractId: c.id,
-      name: `${base} – signed.pdf`,
-      kind: 'Main',
-      storeKey: `signed/${c.id}`,
-      version: 1,
-      size: source?.size ?? 48_000,
-      uploadedBy: u.id,
-      uploadedAt: ctx.now(),
-      blob: source?.blob ?? null,
-      text: `${source?.text ?? ''}\nSigned electronically by ${r.signers.map((s) => s.name).join(', ')}.`,
-    };
-    db.documents.push(doc);
+    // December 2026: the signed copy is the Signed version of the document that was sent; the snapshot is the signing baseline.
+    const doc: DocumentRec = addVersion(
+      db,
+      c.id,
+      `${base} – signed.pdf`,
+      (source?.kind as DocumentRec['kind'] | undefined) ?? 'Main',
+      { blob: source?.blob ?? null, size: source?.size ?? 48_000, text: `${source?.text ?? ''}\nSigned electronically by ${r.signers.map((s) => s.name).join(', ')}.` },
+      u.id,
+      ctx.now(),
+      { seriesId: source?.seriesId, status: 'Signed', validFrom: ctx.today(), changeNote: 'Signed copy returned by e-signature', setReason: 'Signed', setNote: 'Signed by e-signature' },
+    );
     r.status = 'Completed';
     r.completedAt = ctx.now();
     r.signedDocumentId = doc.id;

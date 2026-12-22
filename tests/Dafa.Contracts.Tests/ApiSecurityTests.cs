@@ -178,8 +178,9 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await planner.PostAsync(visible + "/sign", Json(new { signedDate = "2026-01-01" }))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await planner.PostAsync(visible + "/renewal-decision", Json(new { decision = "Renegotiate", comment = "x" }))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await planner.PostAsync(visible + "/documents", FileForm("a.pdf", ReviewTestHelpers.PdfBytes()))).StatusCode);
+        // December 2026 (owner decision): everyone who can see a record may add documents and new versions.
+        Assert.Equal(HttpStatusCode.OK,
+            (await planner.PostAsync(visible + "/documents", FileForm("a.pdf", ReviewTestHelpers.PdfBytes("planner")))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await planner.PostAsync(visible + "/obligations", Json(new { description = "x" }))).StatusCode);
     }
 
@@ -411,9 +412,9 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, (await jonas.PostAsync(documents, FileForm("page.html", Encoding.UTF8.GetBytes("<script>alert(1)</script>")))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await jonas.PostAsync(documents, FileForm("fake.pdf", new byte[] { 0x4D, 0x5A, 0x90 }))).StatusCode);
 
+        // December 2026: one main document per record; a change is a new version of it, with a reason.
         var main = await jonas.PostAsync(documents, FileForm("New main.pdf", ReviewTestHelpers.PdfBytes(), "Main"));
-        Assert.Equal(HttpStatusCode.Conflict, main.StatusCode);
-        Assert.Equal(ProblemTypes.LockedFields, (await main.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("type").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, main.StatusCode);
 
         var appendix = await jonas.PostAsync(documents, FileForm("Appendix A.pdf", ReviewTestHelpers.PdfBytes(), "Appendix"));
         Assert.Equal(HttpStatusCode.OK, appendix.StatusCode);

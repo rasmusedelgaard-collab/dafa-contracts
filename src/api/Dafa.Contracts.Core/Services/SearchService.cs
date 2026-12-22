@@ -237,6 +237,7 @@ public class SearchService
         public string Name { get; init; } = "";
         public DocumentKind Kind { get; init; }
         public int Version { get; init; }
+        public Guid? SeriesId { get; init; }
         public long Size { get; init; }
         public DateTime UploadedAt { get; init; }
         public Guid? UploadedById { get; init; }
@@ -298,12 +299,13 @@ public class SearchService
                 Version = x.d.Version,
                 Size = x.d.Size,
                 UploadedAt = x.d.UploadedAt,
-                UploadedById = x.d.UploadedById
+                UploadedById = x.d.UploadedById,
+                SeriesId = x.d.SeriesId
             })
             .ToListAsync(cancellationToken);
-        // Latest matching version of each name.
+        // Latest matching version of each document (December 2026: by document, not by file name).
         return found
-            .GroupBy(r => (r.ContractId, r.Name.ToLowerInvariant()))
+            .GroupBy(r => (r.ContractId, r.SeriesId?.ToString() ?? r.Name.ToLowerInvariant()))
             .Select(g => g.OrderByDescending(r => r.Version).First())
             .OrderBy(r => Snippets.ContainsAny(r.Name, terms) ? 0 : 1)
             .ThenByDescending(r => r.UploadedAt)
@@ -734,8 +736,8 @@ public class SearchService
         var documents = await _db.Documents.AsNoTracking().Where(d => contractIds.Contains(d.ContractId)).ToListAsync(cancellationToken);
         var byId = contracts.ToDictionary(c => c.Id);
         var latest = documents
-            .GroupBy(d => (d.ContractId, d.Name.ToLowerInvariant()))
-            .Select(g => g.OrderByDescending(d => d.Version).First())
+            .GroupBy(d => (d.ContractId, d.SeriesId?.ToString() ?? d.Name.ToLowerInvariant()))
+            .Select(g => g.FirstOrDefault(d => d.IsCurrent) ?? g.OrderByDescending(d => d.Version).First())
             .OrderByDescending(d => d.UploadedAt)
             .Take(200);
         foreach (var document in latest)

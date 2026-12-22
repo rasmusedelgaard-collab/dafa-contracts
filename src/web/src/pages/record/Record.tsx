@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiMode } from '../../api';
 import { ApiError } from '../../api/api';
 import { permissions, qk, useApi, useInvalidateContracts, useMe } from '../../app/context';
-import type { ContractDetail, ContractReminder, Obligation, RenewalDecision } from '../../api/types';
+import type { ContractDetail, ContractDocument, ContractReminder, Obligation, RenewalDecision } from '../../api/types';
 import { Avatar, Button, ButtonLink, Card, CardTitle, EmptyState, ErrorState, Icon, Modal, Pill, Segmented, Skeleton, StatusPill, useToast } from '../../components';
 import { ApprovalRoute, DecisionForm, Deviations } from '../../features/Approval';
 import { RenewalDialog } from '../../features/RenewalDialog';
@@ -12,7 +12,8 @@ import { addDays, daysBetween, formatDate, formatDateLong, formatDayMonth, today
 import { fileExtension, formatFileSize, formatMoney, plural, saveBlob } from '../../lib/format';
 import { summarizeChanges } from '../../lib/audit';
 import { ChangesTable } from '../../features/Changes';
-import { EditDetailsDialog, LinkDialog, ObligationDialog, SignDialog, SubmitDialog, UploadDialog } from './dialogs';
+import { DocumentSetsDialog, EditDetailsDialog, LinkDialog, ObligationDialog, SignDialog, SubmitDialog, UploadDialog } from './dialogs';
+import { groupDocuments, VERSION_STATUS_LABEL } from '../../lib/documents';
 import { CompleteObligationDialog, ObligationHistoryDialog } from '../../features/ObligationDialogs';
 import { AdditionalDetails, CommentsTab, CompareDialog, TagsCard, WatchButton } from './collab';
 import { PersonLink } from '../../features/columns';
@@ -36,7 +37,8 @@ type Dialog =
   | { kind: 'sign' }
   | { kind: 'esign' }
   | { kind: 'submit' }
-  | { kind: 'upload' }
+  | { kind: 'upload'; seriesId?: string }
+  | { kind: 'document-sets' }
   | { kind: 'link' }
   | { kind: 'obligation'; obligation: Obligation | null }
   | { kind: 'compare' }
@@ -49,7 +51,6 @@ const LINK_LABEL: Record<string, { out: string; in: string }> = {
   Framework: { out: 'Under framework', in: 'Call-off' },
   Related: { out: 'Related', in: 'Related' },
 };
-const DOC_KIND_LABEL: Record<string, string> = { Main: 'Main document', Appendix: 'Appendix', Amendment: 'Amendment', ApprovalLog: 'Approval log', Other: 'Other' };
 
 function reminderLabel(r: ContractReminder): string {
   if (r.kind === 'Escalation') return 'Escalates to owner';
@@ -273,48 +274,126 @@ function Documents({ c, open }: { c: ContractDetail; open: (d: Dialog) => void }
   // `?doc=<id>` (from search): the document is marked in the list.
   const [params] = useSearchParams();
   const highlight = params.get('doc');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const download = useMutation({
     mutationFn: (id: string) => api.getDocumentContent(id),
     onSuccess: (file) => saveBlob(file.blob, file.fileName),
     onError: (e, id) => fileError(e, 'The document could not be downloaded. Try again.', () => download.mutate(id)),
   });
+  // December 2026: one row per document (main document, appendices, amendments), its versions below.
+  const series = groupDocuments(c.documents);
+  // December 2026 (owner decision): everyone who can see the record may upload documents and new versions.
+  const mayUpload = true;
+  const amendsLabel = (id: string | null) => (id ? series.find((s) => s.seriesId === id)?.label : undefined);
+  const meta = (d: ContractDocument) =>
+    [`v${d.version}`, d.validFrom ? `valid from ${formatDate(d.validFrom)}` : null, formatDate(d.uploadedAt.slice(0, 10)), formatFileSize(d.size), d.uploadedBy].filter(Boolean).join(' · ');
+  const statusPill = (d: ContractDocument) => {
+    const status = VERSION_STATUS_LABEL(d);
+    const tone = status === 'Signed' ? 'green' : status === 'Draft' ? 'amber' : status === 'Superseded' ? 'gray' : 'blue';
+    return (
+      <Pill tone={tone} small>
+        {status}
+      </Pill>
+    );
+  };
   return (
     <Card clip aria-labelledby="documents-heading">
       <div className="card-list-head">
         <CardTitle
           id="documents-heading"
           action={
-            c.canEdit ? (
-              <Button variant="tint" size="sm" icon="upload" onClick={() => open({ kind: 'upload' })}>
-                Upload
-              </Button>
-            ) : undefined
+            <span style={{ display: 'inline-flex', gap: 8 }}>
+              {series.length > 0 ? (
+                <Button variant="ghost" size="sm" icon="clock" onClick={() => open({ kind: 'document-sets' })}>
+                  Document sets
+                </Button>
+              ) : null}
+              {mayUpload ? (
+                <Button variant="tint" size="sm" icon="upload" onClick={() => open({ kind: 'upload' })}>
+                  Upload
+                </Button>
+              ) : null}
+            </span>
           }
         >
           Documents
         </CardTitle>
       </div>
-      {c.documents.length === 0 ? (
-        <EmptyState compact title="No documents yet" text={c.canEdit ? 'Upload the contract, appendices and amendments here.' : 'Nothing has been uploaded to this contract.'} />
+      {series.length === 0 ? (
+        <EmptyState compact title="No documents yet" text={mayUpload ? 'Upload the contract, appendices and amendments here.' : 'Nothing has been uploaded to this contract.'} />
       ) : (
         <ul>
-          {c.documents.map((d) => {
+          {series.map((s) => {
+            const d = s.current;
             const ext = fileExtension(d.name);
             const busy = download.isPending && download.variables === d.id;
+            const older = s.versions.filter((v) => v.id !== d.id);
+            const open_ = expanded[s.seriesId] || older.some((v) => v.id === highlight);
+            const amends = amendsLabel(d.amendsSeriesId);
             return (
-              <li key={d.id} className={`list-row${d.id === highlight ? ' list-row--hit' : ''}`}>
+              <li key={s.seriesId} className={`list-row${s.versions.some((v) => v.id === highlight) ? ' list-row--hit' : ''}`} style={{ flexWrap: 'wrap' }}>
                 <span className={`tile ${ext === 'PDF' ? 'tone-red' : 'tone-blue'}`} aria-hidden="true">
                   {ext.slice(0, 3)}
                 </span>
-                <div className="kv" style={{ flex: '1 1 auto' }}>
+                <div className="kv" style={{ flex: '1 1 0', minWidth: 0 }}>
+                  <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <strong>{s.label}</strong>
+                    {s.kind !== 'ApprovalLog' ? statusPill(d) : null}
+                    {s.pendingDraft ? (
+                      <Pill tone="amber" small>
+                        Draft v{s.pendingDraft.version} pending
+                      </Pill>
+                    ) : null}
+                  </span>
                   <button type="button" className="link-btn link-btn--text" onClick={() => download.mutate(d.id)} aria-label={`Download ${d.name}`}>
                     {d.name}
                   </button>
                   <span className="kv__k">
-                    {DOC_KIND_LABEL[d.kind] ?? d.kind} · v{d.version} · {formatDate(d.uploadedAt.slice(0, 10))} · {formatFileSize(d.size)} · {d.uploadedBy}
+                    {meta(d)}
+                    {amends ? ` · amends ${amends}` : ''}
                   </span>
+                  {d.changeNote ? <span className="kv__k">“{d.changeNote}”</span> : null}
                 </div>
-                <Button variant="ghost" size="sm" iconOnly icon="download" loading={busy} aria-label={`Download ${d.name}`} onClick={() => download.mutate(d.id)} />
+                <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flex: '0 0 auto' }}>
+                  {mayUpload && s.kind !== 'ApprovalLog' ? (
+                    <Button variant="ghost" size="sm" icon="upload" onClick={() => open({ kind: 'upload', seriesId: s.seriesId })} aria-label={`Upload a new version of ${s.label}`}>
+                      New version
+                    </Button>
+                  ) : null}
+                  <Button variant="ghost" size="sm" iconOnly icon="download" loading={busy} aria-label={`Download ${d.name}`} onClick={() => download.mutate(d.id)} />
+                </span>
+                {older.length > 0 ? (
+                  <div style={{ flexBasis: '100%', paddingLeft: 52 }}>
+                    <button
+                      type="button"
+                      className="link-btn link-btn--text"
+                      aria-expanded={open_}
+                      onClick={() => setExpanded((x) => ({ ...x, [s.seriesId]: !open_ }))}
+                    >
+                      {open_ ? 'Hide' : 'Show'} version history ({plural(older.length, 'older version', 'older versions')})
+                    </button>
+                    {open_ ? (
+                      <ul aria-label={`Version history of ${s.label}`} style={{ marginTop: 6 }}>
+                        {older.map((v) => (
+                          <li key={v.id} className={`list-row${v.id === highlight ? ' list-row--hit' : ''}`} style={{ padding: '6px 0' }}>
+                            <div className="kv" style={{ flex: '1 1 auto', minWidth: 0 }}>
+                              <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                                <button type="button" className="link-btn link-btn--text" onClick={() => download.mutate(v.id)} aria-label={`Download ${v.name} (version ${v.version})`}>
+                                  {v.name}
+                                </button>
+                                {statusPill(v)}
+                              </span>
+                              <span className="kv__k">
+                                {meta(v)}
+                                {v.changeNote ? ` · “${v.changeNote}”` : ''}
+                              </span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
               </li>
             );
           })}
@@ -883,7 +962,8 @@ export function Record() {
       {dialog?.kind === 'submit' ? <SubmitDialog contract={c} submitting={submit.isPending} onSubmit={() => submit.mutate()} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'sign' ? <SignDialog contract={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'esign' ? <SendForSignatureDialog c={c} onClose={() => setDialog(null)} /> : null}
-      {dialog?.kind === 'upload' ? <UploadDialog contract={c} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === 'upload' ? <UploadDialog contract={c} seriesId={dialog.seriesId} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === 'document-sets' ? <DocumentSetsDialog contract={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'link' ? <LinkDialog contract={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'compare' ? <CompareDialog c={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'delete-draft' ? <DeleteDraftDialog contract={c} onClose={() => setDialog(null)} /> : null}

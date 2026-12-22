@@ -487,6 +487,196 @@ public sealed class SharePointDocumentStore : IDocumentStore
         return items;
     }
 
+    // ---------- version metadata (December 2026) ----------
+
+    /// <summary>Name of the sub-folder of a contract folder that holds superseded versions.</summary>
+    public const string SupersededFolderName = "Superseded";
+
+    /// <summary>The library columns the app maintains: internal name, display name, Graph column type.</summary>
+    public static readonly IReadOnlyList<(string Name, string DisplayName, string Type)> MetadataColumns = new[]
+    {
+        ("DafaDocumentId", "Document ID", "text"),
+        ("DafaRecordNo", "Record no.", "text"),
+        ("DafaDocumentType", "Document type", "text"),
+        ("DafaDocumentNo", "Appendix or amendment no.", "number"),
+        ("DafaTitle", "Document title", "text"),
+        ("DafaVersion", "Version", "number"),
+        ("DafaStatus", "Version status", "text"),
+        ("DafaIsCurrent", "Current", "boolean"),
+        ("DafaValidFrom", "Valid from", "dateTime"),
+        ("DafaDocumentSet", "Document set", "number")
+    };
+
+    // Libraries whose columns are known to exist, and Superseded folders per contract folder.
+    private static readonly ConcurrentDictionary<string, DateTime> ColumnsReady = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, string> SupersededFolders = new(StringComparer.OrdinalIgnoreCase);
+
+    private static Dictionary<string, object> ColumnDefinition(string name, string displayName, string type)
+    {
+        var body = new Dictionary<string, object> { ["name"] = name, ["displayName"] = displayName, ["enforceUniqueValues"] = false, ["hidden"] = false, ["indexed"] = false };
+        body[type] = type == "dateTime"
+            ? new Dictionary<string, object> { ["format"] = "dateOnly" }
+            : type == "number" ? new Dictionary<string, object> { ["decimalPlaces"] = "none" } : new Dictionary<string, object>();
+        return body;
+    }
+
+    /// <summary>Creates the app's columns in the library when they are missing. Safe to call any number of times.</summary>
+    private async Task EnsureColumnsAsync(string? siteId, string driveId, CancellationToken cancellationToken)
+    {
+        if (ColumnsReady.TryGetValue(driveId, out var at) && DateTime.UtcNow - at < TimeSpan.FromHours(6))
+        {
+            return;
+        }
+        var token = await TokenAsync(cancellationToken);
+        string listId;
+        string listSiteId;
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var request = GraphCalls.Request(HttpMethod.Get, GraphCalls.BaseUrl + "/drives/" + driveId + "/list?$select=id,parentReference&$expand=columns($select=name)", token))
+        using (var response = await Client().SendAsync(request, cancellationToken))
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                throw await GraphCalls.FailureAsync(response, "read the columns of a document library", cancellationToken);
+            }
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            listId = GraphCalls.Text(json.RootElement, "id") ?? throw new InvalidOperationException("Microsoft Graph returned a library without a list id.");
+            listSiteId = json.RootElement.TryGetProperty("parentReference", out var parent) ? GraphCalls.Text(parent, "siteId") ?? siteId ?? "" : siteId ?? "";
+            if (json.RootElement.TryGetProperty("columns", out var columns) && columns.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var column in columns.EnumerateArray())
+                {
+                    var name = GraphCalls.Text(column, "name");
+                    if (name is not null)
+                    {
+                        existing.Add(name);
+                    }
+                }
+            }
+        }
+        if (string.IsNullOrEmpty(listSiteId))
+        {
+            throw new InvalidOperationException("The site of the document library is not known.");
+        }
+        foreach (var (name, displayName, type) in MetadataColumns)
+        {
+            if (existing.Contains(name))
+            {
+                continue;
+            }
+            using var create = GraphCalls.Request(HttpMethod.Post, GraphCalls.BaseUrl + "/sites/" + listSiteId + "/lists/" + listId + "/columns", token,
+                GraphCalls.Json(ColumnDefinition(name, displayName, type)));
+            using var created = await Client().SendAsync(create, cancellationToken);
+            // 409: created at the same moment by another upload.
+            if (!created.IsSuccessStatusCode && created.StatusCode != HttpStatusCode.Conflict)
+            {
+                throw await GraphCalls.FailureAsync(created, "add the column " + displayName + " to a document library", cancellationToken);
+            }
+        }
+        ColumnsReady[driveId] = DateTime.UtcNow;
+    }
+
+    /// <summary>The contract folder's Superseded sub-folder: created, or the one that exists.</summary>
+    private async Task<string> EnsureSupersededFolderAsync(string driveId, string contractFolderId, CancellationToken cancellationToken)
+    {
+        var cacheKey = driveId + "|" + contractFolderId;
+        if (SupersededFolders.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+        var token = await TokenAsync(cancellationToken);
+        var body = new Dictionary<string, object>
+        {
+            ["name"] = SupersededFolderName,
+            ["folder"] = new Dictionary<string, object>(),
+            ["@microsoft.graph.conflictBehavior"] = "fail"
+        };
+        string? id = null;
+        using (var create = GraphCalls.Request(HttpMethod.Post, GraphCalls.BaseUrl + "/drives/" + driveId + "/items/" + contractFolderId + "/children", token, GraphCalls.Json(body)))
+        using (var created = await Client().SendAsync(create, cancellationToken))
+        {
+            if (created.IsSuccessStatusCode)
+            {
+                using var json = JsonDocument.Parse(await created.Content.ReadAsStringAsync(cancellationToken));
+                id = GraphCalls.Text(json.RootElement, "id");
+            }
+            else if (created.StatusCode != HttpStatusCode.Conflict)
+            {
+                throw await GraphCalls.FailureAsync(created, "create the Superseded folder", cancellationToken);
+            }
+        }
+        if (id is null)
+        {
+            using var get = GraphCalls.Request(HttpMethod.Get, ItemPath(driveId, contractFolderId, SupersededFolderName) + "?$select=id", token);
+            using var existing = await Client().SendAsync(get, cancellationToken);
+            if (!existing.IsSuccessStatusCode)
+            {
+                throw await GraphCalls.FailureAsync(existing, "open the Superseded folder", cancellationToken);
+            }
+            using var json = JsonDocument.Parse(await existing.Content.ReadAsStringAsync(cancellationToken));
+            id = GraphCalls.Text(json.RootElement, "id");
+        }
+        if (string.IsNullOrEmpty(id))
+        {
+            throw new InvalidOperationException("Microsoft Graph returned a folder without an id.");
+        }
+        SupersededFolders[cacheKey] = id;
+        return id;
+    }
+
+    /// <summary>Graph field values: dates as midnight UTC, the rest as they are.</summary>
+    private static Dictionary<string, object?> FieldValues(IReadOnlyDictionary<string, object?> fields) =>
+        fields.ToDictionary(
+            f => f.Key,
+            f => f.Value is DateOnly date ? date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T00:00:00Z" : f.Value);
+
+    public async Task<StoreMetadataResult?> ApplyMetadataAsync(StoreMetadataRequest request, CancellationToken cancellationToken = default)
+    {
+        await EnsureColumnsAsync(request.SiteId, request.DriveId, cancellationToken);
+        var token = await TokenAsync(cancellationToken);
+        using (var patch = GraphCalls.Request(HttpMethod.Patch, GraphCalls.BaseUrl + "/drives/" + request.DriveId + "/items/" + request.ItemId + "/listItem/fields", token,
+            GraphCalls.Json(FieldValues(request.Fields))))
+        using (var patched = await Client().SendAsync(patch, cancellationToken))
+        {
+            if (patched.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new StorageFileMissingException(request.StoreKey);
+            }
+            if (!patched.IsSuccessStatusCode)
+            {
+                throw await GraphCalls.FailureAsync(patched, "write the version columns of a file", cancellationToken);
+            }
+        }
+
+        // The file as it is now (and, for a superseded version, after the move).
+        HttpRequestMessage final;
+        if (request.Superseded && !string.IsNullOrEmpty(request.ContractFolderId))
+        {
+            var folderId = await EnsureSupersededFolderAsync(request.DriveId, request.ContractFolderId!, cancellationToken);
+            var move = new Dictionary<string, object> { ["parentReference"] = new Dictionary<string, object> { ["id"] = folderId } };
+            final = GraphCalls.Request(HttpMethod.Patch, GraphCalls.BaseUrl + "/drives/" + request.DriveId + "/items/" + request.ItemId, token, GraphCalls.Json(move));
+        }
+        else
+        {
+            final = GraphCalls.Request(HttpMethod.Get, GraphCalls.BaseUrl + "/drives/" + request.DriveId + "/items/" + request.ItemId + "?$select=id,name,eTag,parentReference", token);
+        }
+        using (final)
+        using (var response = await Client().SendAsync(final, cancellationToken))
+        {
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                throw new StorageFileMissingException(request.StoreKey);
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                throw await GraphCalls.FailureAsync(response, request.Superseded ? "move a superseded file" : "read a file's properties", cancellationToken);
+            }
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            var parentId = json.RootElement.TryGetProperty("parentReference", out var parent) ? GraphCalls.Text(parent, "id") : null;
+            var inSuperseded = request.Superseded && !string.IsNullOrEmpty(request.ContractFolderId) && parentId != request.ContractFolderId;
+            return new StoreMetadataResult(GraphCalls.Text(json.RootElement, "name") ?? "", inSuperseded ? SupersededFolderName : null, GraphCalls.Text(json.RootElement, "eTag"));
+        }
+    }
+
     /// <summary>A cheap call with the metadata timeout: can the app reach Microsoft Graph and sign in?</summary>
     public async Task<StoreProbe> ProbeAsync(CancellationToken cancellationToken = default)
     {

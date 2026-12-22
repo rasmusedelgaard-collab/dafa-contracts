@@ -19,6 +19,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IContractAccessService, ContractAccessService>();
         services.AddScoped<AuditService>();
         services.AddScoped<DocumentWriter>();
+        services.AddScoped<DocumentMetadataSync>();
         services.AddScoped<ApprovalService>();
         services.AddScoped<ContractQueryService>();
         services.AddScoped<ContractCommandService>();

@@ -425,16 +425,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
         var documents = await _db.Documents.AsNoTracking().Where(d => d.ContractId == id).ToListAsync(cancellationToken);
         detail.Documents = documents
             .OrderByDescending(d => d.UploadedAt)
-            .Select(d => new DocumentDto
-            {
-                Id = d.Id,
-                Name = d.Name,
-                Kind = d.Kind.ToString(),
-                Version = d.Version,
-                Size = d.Size,
-                UploadedAt = d.UploadedAt,
-                UploadedBy = d.UploadedById is null ? "System" : reference.UserName(d.UploadedById)
-            })
+            .Select(d => DocumentMapping.ToDto(d, d.UploadedById is null ? "System" : reference.UserName(d.UploadedById)))
             .ToList();
 
         // Obligations

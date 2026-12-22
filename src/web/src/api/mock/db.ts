@@ -113,6 +113,28 @@ export interface DocumentRec {
   blob: Blob | null;
   /** Release 3: extracted text for search (generated for seeded documents). */
   text: string;
+  // December 2026: document identity and version control (set on first use for seeded rows).
+  seriesId?: Id;
+  number?: number | null;
+  title?: string;
+  status?: 'Draft' | 'Final' | 'Signed';
+  isCurrent?: boolean;
+  validFrom?: string | null;
+  changeNote?: string | null;
+  amendsSeriesId?: Id | null;
+}
+
+/** December 2026: a document set snapshot (which version of each document applied after a change). */
+export interface DocumentSetRec {
+  id: Id;
+  contractId: Id;
+  number: number;
+  createdAt: string;
+  createdBy: Id | null;
+  reason: string;
+  isBaseline: boolean;
+  note: string | null;
+  items: import('../types').DocumentSetItem[];
 }
 
 export interface StepRec {
@@ -290,6 +312,8 @@ export interface Db {
   links: LinkRec[];
   obligations: ObligationRec[];
   documents: DocumentRec[];
+  /** December 2026: created on first use. */
+  documentSets?: DocumentSetRec[];
   approvals: ApprovalRec[];
   approvalRules: ApprovalRule[];
   reminders: ReminderRec[];
