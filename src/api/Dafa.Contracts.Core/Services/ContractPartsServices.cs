@@ -304,17 +304,16 @@ public class DocumentService
 
     /// <summary>
     /// December 2026: a new document, or a new version of one that is on the record (input.SeriesId).
-    /// From submission on, a new main document and a new version of the main document or of an
-    /// appendix change what was approved: only an administrator may add them, with a change note.
+    /// Everyone who can see the record may upload. From submission on, a new main document and a new
+    /// version of the main document or of an appendix change what was approved: they are audited as
+    /// such, and a new version needs a change note.
     /// </summary>
     public async Task<DocumentDto> UploadAsync(Guid contractId, string fileName, DocumentUploadInput input, Stream content, CancellationToken cancellationToken = default)
     {
         var contract = await _access.GetReadableAsync(contractId, true, cancellationToken);
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
-        if (!profile.IsAdmin && !ContractAccessRules.IsOnContract(profile, contract))
-        {
-            throw new ForbiddenException("Only the people on the contract or an administrator can add documents.");
-        }
+        // December 2026 (owner decision): everyone who can see the record may add documents and new
+        // versions; GetReadableAsync has already refused everyone else.
 
         var version = new DocumentVersionInput { RejectDuplicate = true };
         var name = DocumentWriter.SafeFileName(fileName);
@@ -416,22 +415,15 @@ public class DocumentService
         var bytes = await ReadLimitedAsync(content, FileTypeRules.MaxDocumentBytes, cancellationToken);
         FileTypeRules.Validate(name, bytes);
 
-        // What was approved is locked: from submission on, only an administrator may add a main
-        // document or a new version of the main document or of an appendix. Others add an amendment.
+        // From submission on, a new main document or a new version of the main document or of an
+        // appendix changes what was approved: anyone who can see the record may do it (owner decision,
+        // December 2026), but a new version needs a reason and both are recorded as a change to approved terms.
         var changesApproved = false;
         if (ApprovedTerms.AppliesTo(contract.Status))
         {
             changesApproved = head is null
                 ? documentKind == DocumentKind.Main
                 : documentKind == DocumentKind.Main || documentKind == DocumentKind.Appendix;
-            if (changesApproved && !profile.IsAdmin)
-            {
-                throw new ConflictException(
-                    head is null
-                        ? "The main document is locked once the contract is submitted for approval. Upload the change as an amendment, or ask an administrator."
-                        : "The main document and the appendices are locked once the contract is submitted for approval. Upload the change as an amendment, or ask an administrator.",
-                    ProblemTypes.LockedFields);
-            }
             // A new version of an approved document needs a reason; a first main document does not replace anything.
             if (changesApproved && head is not null && string.IsNullOrWhiteSpace(version.ChangeNote))
             {
@@ -452,7 +444,7 @@ public class DocumentService
         if (changesApproved)
         {
             _audit.Record("contract.approved-terms-changed",
-                "Administrator added " + DocumentVersioning.Label(document) + " v" + document.Version + " (" + document.Name + ") after submission (status "
+                profile.Name + " added " + DocumentVersioning.Label(document) + " v" + document.Version + " (" + document.Name + ") after submission (status "
                     + contract.Status + ")." + (document.ChangeNote is null ? "" : " Reason: " + document.ChangeNote),
                 contract.Id);
         }

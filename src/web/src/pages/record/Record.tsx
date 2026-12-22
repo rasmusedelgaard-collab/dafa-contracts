@@ -281,6 +281,8 @@ function Documents({ c, open }: { c: ContractDetail; open: (d: Dialog) => void }
   });
   // December 2026: one row per document (main document, appendices, amendments), its versions below.
   const series = groupDocuments(c.documents);
+  // December 2026 (owner decision): everyone who can see the record may upload documents and new versions.
+  const mayUpload = true;
   const amendsLabel = (id: string | null) => (id ? series.find((s) => s.seriesId === id)?.label : undefined);
   const meta = (d: ContractDocument) =>
     [`v${d.version}`, d.validFrom ? `valid from ${formatDate(d.validFrom)}` : null, formatDate(d.uploadedAt.slice(0, 10)), formatFileSize(d.size), d.uploadedBy].filter(Boolean).join(' · ');
@@ -305,7 +307,7 @@ function Documents({ c, open }: { c: ContractDetail; open: (d: Dialog) => void }
                   Document sets
                 </Button>
               ) : null}
-              {c.canEdit ? (
+              {mayUpload ? (
                 <Button variant="tint" size="sm" icon="upload" onClick={() => open({ kind: 'upload' })}>
                   Upload
                 </Button>
@@ -317,7 +319,7 @@ function Documents({ c, open }: { c: ContractDetail; open: (d: Dialog) => void }
         </CardTitle>
       </div>
       {series.length === 0 ? (
-        <EmptyState compact title="No documents yet" text={c.canEdit ? 'Upload the contract, appendices and amendments here.' : 'Nothing has been uploaded to this contract.'} />
+        <EmptyState compact title="No documents yet" text={mayUpload ? 'Upload the contract, appendices and amendments here.' : 'Nothing has been uploaded to this contract.'} />
       ) : (
         <ul>
           {series.map((s) => {
@@ -352,7 +354,7 @@ function Documents({ c, open }: { c: ContractDetail; open: (d: Dialog) => void }
                   {d.changeNote ? <span className="kv__k">“{d.changeNote}”</span> : null}
                 </div>
                 <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center', flex: '0 0 auto' }}>
-                  {c.canEdit && s.kind !== 'ApprovalLog' ? (
+                  {mayUpload && s.kind !== 'ApprovalLog' ? (
                     <Button variant="ghost" size="sm" icon="upload" onClick={() => open({ kind: 'upload', seriesId: s.seriesId })} aria-label={`Upload a new version of ${s.label}`}>
                       New version
                     </Button>

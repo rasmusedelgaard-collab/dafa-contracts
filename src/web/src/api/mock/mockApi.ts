@@ -1445,7 +1445,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     uploadDocument: (contractId, file, kind, options) =>
       run(() => {
         const u = me();
-        const c = editable(contractId, u);
+        // December 2026 (owner decision): everyone who can see the record may add documents and versions.
+        const c = contractFor(contractId, u);
         if (!file || file.size === 0) throw invalid('Choose a file to upload.', { file: ['Required'] });
         if (file.size > 25 * 1024 * 1024) throw invalid('The file is larger than 25 MB.', { file: ['File too large'] });
         if (!UPLOAD_TYPES.test(file.name)) throw invalid('This file type cannot be uploaded.', { file: ['File type not allowed'] });
@@ -1462,14 +1463,6 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const docKind = head?.kind ?? kind;
         // What was approved is locked: a new main document, or a new version of the main document or an appendix.
         const changesApproved = c.status !== 'Draft' && (head ? docKind === 'Main' || docKind === 'Appendix' : docKind === 'Main');
-        if (changesApproved && !isAdmin(u)) {
-          throw conflict(
-            head
-              ? 'The main document and the appendices are locked once the document is submitted. Upload the change as an amendment, or ask an administrator.'
-              : 'The main document is locked once the document is submitted. Upload the change as an amendment, or ask an administrator.',
-            'locked-fields',
-          );
-        }
         if (changesApproved && head && !changeNote) throw invalid('Say why the approved document is changed. The reason is kept in the audit log.', { changeNote: ['Required'] });
         if (!head && docKind === 'Main' && mine.some((d) => d.kind === 'Main')) throw invalid('The record already has a main document. Upload the file as a new version of it.', { kind: ['Taken'] });
         const doc = addDocument(c, file.name, docKind, file, u.id, {
@@ -1483,7 +1476,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         });
         const what = toDocument(doc, userName).label;
         audit('DocumentUploaded', c.id, `${doc.name} uploaded as ${what}${doc.version > 1 ? ` (version ${doc.version})` : ''}${doc.changeNote ? `: ${doc.changeNote}` : ''}`);
-        if (changesApproved) audit('ApprovedTermsChanged', c.id, `Administrator added ${what} v${doc.version} after submission${doc.changeNote ? `. Reason: ${doc.changeNote}` : ''}`);
+        if (changesApproved) audit('ApprovedTermsChanged', c.id, `${u.name} added ${what} v${doc.version} after submission${doc.changeNote ? `. Reason: ${doc.changeNote}` : ''}`);
         r3.watchersChanged(c, u, `uploaded ${doc.name}`);
         return toDetail(c, u);
       }),

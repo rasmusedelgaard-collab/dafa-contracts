@@ -250,22 +250,20 @@ describe('phase 2 contract additions', () => {
     expect((await api.getRenewals(12)).some((r) => r.id === rec.id)).toBe(false);
   });
 
-  it('uploads: only the allowed file types; the main document is admin-only after approval', async () => {
+  it('uploads: only the allowed file types; after approval anyone who can see the record adds a version, with a reason', async () => {
     const seed = as(USER.pet);
     const rec = seed.db.contracts.find((c) => c.status === 'Active' && seed.db.documents.some((d) => d.contractId === c.id && d.kind === 'Main') && seed.db.users.find((u) => u.id === c.ownerId)?.roles.includes('ContractOwner') && c.ownerId !== USER.pet)!;
     const owner = as(rec.ownerId);
     expect((await problem(owner.uploadDocument(rec.id, new File(['x'], 'tool.exe'), 'Other'))).status).toBe(400);
-    expect((await problem(owner.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main'))).status).toBe(409);
     expect((await owner.uploadDocument(rec.id, new File(['x'], 'Amendment 1.pdf'), 'Amendment')).documents.some((d) => d.name === 'Amendment 1.pdf')).toBe(true);
-    // December 2026: one main document per record; the administrator adds a version of it, with a reason.
-    expect((await problem(seed.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main'))).status).toBe(400);
-    const ownerMain = (await owner.getContract(rec.id)).documents.find((d) => d.kind === 'Main')!;
-    expect((await problem(owner.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main', { seriesId: ownerMain.seriesId, changeNote: 'Signed' }))).status).toBe(409);
-    const main = (await seed.getContract(rec.id)).documents.find((d) => d.kind === 'Main')!;
-    expect((await problem(seed.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main', { seriesId: main.seriesId }))).status).toBe(400);
-    const replaced = await seed.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main', { seriesId: main.seriesId, changeNote: 'Corrected signature page' });
+    // December 2026: one main document per record; a change is a new version of it, with a reason.
+    expect((await problem(owner.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main'))).status).toBe(400);
+    const main = (await owner.getContract(rec.id)).documents.find((d) => d.kind === 'Main')!;
+    expect((await problem(owner.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main', { seriesId: main.seriesId }))).status).toBe(400);
+    const replaced = await owner.uploadDocument(rec.id, new File(['x'], 'Signed copy.pdf'), 'Main', { seriesId: main.seriesId, changeNote: 'Corrected signature page' });
     const versions = replaced.documents.filter((d) => d.seriesId === main.seriesId);
     expect(versions.filter((d) => d.isCurrent).map((d) => d.name)).toEqual(['Signed copy.pdf']);
+    expect(owner.db.audit.some((a) => a.contractId === rec.id && a.action === 'ApprovedTermsChanged')).toBe(true);
   });
 
   it('overview is open to every user, scoped to what they can see (release 3)', async () => {

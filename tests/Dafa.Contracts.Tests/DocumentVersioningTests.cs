@@ -102,7 +102,7 @@ public class DocumentVersioningTests
     }
 
     [Fact]
-    public async Task AfterSubmission_MainAndAppendices_AreLocked_AdministratorsNeedAReason()
+    public async Task AfterSubmission_AnyoneWhoCanSeeTheRecord_MayAddAVersion_WithAReason_AndItIsAudited()
     {
         using var world = new TestWorld();
         var draft = world.AddContract(c => c.Status = ContractStatus.Draft);
@@ -113,10 +113,10 @@ public class DocumentVersioningTests
             db.SaveChanges();
         }
 
-        var newVersion = new DocumentUploadInput { SeriesId = appendix.SeriesId.ToString(), ChangeNote = "New SLA" };
-        await Assert.ThrowsAsync<ConflictException>(() => Upload(world.As(world.Owner), draft.Id, "SLA 2.pdf", newVersion, "sla 2"));
+        // A reason is required for a new version of an approved document.
+        await Assert.ThrowsAsync<InputValidationException>(() =>
+            Upload(world.As(world.Owner), draft.Id, "SLA 2.pdf", new DocumentUploadInput { SeriesId = appendix.SeriesId.ToString(), ChangeNote = " " }, "sla 2"));
 
-        // Amendments stay open for the owner.
         var amendment = await Upload(world.As(world.Owner), draft.Id, "Amendment.pdf",
             new DocumentUploadInput { Kind = "Amendment", AmendsSeriesId = appendix.SeriesId.ToString() }, "amendment");
         Assert.Equal(appendix.SeriesId, amendment.AmendsSeriesId);
@@ -124,7 +124,7 @@ public class DocumentVersioningTests
         Assert.True(sets[0].IsBaseline);
         Assert.Equal("Amendment", sets[0].Reason);
 
-        var replaced = await Upload(world.As(world.Admin), draft.Id, "SLA 2.pdf", newVersion, "sla 2");
+        var replaced = await Upload(world.As(world.Owner), draft.Id, "SLA 2.pdf", new DocumentUploadInput { SeriesId = appendix.SeriesId.ToString(), ChangeNote = "New SLA" }, "sla 2");
         Assert.Equal(2, replaced.Version);
         var audit = Assert.Single(ReviewTestHelpers.Audit(world, draft.Id, "contract.approved-terms-changed"));
         Assert.Contains("New SLA", audit.Text);

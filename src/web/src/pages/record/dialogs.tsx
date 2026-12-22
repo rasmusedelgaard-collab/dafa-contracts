@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { permissions, qk, useApi, useAppConfig, useInvalidateContracts, useMe } from '../../app/context';
+import { qk, useApi, useAppConfig, useInvalidateContracts } from '../../app/context';
 import { fieldError, fieldErrors } from '../../lib/errors';
 import type { ContractDetail, DocumentKind, DocumentVersionStatus, LinkKind, Obligation } from '../../api/types';
 import { groupDocuments, likelySeries, suggestFromFileName } from '../../lib/documents';
@@ -114,7 +114,7 @@ export function SubmitDialog({ contract, submitting, onSubmit, onClose }: Dialog
       }
     >
       {missing.length > 0 ? <p className="banner tone-amber">Complete the contract before you submit it. Missing: {missing.join(', ').toLowerCase()}.</p> : null}
-      <p className="secondary">From submission on, the key terms and the main document are locked. Only an administrator can change them, or the contract comes back to you as a draft if an approver rejects it.</p>
+      <p className="secondary">From submission on, the key terms are locked. Only an administrator can change them, or the contract comes back to you as a draft if an approver rejects it. A new version of an approved document needs a reason, which is kept in the audit log.</p>
       <div className="stack" style={{ gap: 10 }}>
         <h3 className="card-title">Approval route</h3>
         <RoutePreview preview={preview.data} loading={preview.isLoading} />
@@ -199,8 +199,8 @@ type UploadMode = 'new' | 'version';
 /**
  * December 2026: a file is either a new document of the record (main document, Appendix n, Amendment n,
  * other) or a new version of one that is there. The file name decides nothing; the dialog suggests the
- * likely document. From submission on, the main document and the appendices are locked for everyone
- * but administrators, who give a reason.
+ * likely document. Everyone who can see the record may upload (owner decision, December 2026). From
+ * submission on, a new version of the main document or an appendix needs a reason and is audited.
  */
 export function UploadDialog({ contract, onClose, seriesId: presetSeries }: DialogProps & { seriesId?: string }) {
   const api = useApi();
@@ -208,20 +208,17 @@ export function UploadDialog({ contract, onClose, seriesId: presetSeries }: Dial
   const fileError = useFileError();
   const invalidate = useInvalidateContracts();
   const inputRef = useRef<HTMLInputElement>(null);
-  const me = useMe();
-  const admin = permissions(me).isAdmin;
   const submitted = contract.status !== 'Draft';
   const series = groupDocuments(contract.documents).filter((s) => s.kind !== 'ApprovalLog');
-  const isLocked = (kind: string) => submitted && !admin && (kind === 'Main' || kind === 'Appendix');
-  const versionable = series.filter((s) => !isLocked(s.kind));
+  const versionable = series;
   const hasMain = series.some((s) => s.kind === 'Main');
-  const kinds = DOC_KINDS.filter((k) => k.value !== 'Main' || (!hasMain && !(submitted && !admin)));
+  const kinds = DOC_KINDS.filter((k) => k.value !== 'Main' || !hasMain);
 
   const [file, setFile] = useState<File | null>(null);
   const [mode, setMode] = useState<UploadMode>(presetSeries ? 'version' : 'new');
   const [seriesId, setSeriesId] = useState(presetSeries ?? versionable[0]?.seriesId ?? '');
   const [suggested, setSuggested] = useState<string | null>(null);
-  const [kind, setKind] = useState<DocumentKind>(kinds.some((k) => k.value === 'Main') ? 'Main' : submitted && !admin ? 'Amendment' : 'Appendix');
+  const [kind, setKind] = useState<DocumentKind>(kinds.some((k) => k.value === 'Main') ? 'Main' : submitted ? 'Amendment' : 'Appendix');
   const [number, setNumber] = useState('');
   const [title, setTitle] = useState('');
   const [titleTouched, setTitleTouched] = useState(false);
@@ -349,7 +346,7 @@ export function UploadDialog({ contract, onClose, seriesId: presetSeries }: Dial
           ) : null}
           {targetLocked ? (
             <p className="caption" role="note">
-              This document was approved. As an administrator you can replace it; the reason is kept in the audit log.
+              This document was approved. Say why it changes; the reason is kept in the audit log.
             </p>
           ) : null}
           <Field label="What changed" error={errors.changeNote}>
@@ -360,7 +357,7 @@ export function UploadDialog({ contract, onClose, seriesId: presetSeries }: Dial
         <>
           <Field
             label="Document type"
-            hint={submitted && !admin ? 'The main document and the appendices are locked once the document is submitted. Upload changes as an amendment, or ask an administrator.' : undefined}
+            hint={submitted ? 'To change an approved document, upload a new version of it, or add an amendment.' : undefined}
           >
             {(p) => (
               <Select
@@ -371,7 +368,7 @@ export function UploadDialog({ contract, onClose, seriesId: presetSeries }: Dial
                   setKind(k);
                   if ((k === 'Appendix' || k === 'Amendment') && !number) setNumber(String(nextNumber(k)));
                 }}
-                options={kinds.filter((k) => !(submitted && !admin && k.value === 'Appendix'))}
+                options={kinds}
               />
             )}
           </Field>

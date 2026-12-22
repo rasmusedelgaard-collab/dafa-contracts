@@ -1004,7 +1004,7 @@ public class DocumentRuleTests
     }
 
     [Fact]
-    public async Task MainDocument_IsLockedAfterSubmission_ForEveryoneButAdministrators()
+    public async Task MainDocument_AfterSubmission_ChangesAreAudited_AndNeedAReason()
     {
         using var world = new TestWorld();
         var draft = world.AddContract(c => c.Status = ContractStatus.Draft);
@@ -1013,21 +1013,19 @@ public class DocumentRuleTests
         // In draft the owner manages the main document freely.
         await Upload(world.As(world.Owner), draft.Id, "Agreement.pdf", "Main", ReviewTestHelpers.PdfBytes("draft"));
 
-        // After approval: no new main document, and no new version of an existing main document
-        // under another kind either.
-        await Upload(world.As(world.Admin), active.Id, "Agreement.pdf", "Main", ReviewTestHelpers.PdfBytes("signed"));
-        await Assert.ThrowsAsync<ConflictException>(
+        // December 2026 (owner decision): after approval everyone who can see the record may add a
+        // version; it is audited as a change to approved terms. One main document per record.
+        var first = await Upload(world.As(world.Owner), active.Id, "Agreement.pdf", "Main", ReviewTestHelpers.PdfBytes("signed"));
+        await Assert.ThrowsAsync<InputValidationException>(
             () => Upload(world.As(world.Owner), active.Id, "Replacement.pdf", "Main", ReviewTestHelpers.PdfBytes("other")));
-        await Assert.ThrowsAsync<ConflictException>(
-            () => Upload(world.As(world.Owner), active.Id, "Agreement.pdf", "Other", ReviewTestHelpers.PdfBytes("other")));
+        await Assert.ThrowsAsync<InputValidationException>(
+            () => world.As(world.Owner).Documents.UploadAsync(active.Id, "Replacement.pdf",
+                new DocumentUploadInput { SeriesId = first.SeriesId.ToString() }, new MemoryStream(ReviewTestHelpers.PdfBytes("other"), false)));
 
-        // Appendices and amendments are still fine for the owner.
-        var appendix = await Upload(world.As(world.Owner), active.Id, "Appendix 1.pdf", "Appendix", ReviewTestHelpers.PdfBytes("appendix"));
-        Assert.Equal("Appendix", appendix.Kind);
-
-        // The administrator's replacement is a new version and is audited as a change to approved terms.
-        var replaced = await Upload(world.As(world.Admin), active.Id, "Agreement.pdf", "Main", ReviewTestHelpers.PdfBytes("corrected"));
+        // The same file name is a new version of that document (with a recorded reason).
+        var replaced = await Upload(world.As(world.Owner), active.Id, "Agreement.pdf", "Other", ReviewTestHelpers.PdfBytes("corrected"));
         Assert.Equal(2, replaced.Version);
+        Assert.Equal("Main", replaced.Kind);
         Assert.Equal(2, ReviewTestHelpers.Audit(world, active.Id, "contract.approved-terms-changed").Count);
     }
 
