@@ -34,6 +34,28 @@ function resolveRef(list: { id: string; name: string }[], value: string): string
   return list.find((x) => x.id.toLowerCase() === v)?.id ?? list.find((x) => x.name.toLowerCase() === v)?.id ?? null;
 }
 
+/**
+ * December 2026: a suggested payment term is matched to the list (name, then code, then "Net N days"
+ * to the one active term of N days). Without a match the suggested text is kept: the form marks it
+ * "not in the list" and it cannot be saved until a term from the list is chosen.
+ */
+export function matchPaymentTerm(value: string, lookups: Lookups): string {
+  const terms = lookups.paymentTerms ?? [];
+  const v = value.trim().toLowerCase();
+  const byName = terms.find((t) => t.name.trim().toLowerCase() === v);
+  if (byName) return byName.name;
+  const byCode = terms.find((t) => t.code && t.code.trim().toLowerCase() === v);
+  if (byCode) return byCode.name;
+  // "Net 30 days", "30 days net", "netto 30 dage": the one plain net term with that number of days.
+  const net = /\bnet(?:to)?\b/i.test(value) && !/month|måned|monat|månad|miesiąc|mese/i.test(value) ? /(\d{1,3})/.exec(value) : null;
+  if (net) {
+    const days = Number(net[1]);
+    const same = terms.filter((t) => t.days === days && !/month|måned|monat|månad|miesiąc|mese/i.test(t.name));
+    if (same.length === 1) return same[0]!.name;
+  }
+  return value;
+}
+
 export interface AppliedSuggestions {
   draft: ContractDraft;
   /** Fields that now hold a suggestion waiting for the user to accept or change it. */
@@ -61,6 +83,10 @@ export function applySuggestions(draft: ContractDraft, suggestions: Suggestion[]
       const lower = value.toLowerCase();
       if (['true', 'yes'].includes(lower)) set(field as 'autoRenew' | 'changeOfControl', true);
       else if (['false', 'no'].includes(lower)) set(field as 'autoRenew' | 'changeOfControl', false);
+    } else if (field === 'paymentTerms') {
+      set('paymentTerms', matchPaymentTerm(value, lookups));
+    } else if (field === 'currency') {
+      set('currency', lookups.currencies.find((c) => c.toUpperCase() === value.toUpperCase()) ?? value.toUpperCase());
     } else if (kind === 'text') {
       set(field as 'title', value);
     } else {

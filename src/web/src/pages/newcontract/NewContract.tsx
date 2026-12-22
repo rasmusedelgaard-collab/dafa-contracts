@@ -314,7 +314,7 @@ export function NewContract() {
   const headingRef = useRef<HTMLDivElement>(null);
 
   const config = useAppConfig();
-  const rules = { customFields: config.customFields, fieldRules: config.fieldRules, enforceRequired: true };
+  const rules = { customFields: config.customFields, fieldRules: config.fieldRules, enforceRequired: true, choices: { paymentTerms: (lookups.paymentTerms ?? []).map((t) => t.name), currencies: lookups.currencies } };
   const [step, setStep] = useState(0);
   const [source, setSource] = useState<Source | null>(null);
   const [draft, setDraft] = useState<ContractDraft>(() =>
