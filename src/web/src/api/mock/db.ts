@@ -95,6 +95,8 @@ export interface ObligationRec {
   responsibleId: Id;
   status: 'Open' | 'Done';
   lastCompletedAt: string | null;
+  /** December 2026: completion history, newest last. */
+  history?: { id: Id; dueDate: string | null; at: string; by: Id; note: string | null }[];
 }
 
 export interface DocumentRec {

@@ -134,21 +134,92 @@ public class ObligationService
         var contract = await RequireManageAsync(obligation.ContractId, obligation, cancellationToken);
         var reminders = await _db.Reminders.Where(r => r.ObligationId == obligationId).ToListAsync(cancellationToken);
         _db.Reminders.RemoveRange(reminders);
+        _db.ObligationCompletions.RemoveRange(await _db.ObligationCompletions.Where(h => h.ObligationId == obligationId).ToListAsync(cancellationToken));
         _db.Obligations.Remove(obligation);
         _audit.Record("obligation.deleted", "Deleted task or obligation: " + obligation.Description, contract.Id);
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Marks done. A recurring obligation stays open and moves its due date one period forward.</summary>
-    public async Task<ObligationDto> CompleteAsync(Guid obligationId, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Marks done. A recurring obligation stays open and moves its due date one period forward.
+    /// December 2026: every completion is kept as a history row with an optional note.
+    /// </summary>
+    public async Task<ObligationDto> CompleteAsync(Guid obligationId, string? note = null, CancellationToken cancellationToken = default)
     {
+        var cleanNote = CleanNote(note);
         var obligation = await FindAsync(obligationId, cancellationToken);
         var contract = await RequireManageAsync(obligation.ContractId, obligation, cancellationToken);
-        ObligationRules.Complete(obligation, _clock.UtcNow);
-        _audit.Record("obligation.completed", "Completed task or obligation: " + obligation.Description, contract.Id);
+        await CompleteTrackedAsync(obligation, contract, cleanNote, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         var reference = await ReferenceData.LoadAsync(_db, cancellationToken);
         return ContractQueryService.ToObligationDto(obligation, reference);
+    }
+
+    public Task<ObligationDto> CompleteAsync(Guid obligationId, CancellationToken cancellationToken) =>
+        CompleteAsync(obligationId, null, cancellationToken);
+
+    /// <summary>The checks and the change of one completion, without saving (bulk completes call it per row).</summary>
+    internal async Task CompleteTrackedAsync(Obligation obligation, Contract contract, string? note, CancellationToken cancellationToken)
+    {
+        if (obligation.Status == ObligationStatus.Done)
+        {
+            throw new ConflictException("This task or obligation is already done.");
+        }
+        var profile = await _currentUser.GetProfileAsync(cancellationToken);
+        var dueDate = obligation.DueDate;
+        ObligationRules.Complete(obligation, _clock.UtcNow);
+        _db.ObligationCompletions.Add(new ObligationCompletion
+        {
+            Id = Guid.NewGuid(),
+            ObligationId = obligation.Id,
+            ContractId = obligation.ContractId,
+            DueDate = dueDate,
+            CompletedAt = _clock.UtcNow,
+            CompletedById = profile.UserId,
+            Note = note
+        });
+        _audit.Record("obligation.completed",
+            "Completed task or obligation: " + obligation.Description + (note is null ? "" : ". Note: " + note), contract.Id);
+    }
+
+    /// <summary>December 2026: who completed it, when, and the note, newest first.</summary>
+    public async Task<List<ObligationCompletionDto>> HistoryAsync(Guid obligationId, CancellationToken cancellationToken = default)
+    {
+        var obligation = await FindAsync(obligationId, cancellationToken);
+        await _access.GetReadableAsync(obligation.ContractId, false, cancellationToken);
+        var reference = await ReferenceData.LoadAsync(_db, cancellationToken);
+        var rows = await _db.ObligationCompletions.AsNoTracking().Where(h => h.ObligationId == obligationId).ToListAsync(cancellationToken);
+        return rows
+            .OrderByDescending(h => h.CompletedAt)
+            .Select(h => new ObligationCompletionDto
+            {
+                Id = h.Id,
+                DueDate = h.DueDate,
+                CompletedAt = h.CompletedAt,
+                CompletedByName = reference.UserName(h.CompletedById),
+                Note = h.Note
+            })
+            .ToList();
+    }
+
+    internal Task<Contract> RequireManagePublicAsync(Guid contractId, Obligation obligation, CancellationToken cancellationToken) =>
+        RequireManageAsync(contractId, obligation, cancellationToken);
+
+    internal Task<Guid> ValidateResponsibleAsync(Guid responsibleId, Contract contract, CancellationToken cancellationToken) =>
+        ValidateAsync(new ObligationInput { Description = "x", ResponsibleId = responsibleId }, contract, cancellationToken);
+
+    public static string? CleanNote(string? note)
+    {
+        var trimmed = note?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+        if (trimmed.Length > 1000)
+        {
+            throw new InputValidationException("note", "The note can be at most 1000 characters.");
+        }
+        return trimmed;
     }
 }
 

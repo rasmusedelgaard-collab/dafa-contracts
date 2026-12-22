@@ -163,7 +163,11 @@ export function createHttpApi(): Api {
     createObligation: (contractId: Id, input: unknown) => post(`contracts/${contractId}/obligations`, input),
     updateObligation: (id: Id, input: unknown) => put(`obligations/${id}`, input),
     deleteObligation: (id: Id) => del(`obligations/${id}`),
-    completeObligation: (id: Id) => post(`obligations/${id}/complete`),
+    completeObligation: (id: Id, note?: string | null) => post(`obligations/${id}/complete`, note ? { note } : undefined),
+    getObligationHistory: (id: Id) => get(`obligations/${id}/history`),
+    getObligationList: (query: object, scope?: Id[]) => get(`obligations${qs({ ...query, entityId: scope })}`),
+    completeObligations: (ids: Id[], note?: string | null) => post('obligations/complete', { ids, note: note || null }),
+    reassignObligations: (ids: Id[], responsibleId: Id) => post('obligations/reassign', { ids, responsibleId }),
 
     createLink: (contractId: Id, input: unknown) => post(`contracts/${contractId}/links`, input),
     deleteLink: (id: Id) => del(`links/${id}`),

@@ -20,6 +20,7 @@ const Record = lazyPage(() => import('./pages/record/Record').then((m) => m.Reco
 const NewContract = lazyPage(() => import('./pages/newcontract/NewContract').then((m) => m.NewContract));
 const Approvals = lazyPage(() => import('./pages/Approvals').then((m) => m.Approvals));
 const Renewals = lazyPage(() => import('./pages/renewals/Renewals').then((m) => m.Renewals));
+const Obligations = lazyPage(() => import('./pages/obligations/Obligations').then((m) => m.Obligations));
 const Overview = lazyPage(() => import('./pages/overview/Overview').then((m) => m.Overview));
 const Search = lazyPage(() => import('./pages/search/Search').then((m) => m.Search));
 const PersonPage = lazyPage(() => import('./pages/search/People').then((m) => m.PersonPage));
@@ -348,6 +349,7 @@ export function App() {
               <Route path="/contracts/:id" element={<Record />} />
               <Route path="/approvals" element={<Approvals />} />
               <Route path="/renewals" element={<Renewals />} />
+              <Route path="/tasks" element={<Obligations />} />
               <Route path="/overview" element={<Overview />} />
               <Route path="/search" element={<Search />} />
               <Route path="/people/:id" element={<PersonPage />} />

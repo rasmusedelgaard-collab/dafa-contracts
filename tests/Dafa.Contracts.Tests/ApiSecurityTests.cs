@@ -95,6 +95,26 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
     // ---------- access by id ----------
 
     [Fact]
+    public async Task ObligationOverview_Lists_AndCompletesWithOrWithoutABody()
+    {
+        var admin = await _factory.LoginAsync("mette");
+        var list = await admin.GetFromJsonAsync<JsonElement>("/api/obligations?scope=all&status=all");
+        Assert.True(list.GetProperty("total").GetInt32() > 0);
+        Assert.True(list.GetProperty("counts").GetProperty("open").GetInt32() >= 0);
+        var open = list.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("status").GetString() == "Open").Take(2).ToList();
+        Assert.Equal(2, open.Count);
+
+        // The older client posts no body; the new one sends { note }.
+        var plain = await admin.PostAsync("/api/obligations/" + open[0].GetProperty("id").GetString() + "/complete", null);
+        Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
+        var id = open[1].GetProperty("id").GetString();
+        var withNote = await admin.PostAsync("/api/obligations/" + id + "/complete", Json(new { note = "Sent" }));
+        Assert.Equal(HttpStatusCode.OK, withNote.StatusCode);
+        var history = await admin.GetFromJsonAsync<JsonElement>("/api/obligations/" + id + "/history");
+        Assert.Equal("Sent", history[0].GetProperty("note").GetString());
+    }
+
+    [Fact]
     public async Task ByIdEndpoints_Are403_ForAUserWithoutAccessToTheContract()
     {
         var admin = await _factory.LoginAsync("mette");
@@ -122,6 +142,10 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
             ("obligation update", () => outsider.PutAsync("/api/obligations/" + obligationId, Json(new { description = "x" }))),
             ("obligation complete", () => outsider.PostAsync("/api/obligations/" + obligationId + "/complete", null)),
             ("obligation delete", () => outsider.DeleteAsync("/api/obligations/" + obligationId)),
+            // December 2026: tasks and obligations overview.
+            ("obligation history", () => outsider.GetAsync("/api/obligations/" + obligationId + "/history")),
+            ("obligation bulk complete", () => outsider.PostAsync("/api/obligations/complete", Json(new { ids = new[] { obligationId } }))),
+            ("obligation bulk reassign", () => outsider.PostAsync("/api/obligations/reassign", Json(new { ids = new[] { obligationId }, responsibleId = SeedIds.User("nina") }))),
             ("link create", () => outsider.PostAsync(contract + "/links", Json(new { toContractId = Tpe, kind = "Related" }))),
             ("link delete", () => outsider.DeleteAsync("/api/links/" + linkId)),
             ("approval decision", () => outsider.PostAsync("/api/approvals/steps/" + stepId + "/decision", Json(new { decision = "Approve" }))),

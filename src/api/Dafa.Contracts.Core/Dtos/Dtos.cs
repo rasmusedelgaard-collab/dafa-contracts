@@ -336,6 +336,8 @@ public class HomeDto
     /// <summary>Release 5: the caller's drafts (view=myDrafts) in the entity scope.</summary>
     public int DraftsToFinish { get; set; }
     public List<HomeTaskDto> Tasks { get; set; } = new();
+    /// <summary>December 2026: my open tasks and obligations in the entity scope (start page card).</summary>
+    public ObligationCountsDto MyObligations { get; set; } = new();
     public List<MonthCountDto> NoticeByMonth { get; set; } = new();
     public List<RecentDto> Recent { get; set; } = new();
 }

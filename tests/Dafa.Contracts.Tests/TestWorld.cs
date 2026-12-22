@@ -325,7 +325,14 @@ public sealed class Actor
         TemplateFields = new TemplateFieldService(Db, user, clock);
         Intake = new IntakeService(Db, user, clock, new HeuristicContractAnalyzer(), new OpenXmlTemplateEngine(), audit);
         LinkedSettings = new SettingsService(Db, clock, audit, world.Links);
+
+        // December 2026: tasks and obligations overview.
+        Obligations = new ObligationService(Db, user, Access, clock, audit);
+        ObligationOverview = new ObligationOverviewService(Db, user, Access, clock, audit, Obligations);
     }
+
+    public ObligationService Obligations { get; }
+    public ObligationOverviewService ObligationOverview { get; }
 
     public OutboxNotifier Mail { get; }
     /// <summary>A dispatcher whose e-mails carry absolute links (App:BaseUrl set).</summary>
