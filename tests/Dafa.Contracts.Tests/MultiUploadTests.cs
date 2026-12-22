@@ -61,6 +61,35 @@ public class MultiUploadTests
         ChangeOfControl = false
     };
 
+    // ---------- fixed-choice fields ----------
+
+    [Fact]
+    public async Task PaymentTerms_MustComeFromTheList_ButAStoredTermStaysValid()
+    {
+        using var world = new TestWorld();
+        var admin = world.As(world.Admin);
+        var net30 = await admin.PaymentTerms.CreateAsync(new PaymentTermInput { Code = "N30", Name = "Net 30 days", Days = 30 });
+        var owner = world.As(world.Owner);
+
+        // A suggestion from an upload that is not in the list cannot be saved.
+        var input = Input(world, "Supply agreement");
+        input.PaymentTerms = "Current month + 30 days";
+        var error = await Assert.ThrowsAsync<InputValidationException>(() => owner.Commands.CreateAsync(input));
+        Assert.True(error.Errors.ContainsKey("paymentTerms"));
+
+        input.PaymentTerms = "net 30 DAYS";
+        var id = await owner.Commands.CreateAsync(input);
+
+        // The admin renames the term: the contract keeps its text and still saves unchanged...
+        await admin.PaymentTerms.UpdateAsync(net30.Id, new PaymentTermInput { Code = "N30", Name = "30 days net", Days = 30 });
+        input.Title = "Supply agreement 2025";
+        await owner.Commands.UpdateAsync(id, input);
+        // ...but a new value must come from the list.
+        input.PaymentTerms = "Net 45 days";
+        error = await Assert.ThrowsAsync<InputValidationException>(() => owner.Commands.UpdateAsync(id, input));
+        Assert.True(error.Errors.ContainsKey("paymentTerms"));
+    }
+
     // ---------- suggested role ----------
 
     [Theory]

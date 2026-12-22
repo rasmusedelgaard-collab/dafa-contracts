@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { qk, useApi, useAppConfig, useInvalidateContracts } from '../../app/context';
+import { qk, useApi, useAppConfig, useInvalidateContracts, useLookups } from '../../app/context';
 import { fieldError, fieldErrors } from '../../lib/errors';
 import type { ContractDetail, DocumentKind, DocumentVersionStatus, LinkKind, Obligation } from '../../api/types';
 import { groupDocuments, likelySeries, suggestFromFileName } from '../../lib/documents';
@@ -29,8 +29,16 @@ export function EditDetailsDialog({ contract, onClose }: DialogProps) {
   const toast = useToast();
   const invalidate = useInvalidateContracts();
   const config = useAppConfig();
+  const lookups = useLookups();
   // Review finding H2: a contract without a master counterparty can still be edited and saved.
-  const rules = { customFields: config.customFields, fieldRules: config.fieldRules, enforceRequired: contract.status === 'Draft', counterpartyOptional: !contract.supplierId };
+  // December 2026: list fields take a value from the list; the contract's stored value stays valid until changed.
+  const rules = {
+    customFields: config.customFields,
+    fieldRules: config.fieldRules,
+    enforceRequired: contract.status === 'Draft',
+    counterpartyOptional: !contract.supplierId,
+    choices: { paymentTerms: (lookups.paymentTerms ?? []).map((t) => t.name), currencies: lookups.currencies, keep: { paymentTerms: contract.paymentTerms, currency: contract.currency } },
+  };
   const [draft, setDraft] = useState<ContractDraft>(() => fieldsToDraft(contract));
   const [errors, setErrors] = useState<DraftErrors>({});
   const [tried, setTried] = useState(false);

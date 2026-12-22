@@ -56,7 +56,16 @@ export interface DraftRules {
    * contract, and a contract that already has a counterparty, must have one.
    */
   counterpartyOptional?: boolean;
+  /**
+   * December 2026: fields with a fixed list take only a value from the list. A suggestion from an
+   * upload that is not in the list stays visible, marked "not in the list", but cannot be saved.
+   * `keep` holds the stored values of an existing contract: an older value stays valid until the
+   * field is changed (contracts keep their payment terms text when the list changes).
+   */
+  choices?: { paymentTerms?: readonly string[]; currencies?: readonly string[]; keep?: { paymentTerms?: string | null; currency?: string | null } };
 }
+
+const inList = (list: readonly string[], value: string) => list.some((x) => x.trim().toLowerCase() === value.trim().toLowerCase());
 
 export function emptyDraft(defaults: Partial<ContractDraft> = {}): ContractDraft {
   return {
@@ -162,6 +171,14 @@ export function validateDraft(d: ContractDraft, pendingSuggestions: Iterable<str
   if (d.changeOfControl === null) e.changeOfControl = 'Choose whether there is a change-of-control clause';
 
   if (d.priceAdjustmentDate && !isIsoDate(d.priceAdjustmentDate)) e.priceAdjustmentDate = 'Enter a valid date';
+
+  const choices = rules?.choices;
+  if (choices?.currencies && d.currency.trim() && !inList(choices.currencies, d.currency) && d.currency !== (choices.keep?.currency ?? null)) {
+    e.currency = `${d.currency.trim()} is not in the list. Choose a currency from the list`;
+  }
+  if (choices?.paymentTerms?.length && d.paymentTerms.trim() && !inList(choices.paymentTerms, d.paymentTerms) && d.paymentTerms !== (choices.keep?.paymentTerms ?? null)) {
+    e.paymentTerms = 'Not in the list. Choose payment terms from the list';
+  }
 
   for (const field of pendingSuggestions) {
     if (field in d && !e[field as DraftField]) e[field as DraftField] = 'Accept or change the suggestion';

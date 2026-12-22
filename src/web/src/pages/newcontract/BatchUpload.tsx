@@ -101,7 +101,7 @@ export function BatchUpload() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const invalidate = useInvalidateContracts();
-  const rules = { customFields: config.customFields, fieldRules: config.fieldRules, enforceRequired: true };
+  const rules = { customFields: config.customFields, fieldRules: config.fieldRules, enforceRequired: true, choices: { paymentTerms: (lookups.paymentTerms ?? []).map((t) => t.name), currencies: lookups.currencies } };
 
   const batch = useQuery({ queryKey: ['upload-batch', id], queryFn: () => api.getUploadBatch(id), enabled: !!id, staleTime: Infinity, retry: false });
 

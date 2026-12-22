@@ -340,7 +340,11 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
       </div>
 
       <h2 className="form-section">Value</h2>
-      {select('currency', 'Currency', lookups.currencies.map((c) => ({ value: c, label: c })))}
+      {select('currency', 'Currency', [
+        ...lookups.currencies.map((c) => ({ value: c, label: c })),
+        // A suggested or stored currency that is not in the list stays visible, so it is not silently replaced.
+        ...(draft.currency && !lookups.currencies.some((c) => c.toUpperCase() === draft.currency.toUpperCase()) ? [{ value: draft.currency, label: `${draft.currency} (not in the list)` }] : []),
+      ])}
       {text('annualValue', 'Annual value', { amount: true, hint: 'Annual or total value is required. Enter 0 if there is none.' })}
       {text('totalValue', 'Total value', { amount: true, optional: true, hint: 'Decides the approval route when filled in.' })}
       {yesNo('changeOfControl', 'Change-of-control clause', 'Can the counterparty terminate or change terms if DAFA changes owner?')}

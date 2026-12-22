@@ -494,6 +494,19 @@ public class ContractCommandService
         // the list; free text is no longer accepted. The rules are applied below, so the generic
         // "counterparty required" message of the field validator is dropped here.
         errors.Remove("counterpartyName");
+        // December 2026: payment terms come from the admin list once it has entries (a suggestion from
+        // an upload that is not in the list cannot be saved). The contract's stored text stays valid
+        // until it is changed, so contracts keep their terms when the list changes (PR 8 decision).
+        var paymentTerms = input.PaymentTerms?.Trim();
+        if (!string.IsNullOrEmpty(paymentTerms)
+            && !string.Equals(paymentTerms, existing?.PaymentTerms?.Trim(), StringComparison.Ordinal))
+        {
+            var terms = await _db.PaymentTerms.AsNoTracking().Where(t => t.IsActive).Select(t => t.Name).ToListAsync(cancellationToken);
+            if (terms.Count > 0 && !terms.Any(t => string.Equals(t.Trim(), paymentTerms, StringComparison.OrdinalIgnoreCase)))
+            {
+                errors["paymentTerms"] = new[] { "Choose payment terms from the list." };
+            }
+        }
         var checkRequired = existing is null || existing.Status == ContractStatus.Draft;
         var customFields = CustomFields();
         if (checkRequired)
