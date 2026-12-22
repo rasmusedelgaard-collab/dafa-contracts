@@ -287,7 +287,7 @@ public class AssistantTests
         Assert.Equal(4, messages.Count);
         Assert.Equal("x1", messages[2]!["tool_calls"]![0]!["id"]!.GetValue<string>());
         Assert.Equal("x1", messages[3]!["tool_call_id"]!.GetValue<string>());
-        Assert.Equal(5, payload["tools"]!.AsArray().Count);
+        Assert.Equal(7, payload["tools"]!.AsArray().Count);
 
         using var reply = JsonDocument.Parse(
             "{\"choices\":[{\"message\":{\"content\":null,\"tool_calls\":[{\"id\":\"c9\",\"type\":\"function\",\"function\":{\"name\":\"list_approvals\",\"arguments\":\"{\\\"scope\\\":\\\"mine\\\"}\"}}]}}]}");
@@ -296,5 +296,83 @@ public class AssistantTests
         var call = Assert.Single(parsed.ToolCalls);
         Assert.Equal("list_approvals", call.Name);
         Assert.Equal("{\"scope\":\"mine\"}", call.ArgumentsJson);
+    }
+
+    // ---------- phase 2: the text of the documents ----------
+
+    private static Guid AddText(TestWorld world, Guid contractId, string name, string text, DocumentKind kind = DocumentKind.Main, bool current = true, Guid? series = null, int version = 1, int? number = null, string status = "Indexed")
+    {
+        var id = Guid.NewGuid();
+        using var db = world.NewDb();
+        db.Documents.Add(new ContractDocument { Id = id, ContractId = contractId, Name = name, Kind = kind, SeriesId = series ?? Guid.NewGuid(), Version = version, Number = number, IsCurrent = current, StoreKey = id.ToString(), UploadedAt = world.Clock.UtcNow });
+        var normalized = DocumentTextIndexer.Normalize(text);
+        db.DocumentTexts.Add(new DocumentText { DocumentId = id, ContractId = contractId, Text = normalized, NormalizedText = normalized.ToLowerInvariant(), Status = status, ExtractedAt = world.Clock.UtcNow });
+        db.SaveChanges();
+        return id;
+    }
+
+    [Fact]
+    public async Task TextSearch_QuotesTheVersionInForce_OnlyFromContractsTheUserCanOpen()
+    {
+        using var world = new TestWorld();
+        var mine = world.AddContract(c => c.CounterpartyName = "Nordic Steel");
+        var hidden = world.AddContract(c => { c.EntityId = world.EntityB; c.DepartmentId = world.It; c.OwnerId = world.Admin; });
+        var series = Guid.NewGuid();
+        AddText(world, mine.Id, "SLA v1.pdf", "Appendix 3 SLA. The supplier's liability is capped at DKK 1,000,000.", DocumentKind.Appendix, current: false, series: series, number: 3);
+        AddText(world, mine.Id, "SLA v2.pdf", "Appendix 3 SLA. The supplier's liability is capped at 12 months' fees.", DocumentKind.Appendix, current: true, series: series, version: 2, number: 3);
+        AddText(world, hidden.Id, "Secret.pdf", "Hidden liability of DKK 99,000,000.");
+        AddText(world, mine.Id, "Scan.pdf", "", status: "Empty");
+
+        var answer = await world.As(world.Owner).Assistant.AskAsync(Ask("Which contracts have a liability clause?"));
+
+        Assert.Contains("12 months' fees", answer.Answer);
+        Assert.DoesNotContain("1,000,000", answer.Answer);
+        Assert.DoesNotContain("99,000,000", answer.Answer);
+        Assert.Contains("Appendix 03", answer.Answer);
+        Assert.Contains("1 document has no readable text", answer.Answer);
+        Assert.Equal(mine.Id, Assert.Single(answer.Citations).ContractId);
+
+        var outsider = await world.As(world.Outsider).Assistant.AskAsync(Ask("Which contracts have a liability clause?"));
+        Assert.DoesNotContain("liability is capped", outsider.Answer);
+        Assert.Empty(outsider.Citations);
+    }
+
+    [Fact]
+    public async Task ReadText_PutsTheMainDocumentFirst_AndStaysWithinTheBudget()
+    {
+        using var world = new TestWorld();
+        var contract = world.AddContract();
+        AddText(world, contract.Id, "SLA.pdf", "Appendix text " + new string('a', 40_000), DocumentKind.Appendix, number: 1);
+        AddText(world, contract.Id, "Agreement.pdf", "Main agreement text.");
+        var model = new ScriptedModel(null, (AssistantTools.ReadContractText, new { contractNo = contract.ContractNo }));
+        world.AssistantModel = model;
+
+        await world.As(world.Owner).Assistant.AskAsync(Ask("Summarise " + contract.ContractNo));
+
+        var json = JsonDocument.Parse(model.Requests[^1].Messages.Single(m => m.Role == "tool").Content).RootElement;
+        var documents = json.GetProperty("documents").EnumerateArray().ToList();
+        Assert.StartsWith("Main document", documents[0].GetProperty("document").GetString());
+        Assert.True(documents[1].GetProperty("cut").GetBoolean());
+        Assert.True(documents.Sum(d => d.GetProperty("text").GetString()!.Length) <= AssistantTools.MaxReadCharacters);
+    }
+
+    [Theory]
+    [InlineData("Which contracts have a liability clause?", AssistantTools.SearchContractText, "words", "liability")]
+    [InlineData("Hvad står der om konventionalbod i C-2026-0003?", AssistantTools.SearchContractText, "contractNo", "C-2026-0003")]
+    [InlineData("Summarise C-2026-0003", AssistantTools.ReadContractText, "contractNo", "C-2026-0003")]
+    public void Rules_RouteTextQuestions(string question, string function, string argument, string value)
+    {
+        var call = RuleBasedAssistantModel.Route(question, new DateOnly(2026, 3, 2));
+        Assert.NotNull(call);
+        Assert.Equal(function, call!.Name);
+        Assert.Equal(value, JsonDocument.Parse(call.ArgumentsJson).RootElement.GetProperty(argument).GetString());
+    }
+
+    [Fact]
+    public void Windows_PreferThePlaceWhereMostWordsMeet()
+    {
+        var text = "Liability is mentioned here. " + new string('x', 2000) + " The liability cap and the indemnity are both here.";
+        var windows = AssistantTools.Windows(text, text.ToLowerInvariant(), new[] { "liability", "indemnity" }, 1);
+        Assert.Contains("indemnity", Assert.Single(windows));
     }
 }

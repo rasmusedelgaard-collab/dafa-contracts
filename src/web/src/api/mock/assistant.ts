@@ -6,18 +6,23 @@ import { ASSISTANT_TEST_PROVIDER } from '../assistant';
 import type { ContractListItem, Me, Role } from '../types';
 import { addDays } from '../../lib/dates';
 import { forbidden, invalidFields, problem } from './problems';
+import type { Db, DocumentRec } from './db';
+import { label } from './documents';
 
 const ALL_ROLES: Role[] = ['Reader', 'ContractOwner', 'Approver', 'Admin'];
 
 export const ASSISTANT_HELP =
-  'I can answer questions on the register: notice deadlines and renewals, obligations, approvals, contract values and the details of one contract. For example:\n' +
+  'I can answer questions on the register: notice deadlines and renewals, obligations, approvals, contract values, the details of one contract and what the documents say. For example:\n' +
   '- Which contracts have a notice deadline in the next 90 days?\n' +
   '- Which obligations are overdue?\n' +
   '- What is waiting for my approval?\n' +
   '- What is our annual supplier spend by legal entity?\n' +
-  '- Show C-2026-0001';
+  '- Show C-2026-0001\n' +
+  '- Which contracts have a liability clause?';
 
 type Route =
+  | { fn: 'text'; words: string[]; contractNo: string | null }
+  | { fn: 'read'; contractNo: string }
   | { fn: 'contract'; contractNo: string }
   | { fn: 'obligations'; status: 'open' | 'overdue' | 'done'; mine: boolean; days: number | null }
   | { fn: 'approvals'; mine: boolean }
@@ -37,12 +42,29 @@ function horizon(q: string): number | null {
   return null;
 }
 
+const STOP = new Set(('the and for with that this what which does contract contracts clause clauses about have has our are any all in of on to is a an or ' +
+  'der det den som og med hvad hvilke hvilken står kontrakt kontrakten kontrakter aftale aftalen aftaler klausul klausulen om har vores vi er en et i på til af').split(' '));
+const ROUTING = new Set('clause clauses klausul klausuler bestemmelse bestemmelser wording formulering text teksten says står which where show find contains indeholder hvor vis documents dokumenter dokument document'.split(' '));
+const TEXT_WORDS = ['clause', 'klausul', 'bestemmelse', 'wording', 'formulering', 'in the text', 'i teksten', 'says about', 'står der', 'hvad står',
+  'liability', 'ansvar', 'governing law', 'lovvalg', 'warranty', 'garanti', 'confidential', 'fortrolig', 'penalty', 'konventionalbod',
+  'force majeure', 'indemn', 'skadesløs', 'termination for', 'misligholdelse', 'breach'];
+
+/** Search words, as AssistantTools.Terms in the backend. */
+export function searchTerms(words: string): string[] {
+  return [...new Set(words.toLowerCase().split(/[^\p{L}\p{N}-]+/u).map((w) => w.replace(/^-+|-+$/g, '')).filter((w) => w.length >= 3 && !STOP.has(w)))].slice(0, 8);
+}
+
 /** Same rules as RuleBasedAssistantModel.Route in the backend. */
 export function routeQuestion(question: string): Route | null {
   const q = question.toLowerCase();
   const any = (...w: string[]) => w.some((x) => q.includes(x));
   const mine = /\b(my|mine|min|mig)\b|\b(for|with|to) me\b|\bpå mig\b/.test(q);
   const no = /\b[Cc]-\d{4}-\d{3,5}\b/.exec(question);
+  if (no && any('summar', 'opsummer', 'resum', 'sammenfat')) return { fn: 'read', contractNo: no[0].toUpperCase() };
+  if (any(...TEXT_WORDS)) {
+    const words = searchTerms(question.replace(/\b[Cc]-\d{4}-\d{3,5}\b/g, ' ')).filter((w) => !ROUTING.has(w));
+    if (words.length) return { fn: 'text', words, contractNo: no ? no[0].toUpperCase() : null };
+  }
   if (no) return { fn: 'contract', contractNo: no[0].toUpperCase() };
   const withName = /\b(?:with|med|from|fra)\s+([A-ZÆØÅ][\w&.-]*(?:\s+[A-ZÆØÅ][\w&.-]*){0,3})/.exec(question);
   const category: Category = any('customer', 'kunde', 'revenue', 'omsætning', 'sales', 'salg') ? 'Sell' : any('supplier', 'leverandør', 'spend', 'forbrug', 'indkøb') ? 'Buy' : null;
@@ -87,18 +109,57 @@ function line(c: ContractListItem): string {
 }
 
 /** `getApi` is the finished mock API: the assistant answers through its access-filtered calls. */
-export function createMockAssistant(today: () => string, getApi: () => Api, currentUser: () => Pick<Me, 'id' | 'roles'>) {
+export function createMockAssistant(today: () => string, getApi: () => Api & { db: Db }, currentUser: () => Pick<Me, 'id' | 'roles'>) {
   let settings: AssistantSettings = { enabled: true, dailyQuestionLimit: 50, roles: [...ALL_ROLES] };
   const asked = new Map<string, number>();
   const key = (me: Pick<Me, 'id'>) => `${me.id}|${today()}`;
   const allowed = (me: Pick<Me, 'roles'>) => me.roles.some((r) => settings.roles.includes(r));
   const remaining = (me: Pick<Me, 'id'>) => (settings.dailyQuestionLimit === 0 ? null : Math.max(0, settings.dailyQuestionLimit - (asked.get(key(me)) ?? 0)));
 
-  async function answer(api: Api, me: Pick<Me, 'id'>, question: string): Promise<{ text: string; citations: AssistantCitation[] }> {
+  /** The version in force of each document of the given contracts (no approval logs). */
+  function currentDocuments(db: Db, contractIds: Set<string>): DocumentRec[] {
+    const docs = db.documents.filter((d) => contractIds.has(d.contractId) && d.kind !== 'ApprovalLog');
+    return docs.filter((d) =>
+      d.isCurrent ?? !docs.some((o) => o !== d && o.contractId === d.contractId && (o.seriesId ?? o.name) === (d.seriesId ?? d.name) && o.version > d.version));
+  }
+  const docLabel = (d: DocumentRec) => `${label(d.kind, d.number, d.title ?? null)} (${d.name}, v${d.version})`;
+  const cut = (x: string, n: number) => (x.length <= n ? x : `${x.slice(0, n)}…`);
+
+  async function answer(api: Api & { db: Db }, me: Pick<Me, 'id'>, question: string): Promise<{ text: string; citations: AssistantCitation[] }> {
     const route = routeQuestion(question);
     if (!route) return { text: `I did not understand that question in test mode.\n\n${ASSISTANT_HELP}`, citations: [] };
     const all = (await api.getContracts({ includeEnded: true, pageSize: 200 })).items;
     const t = today();
+
+    if (route.fn === 'text' || route.fn === 'read') {
+      const scope = route.contractNo ? all.filter((c) => c.contractNo.toUpperCase() === route.contractNo) : route.fn === 'text' ? all.filter(live) : [];
+      if (route.contractNo && !scope.length) return { text: `No contract you can open matches ${route.contractNo}.`, citations: [] };
+      const docs = currentDocuments(api.db, new Set(scope.map((c) => c.id)));
+      const readable = docs.filter((d) => d.text.trim());
+      const noText = docs.length - readable.length;
+      const note = noText ? `\n${noText} document${noText === 1 ? ' has' : 's have'} no readable text yet (scans waiting for OCR, or files that are not PDF or Word).` : '';
+      const byId = new Map(scope.map((c) => [c.id, c]));
+      if (route.fn === 'read') {
+        const c = scope[0]!;
+        if (!readable.length) return { text: `I have no readable text for ${c.contractNo} yet.${note}`, citations: [cite(c)] };
+        return { text: `${c.contractNo} ${c.title}, the documents in force begin:\n${readable.map((d) => `- ${docLabel(d)}: "${cut(d.text, 400)}"`).join('\n')}${note}`, citations: [cite(c)] };
+      }
+      const hits = readable
+        .map((d) => ({ d, score: route.words.filter((w) => d.text.toLowerCase().includes(w)).length }))
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 8);
+      if (!hits.length) return { text: `I found none of these words (${route.words.join(', ')}) in the ${plural(readable.length, 'document')} I could read.${note}`, citations: [] };
+      const passages = hits.map(({ d }) => {
+        const lower = d.text.toLowerCase();
+        const at = Math.min(...route.words.map((w) => lower.indexOf(w)).filter((i) => i >= 0));
+        const start = Math.max(0, at - 120);
+        return { d, c: byId.get(d.contractId)!, passage: `${start > 0 ? '…' : ''}${cut(d.text.slice(start), 300)}` };
+      });
+      const text = `I found these passages (${route.words.join(', ')}):\n${passages.slice(0, 5).map((p) => `- ${p.c.contractNo}, ${docLabel(p.d)}: "${p.passage}"`).join('\n')}${note}`;
+      const seen = new Set<string>();
+      return { text, citations: passages.map((p) => p.c).filter((c) => !seen.has(c.id) && !!seen.add(c.id)).slice(0, 10).map(cite) };
+    }
 
     if (route.fn === 'contract') {
       const c = all.find((x) => x.contractNo.toUpperCase() === route.contractNo);

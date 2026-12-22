@@ -16,17 +16,33 @@ public sealed class RuleBasedAssistantModel : IAssistantModel
 
     public const string HelpText =
         "I can answer questions on the register: notice deadlines and renewals, obligations, approvals, "
-        + "contract values and the details of one contract. For example:\n"
+        + "contract values, the details of one contract and what the documents say. For example:\n"
         + "- Which contracts have a notice deadline in the next 90 days?\n"
         + "- Which obligations are overdue?\n"
         + "- What is waiting for my approval?\n"
         + "- What is our annual supplier spend by legal entity?\n"
-        + "- Show C-2026-0001";
+        + "- Show C-2026-0001\n"
+        + "- Which contracts have a liability clause?";
 
     private static readonly Regex ContractNo = new(@"\b[Cc]-\d{4}-\d{3,5}\b", RegexOptions.Compiled);
     private static readonly Regex DaysAhead = new(@"(\d{1,4})\s*(days?|dage?|dagene)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex MonthsAhead = new(@"(\d{1,2})\s*(months?|måned(?:er)?)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex WithName = new(@"\b(?:with|med|from|fra)\s+([A-ZÆØÅ][\w&.\-]*(?:\s+[A-ZÆØÅ][\w&.\-]*){0,3})", RegexOptions.Compiled);
+
+    /// <summary>Words that make a question one about the text of the documents.</summary>
+    private static readonly string[] TextWords =
+    {
+        "clause", "klausul", "bestemmelse", "wording", "formulering", "in the text", "i teksten", "says about", "står der", "hvad står",
+        "liability", "ansvar", "governing law", "lovvalg", "warranty", "garanti", "confidential", "fortrolig", "penalty", "konventionalbod",
+        "force majeure", "indemn", "skadesløs", "termination for", "misligholdelse", "breach"
+    };
+
+    /// <summary>Question words that are not search words.</summary>
+    private static readonly HashSet<string> RoutingWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "clause", "clauses", "klausul", "klausuler", "bestemmelse", "bestemmelser", "wording", "formulering", "text", "teksten", "says", "står",
+        "which", "where", "show", "find", "contains", "indeholder", "hvor", "vis", "find", "documents", "dokumenter", "dokument", "document"
+    };
 
     public string Name => ProviderName;
 
@@ -60,6 +76,24 @@ public sealed class RuleBasedAssistantModel : IAssistantModel
         AssistantToolCall Call(string name) => new() { Id = "rule-1", Name = name, ArgumentsJson = JsonSerializer.Serialize(args) };
 
         var number = ContractNo.Match(question);
+        // Phase 2: questions on the text of the documents.
+        if (number.Success && Any("summar", "opsummer", "resum", "sammenfat"))
+        {
+            args["contractNo"] = number.Value.ToUpperInvariant();
+            return Call(AssistantTools.ReadContractText);
+        }
+        if (Any(TextWords))
+        {
+            var words = AssistantTools.Terms(Regex.Replace(question, @"\b[Cc]-\d{4}-\d{3,5}\b", " "))
+                .Where(w => !RoutingWords.Contains(w))
+                .ToList();
+            if (words.Count > 0)
+            {
+                args["words"] = string.Join(" ", words);
+                if (number.Success) args["contractNo"] = number.Value.ToUpperInvariant();
+                return Call(AssistantTools.SearchContractText);
+            }
+        }
         if (number.Success)
         {
             args["contractNo"] = number.Value.ToUpperInvariant();
