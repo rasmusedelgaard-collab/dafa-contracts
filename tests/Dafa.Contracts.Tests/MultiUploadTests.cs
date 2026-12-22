@@ -111,7 +111,7 @@ public class MultiUploadTests
 
         var analysis = await new HeuristicContractAnalyzer().AnalyzeAsync("scan0001.pdf", bytes);
 
-        Assert.True(analysis.Ocr);
+        Assert.True(analysis.Ocr, "OCR did not run: " + (OcrReader.LastError ?? "no engine error"));
         Assert.Equal(OcrReader.ScanNote, analysis.Note);
         Assert.Contains("Nordisk Plast", analysis.Text);
         Assert.NotNull(analysis.Role);

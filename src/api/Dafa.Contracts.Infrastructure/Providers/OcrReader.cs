@@ -35,6 +35,9 @@ public static class OcrReader
     private static string? _tessdataPath;
     private static bool _broken;
 
+    /// <summary>Why the engine could not start, for logs and diagnostics. Null while it works.</summary>
+    public static string? LastError { get; private set; }
+
     /// <summary>Set once at startup from configuration.</summary>
     public static void Configure(bool enabled, string? tessdataPath, string? languages)
     {
@@ -44,6 +47,7 @@ public static class OcrReader
             _tessdataPath = string.IsNullOrWhiteSpace(tessdataPath) ? null : tessdataPath;
             _languages = string.IsNullOrWhiteSpace(languages) ? "dan+eng" : languages.Trim();
             _broken = false;
+            LastError = null;
         }
     }
 
@@ -83,6 +87,7 @@ public static class OcrReader
         {
             // DllNotFoundException, TypeInitializationException, bad language data: off until restart.
             _broken = true;
+            LastError = ex.GetType().Name + ": " + (ex.InnerException?.Message ?? ex.Message);
             return null;
         }
 
