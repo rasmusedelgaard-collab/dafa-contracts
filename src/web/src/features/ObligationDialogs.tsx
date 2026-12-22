@@ -49,7 +49,7 @@ export function CompleteObligationDialog({ ids, title, onClose, onDone }: { ids:
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" icon="check" loading={save.isPending}>
+          <Button type="submit" loading={save.isPending}>
             Mark done
           </Button>
         </>

@@ -180,7 +180,7 @@ export function Obligations() {
       render: (r) => (
         <div className="row-flex" style={{ gap: 6, justifyContent: 'safe flex-end', flexWrap: 'nowrap' }}>
           {r.canManage && r.status === 'Open' ? (
-            <Button size="sm" icon="check" aria-label={`Mark done: ${r.description}`} onClick={() => setDialog({ kind: 'complete', ids: [r.id], title: r.description })}>
+            <Button size="sm" aria-label={`Mark done: ${r.description}`} onClick={() => setDialog({ kind: 'complete', ids: [r.id], title: r.description })}>
               Mark done
             </Button>
           ) : null}
@@ -233,7 +233,6 @@ export function Obligations() {
             <Button
               variant="on-dark"
               size="sm"
-              icon="check"
               disabled={!canCompleteSelected}
               title={canCompleteSelected ? undefined : 'Some selected items are done already, or you cannot complete them'}
               onClick={() => setDialog({ kind: 'complete', ids: selected, title: plural(selected.length, 'task or obligation', 'tasks and obligations') })}
