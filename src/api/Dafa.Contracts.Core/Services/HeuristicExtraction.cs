@@ -56,7 +56,8 @@ public static class HeuristicExtraction
         var title = FindTitle(text, fileName);
         Suggest(analysis, "title", title, 0.5);
 
-        var counterparty = FindCounterparty(text);
+        analysis.Parties = FindParties(text);
+        var counterparty = analysis.Parties.FirstOrDefault(p => !IsOwnName(p, null));
         Suggest(analysis, "counterpartyName", counterparty, 0.6);
 
         var startDate = FindDate(text, @"(?:effective\s+date|effective\s+as\s+of|effective\s+from|commenc\w+\s+on|enters?\s+into\s+force\s+on|with\s+effect\s+from|dated|made\s+on)\D{0,40}?" + DatePattern);
@@ -343,41 +344,96 @@ public static class HeuristicExtraction
         return country is null ? null : "Law of " + country;
     }
 
-    private static string? FindCounterparty(string text)
+    /// <summary>
+    /// December 2026: the party lines of a contract laid out as "Supplier: Nordlys Data ApS, ..." or
+    /// "Kunde: Vestkyst Byg A/S, ...". The label must start the line; the name ends at a comma, a
+    /// bracket or "CVR".
+    /// </summary>
+    private const string PartyLabels =
+        @"supplier|customer|vendor|buyer|seller|purchaser|contractor|client|service\s+provider|provider|licensor|licensee|landlord|tenant|lessor|lessee|consultant|distributor|party\s+[a-d1-4]|" +
+        @"kunde|køber|leverandør|sælger|udlejer|lejer|leasinggiver|leasingtager|rådgiver|konsulent|entreprenør|bygherre|forhandler|licensgiver|licenstager|part\s+[a-d1-4]";
+
+    private static List<string> FindParties(string text)
     {
+        var parties = new List<string>();
         var head = text.Length > 4000 ? text.Substring(0, 4000) : text;
         try
         {
-            var match = Regex.Match(
+            var sentence = FindCounterpartySentence(head);
+            parties.AddRange(sentence);
+            foreach (Match match in Regex.Matches(
                 head,
-                @"between[:\s]+(?:\(1\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+hereinafter|\s+a\s+company)[\s\S]{0,400}?\band\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+hereinafter|\s+a\s+company|\.|\n)",
-                RegexFlags,
-                RegexTimeout);
-            if (!match.Success)
+                @"^[ \t]*(?:" + PartyLabels + @")[ \t]*:[ \t]*([^\n]{2,160})",
+                RegexFlags | RegexOptions.Multiline,
+                RegexTimeout))
             {
-                // December 2026: Danish contracts, "mellem DAFA A/S (...) og Nordisk Plast ApS (...)".
-                match = Regex.Match(
-                    head,
-                    @"mellem[:\s]+(?:\(1\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR)[\s\S]{0,400}?\bog\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR|\.|\n)",
-                    RegexFlags,
-                    RegexTimeout);
+                var name = PartyName(match.Groups[1].Value);
+                if (name is not null && !parties.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    parties.Add(name);
+                }
             }
-            if (!match.Success)
-            {
-                return null;
-            }
-            var first = CleanParty(match.Groups[1].Value);
-            var second = CleanParty(match.Groups[2].Value);
-            var firstIsDafa = first.Contains("DAFA", StringComparison.OrdinalIgnoreCase);
-            var secondIsDafa = second.Contains("DAFA", StringComparison.OrdinalIgnoreCase);
-            if (firstIsDafa && !secondIsDafa) return Empty(second);
-            if (secondIsDafa && !firstIsDafa) return Empty(first);
-            return Empty(second) ?? Empty(first);
         }
         catch (RegexMatchTimeoutException)
         {
-            return null;
         }
+        return parties;
+    }
+
+    private static string? PartyName(string line)
+    {
+        var cut = Regex.Split(line, @",|\(|;|\s+CVR\b|\s+reg\.|\s+org\.", RegexFlags, RegexTimeout)[0];
+        return Empty(CleanParty(cut));
+    }
+
+    /// <summary>
+    /// True for a name of the group itself: anything with "DAFA" in it, or one of the legal entity
+    /// names given (case and spacing ignored, either name containing the other).
+    /// </summary>
+    public static bool IsOwnName(string name, IReadOnlyCollection<string>? ownNames)
+    {
+        if (name.Contains("DAFA", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (ownNames is null || ownNames.Count == 0)
+        {
+            return false;
+        }
+        var key = NameKey(name);
+        return key.Length >= 3 && ownNames.Select(NameKey).Any(own => own.Length >= 3 && (own.Contains(key) || key.Contains(own)));
+    }
+
+    private static string NameKey(string value) =>
+        Regex.Replace(value.ToLowerInvariant(), @"[^\p{L}\p{Nd}]+", " ", RegexOptions.None, RegexTimeout).Trim();
+
+    /// <summary>The two names of a "between X and Y" or "mellem X og Y" sentence, the group's own name last.</summary>
+    private static List<string> FindCounterpartySentence(string head)
+    {
+        var match = Regex.Match(
+            head,
+            @"between[:\s]+(?:\(1\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+hereinafter|\s+a\s+company)[\s\S]{0,400}?\band\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+hereinafter|\s+a\s+company|\.|\n)",
+            RegexFlags,
+            RegexTimeout);
+        if (!match.Success)
+        {
+            // December 2026: Danish contracts, "mellem DAFA A/S (...) og Nordisk Plast ApS (...)".
+            match = Regex.Match(
+                head,
+                @"mellem[:\s]+(?:\(1\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR)[\s\S]{0,400}?\bog\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR|\.|\n)",
+                RegexFlags,
+                RegexTimeout);
+        }
+        if (!match.Success)
+        {
+            return new List<string>();
+        }
+        // The second party first, as before, unless it is the group's own name.
+        var names = new[] { Empty(CleanParty(match.Groups[2].Value)), Empty(CleanParty(match.Groups[1].Value)) }
+            .Where(n => n is not null)
+            .Select(n => n!)
+            .ToList();
+        return names.OrderBy(n => IsOwnName(n, null) ? 1 : 0).ToList();
     }
 
     private static string CleanParty(string value)
@@ -388,9 +444,27 @@ public static class HeuristicExtraction
 
     private static string? Empty(string value) => value.Length < 2 ? null : value;
 
+    /// <summary>December 2026: banner lines such as "DRAFT", "CONFIDENTIAL" or "FICTIONAL TEST DOCUMENT - NOT A REAL CONTRACT".</summary>
+    private const string BannerPattern =
+        @"not\s+a\s+real|fictional|fiktiv|test\s*document|testdokument|ikke\s+en\s+rigtig|sample|eksempel|confidential|fortrolig|draft|udkast|page\s+\d|side\s+\d";
+
     private static string? FindTitle(string text, string fileName)
     {
-        var head = text.Length > 600 ? text.Substring(0, 600) : text;
+        var lines = text.Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !Regex.IsMatch(l, BannerPattern, RegexFlags, RegexTimeout))
+            .ToList();
+        var head = string.Join("\n", lines);
+        head = head.Length > 600 ? head.Substring(0, 600) : head;
+        // A title line near the top: "IT Service and Support Agreement", "Leverance- og samarbejdsaftale", "Lejekontrakt".
+        var titleLine = lines.Take(8).FirstOrDefault(l =>
+            l.Length is >= 4 and <= 90
+            && (Regex.IsMatch(l, @"^\p{L}[\p{L}\s\-&/,]*?(?:aftale|kontrakt|overenskomst|tillæg|allonge)$", RegexFlags, RegexTimeout)
+                || Regex.IsMatch(l, @"^\p{Lu}[\p{L}\s\-&/,]*?\b(?:agreement|contract|lease|addendum|amendment)$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout)));
+        if (titleLine is not null)
+        {
+            return ToSentenceCase(titleLine);
+        }
         var match = Regex.Match(head, @"\b((?:[A-Z][A-Za-z&\-]*\s+){0,5}(?:AGREEMENT|Agreement|CONTRACT|Contract|NDA|LEASE|Lease|ADDENDUM|Addendum))\b", RegexOptions.CultureInvariant, RegexTimeout);
         if (match.Success)
         {

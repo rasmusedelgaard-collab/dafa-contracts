@@ -242,6 +242,12 @@ public sealed class ContractAnalysis
     /// <summary>December 2026: the extracted text (not sent to the browser), kept with an upload so it is not read twice.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? Text { get; set; }
+    /// <summary>
+    /// December 2026: every party name the text names, in order (not sent to the browser). Used to
+    /// pick another party when the suggested counterparty is one of the group's own legal entities.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<string> Parties { get; set; } = new();
 }
 
 /// <summary>

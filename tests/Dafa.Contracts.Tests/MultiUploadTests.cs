@@ -101,6 +101,53 @@ public class MultiUploadTests
         Assert.Contains(analysis.Suggestions, s => s.Field == "counterpartyName" && s.Value == "Nordisk Plast ApS");
     }
 
+    [Fact]
+    public void LabelledPartyLines_GiveTheCounterparty_AndTheBannerIsNotTheTitle()
+    {
+        var analysis = HeuristicExtraction.Analyze(string.Join("\n",
+            "FICTIONAL TEST DOCUMENT - NOT A REAL CONTRACT",
+            "IT Service and Support Agreement",
+            "Parties",
+            "Supplier: Nordlys Data ApS, Havnegade 14, 8000 Aarhus C, Denmark, CVR 99887766 (\"Supplier\")",
+            "Customer: DAFA [test entity], Denmark (\"Customer\")",
+            "Agreement no.: NLD-2026-0417",
+            "1. Scope. The Supplier shall provide managed IT support."), "Test contract 1.pdf", 1);
+
+        Assert.Contains(analysis.Suggestions, s => s.Field == "counterpartyName" && s.Value == "Nordlys Data ApS");
+        Assert.Contains(analysis.Suggestions, s => s.Field == "title" && s.Value == "IT Service and Support Agreement");
+    }
+
+    [Fact]
+    public void DanishPartyLines_SkipDafa_AndDanishTitleIsRead()
+    {
+        var analysis = HeuristicExtraction.Analyze(string.Join("\n",
+            "FIKTIVT TESTDOKUMENT - IKKE EN RIGTIG KONTRAKT",
+            "Leverance- og samarbejdsaftale",
+            "Parter",
+            "Leverandør: DAFA [testenhed], Danmark (\"DAFA\")",
+            "Kunde: Vestkyst Byg & Anlæg A/S, Industrivej 7, 6700 Esbjerg, CVR 11223344 (\"Kunden\")",
+            "1. Aftalens genstand. DAFA leverer tætningslister til Kundens byggeprojekter."), "scan.pdf", 2);
+
+        Assert.Contains(analysis.Suggestions, s => s.Field == "counterpartyName" && s.Value == "Vestkyst Byg & Anlæg A/S");
+        Assert.Contains(analysis.Suggestions, s => s.Field == "title" && s.Value == "Leverance- og samarbejdsaftale");
+    }
+
+    [Fact]
+    public async Task OwnLegalEntity_IsNeverTheSuggestedCounterparty()
+    {
+        using var world = new TestWorld();
+        var owner = world.As(world.Owner);
+        var batch = await owner.Batches.CreateAsync();
+
+        var file = await owner.Batches.AddFileAsync(batch.Id, "lease.pdf", TextPdf(
+            "Office Lease",
+            "Landlord: Entity A, Copenhagen",
+            "Tenant: Nordisk Plast ApS, Aarhus",
+            "The lease starts on 1 March 2024."));
+
+        Assert.Contains(file.Suggestions, s => s.Field == "counterpartyName" && s.Value == "Nordisk Plast ApS");
+    }
+
     // ---------- OCR ----------
 
     [Fact]

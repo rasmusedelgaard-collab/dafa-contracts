@@ -130,8 +130,10 @@ public static class TextExtractor
                 break;
             }
             pages++;
-            var words = page.GetWords().Select(w => w.Text);
-            text.AppendLine(string.Join(" ", words));
+            foreach (var line in LinesOf(page.GetWords()))
+            {
+                text.AppendLine(line);
+            }
         }
         if (pages > 0 && text.ToString().Trim().Length == 0)
         {
@@ -228,5 +230,29 @@ public static class TextExtractor
             pages = Math.Max(1, text.Length / 3000);
         }
         return new ExtractedText(Limit(text), pages, note);
+    }
+
+    /// <summary>
+    /// December 2026: the words of a PDF page as lines of text, top to bottom, so line-based rules
+    /// (party lines such as "Supplier: ...", title lines) work on text PDFs as they do on OCR text.
+    /// Words whose baselines are within about half a word height form one line.
+    /// </summary>
+    internal static IEnumerable<string> LinesOf(IEnumerable<UglyToad.PdfPig.Content.Word> words)
+    {
+        var lines = new List<(double Bottom, double Height, List<UglyToad.PdfPig.Content.Word> Words)>();
+        foreach (var word in words.Where(w => !string.IsNullOrWhiteSpace(w.Text)).OrderByDescending(w => w.BoundingBox.Bottom))
+        {
+            var box = word.BoundingBox;
+            var last = lines.Count == 0 ? default : lines[^1];
+            if (lines.Count > 0 && Math.Abs(last.Bottom - box.Bottom) <= Math.Max(2, Math.Max(last.Height, box.Height) * 0.5))
+            {
+                last.Words.Add(word);
+            }
+            else
+            {
+                lines.Add((box.Bottom, box.Height, new List<UglyToad.PdfPig.Content.Word> { word }));
+            }
+        }
+        return lines.Select(l => string.Join(" ", l.Words.OrderBy(w => w.BoundingBox.Left).Select(w => w.Text)));
     }
 }
