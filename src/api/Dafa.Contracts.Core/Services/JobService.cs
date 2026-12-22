@@ -461,10 +461,13 @@ public class JobService
 
     public async Task PurgePendingUploadsAsync(CancellationToken cancellationToken = default)
     {
+        // December 2026: upload batches untouched for 14 days go with their files; files in a
+        // batch that is still open are kept (the batch decides), single uploads after 7 days as before.
+        await UploadBatchService.PurgeAsync(_db, _clock.UtcNow, cancellationToken);
         var cutoff = _clock.UtcNow.AddDays(-7);
         // Only the ids are read: the rows hold the file content (up to 25 MB each).
         var oldIds = await _db.PendingUploads.AsNoTracking()
-            .Where(u => u.CreatedAt < cutoff)
+            .Where(u => u.CreatedAt < cutoff && (u.BatchId == null || !_db.UploadBatches.Any(b => b.Id == u.BatchId)))
             .Select(u => u.Id)
             .ToListAsync(cancellationToken);
         if (oldIds.Count > 0)

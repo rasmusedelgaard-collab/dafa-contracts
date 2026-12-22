@@ -35,5 +35,22 @@ public static class JsonDefaults
         }
     }
 
+    /// <summary>December 2026: one object, or null when the JSON is empty or broken.</summary>
+    public static T? Read<T>(string? json) where T : class
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+        try
+        {
+            return JsonSerializer.Deserialize<T>(json, Options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public static string Write<T>(T value) => JsonSerializer.Serialize(value, Options);
 }

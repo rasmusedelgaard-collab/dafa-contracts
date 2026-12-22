@@ -487,6 +487,53 @@ public class ExtractResultDto
     public List<Deviation> Deviations { get; set; } = new();
     /// <summary>Why there are no suggestions, when the file was too large or too slow to read. Usually null.</summary>
     public string? Note { get; set; }
+    /// <summary>December 2026: the suggested role of the file (main contract, appendix, amendment, other).</summary>
+    public DocumentRoleSuggestion? Role { get; set; }
+    /// <summary>December 2026: the text was read from a scan with OCR.</summary>
+    public bool Ocr { get; set; }
+    /// <summary>December 2026: a document with exactly the same content that the user can already see.</summary>
+    public DuplicateDto? Duplicate { get; set; }
+}
+
+/// <summary>December 2026: where an identical file is already stored.</summary>
+public class DuplicateDto
+{
+    public Guid ContractId { get; set; }
+    public string ContractNo { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string DocumentName { get; set; } = "";
+}
+
+/// <summary>December 2026: an extra uploaded file attached to a new record, next to its main file.</summary>
+public class AttachedUploadInput
+{
+    public Guid UploadId { get; set; }
+    /// <summary>Main, Appendix, Amendment or Other.</summary>
+    public string? Kind { get; set; }
+    /// <summary>Appendix or amendment number as suggested and confirmed ("2", "B"). Optional.</summary>
+    public string? Number { get; set; }
+}
+
+public class UploadBatchSummaryDto
+{
+    public Guid Id { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+    public int FileCount { get; set; }
+}
+
+public class UploadBatchDto : UploadBatchSummaryDto
+{
+    /// <summary>The browser's working state, as it last saved it (JSON object).</summary>
+    public System.Text.Json.JsonElement State { get; set; }
+    public List<ExtractResultDto> Files { get; set; } = new();
+    public int MaxFiles { get; set; }
+}
+
+public class UploadBatchStateInput
+{
+    public System.Text.Json.JsonElement State { get; set; }
 }
 
 public class TemplateDto
@@ -559,6 +606,8 @@ public class ContractInput
     public bool? ChangeOfControl { get; set; }
     public string? Summary { get; set; }
     public Guid? UploadId { get; set; }
+    /// <summary>December 2026, only on create: more uploaded files (appendices, amendments) stored with the record.</summary>
+    public List<AttachedUploadInput>? AttachedUploads { get; set; }
     /// <summary>Release 3: custom field values by key. Omitted = unchanged (update); given = the full set.</summary>
     public Dictionary<string, System.Text.Json.JsonElement>? CustomFields { get; set; }
     /// <summary>Release 3: tag ids. Omitted = unchanged.</summary>

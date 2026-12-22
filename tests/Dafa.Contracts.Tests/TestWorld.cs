@@ -340,7 +340,8 @@ public sealed class Actor
         AuditLog = new AuditLogService(Db, clock);
         Outbox = new OutboxService(Db, clock, audit, Mail, world.Links, "contracts@dafa.example");
         TemplateFields = new TemplateFieldService(Db, user, clock);
-        Intake = new IntakeService(Db, user, clock, new HeuristicContractAnalyzer(), new OpenXmlTemplateEngine(), audit);
+        Intake = new IntakeService(Db, user, clock, new HeuristicContractAnalyzer(), new OpenXmlTemplateEngine(), audit, Access);
+        Batches = new UploadBatchService(Db, clock, Intake, audit);
         LinkedSettings = new SettingsService(Db, clock, audit, world.Links);
 
         // December 2026: tasks and obligations overview.
@@ -365,6 +366,7 @@ public sealed class Actor
     public OutboxService Outbox { get; }
     public TemplateFieldService TemplateFields { get; }
     public IntakeService Intake { get; }
+    public UploadBatchService Batches { get; }
     public SettingsService LinkedSettings { get; }
 
     public SignatureProviderRegistry Providers { get; }

@@ -355,6 +355,15 @@ public static class HeuristicExtraction
                 RegexTimeout);
             if (!match.Success)
             {
+                // December 2026: Danish contracts, "mellem DAFA A/S (...) og Nordisk Plast ApS (...)".
+                match = Regex.Match(
+                    head,
+                    @"mellem[:\s]+(?:\(1\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR)[\s\S]{0,400}?\bog\b[:\s]+(?:\(2\)\s*)?(.{2,120}?)(?:\s*\(|,|\s+herefter|\s+CVR|\.|\n)",
+                    RegexFlags,
+                    RegexTimeout);
+            }
+            if (!match.Success)
+            {
                 return null;
             }
             var first = CleanParty(match.Groups[1].Value);

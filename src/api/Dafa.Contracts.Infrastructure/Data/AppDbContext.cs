@@ -40,6 +40,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<ReminderSettings> ReminderSettings => Set<ReminderSettings>();
     public DbSet<PendingUpload> PendingUploads => Set<PendingUpload>();
+    public DbSet<UploadBatch> UploadBatches => Set<UploadBatch>();
 
     public DbSet<DocumentText> DocumentTexts => Set<DocumentText>();
     public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();
@@ -360,6 +361,15 @@ public class AppDbContext : DbContext, IAppDbContext
         {
             e.ToTable("PendingUploads");
             e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.ContentHash).HasMaxLength(64);
+            e.HasIndex(x => x.BatchId);
+        });
+
+        // December 2026, schema step 11: multi-document upload.
+        modelBuilder.Entity<UploadBatch>(e =>
+        {
+            e.ToTable("UploadBatches");
+            e.HasIndex(x => x.CreatedById);
         });
 
         // ---------- release 3 ----------

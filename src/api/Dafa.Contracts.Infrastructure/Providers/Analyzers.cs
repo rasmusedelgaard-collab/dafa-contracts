@@ -32,7 +32,11 @@ public sealed class AzureOpenAiContractAnalyzer : IContractAnalyzer
         + "Answer with one JSON object and nothing else: "
         + "{\"suggestions\":[{\"field\":string,\"value\":string,\"confidence\":number between 0 and 1}],"
         + "\"summary\":string (at most 3 sentences),"
-        + "\"deviations\":[{\"severity\":\"High\"|\"Medium\"|\"Low\"|\"None\",\"text\":string,\"standard\":string}]}. "
+        + "\"deviations\":[{\"severity\":\"High\"|\"Medium\"|\"Low\"|\"None\",\"text\":string,\"standard\":string}],"
+        + "\"documentRole\":{\"kind\":\"Main\"|\"Appendix\"|\"Amendment\"|\"Other\",\"number\":string or null,"
+        + "\"parentTitle\":string or null (the agreement an appendix or amendment belongs to),\"confidence\":number between 0 and 1,"
+        + "\"reason\":string (one short sentence)}}. The text may be Danish (bilag = appendix, tillæg/allonge = amendment) "
+        + "and may come from text recognition of a scan. "
         + "Allowed fields: title, counterpartyName, startDate, endDate (dates as yyyy-MM-dd), noticePeriodDays, "
         + "autoRenew (true/false), renewalMonths, governingLaw, liabilityCap, changeOfControl (true/false), "
         + "paymentTerms, priceAdjustment, currency, annualValue, totalValue, exclusivity. Only include fields found in the text. "
@@ -114,7 +118,10 @@ public sealed class AzureOpenAiContractAnalyzer : IContractAnalyzer
                     .ToList(),
                 Summary = string.IsNullOrWhiteSpace(answer.Summary) ? fallback.Summary : answer.Summary!,
                 Deviations = answer.Deviations ?? fallback.Deviations,
-                Note = fallback.Note
+                Note = fallback.Note,
+                Role = ValidRole(answer.DocumentRole) ?? fallback.Role,
+                Ocr = fallback.Ocr,
+                Text = fallback.Text
             };
         }
         catch (OperationCanceledException)
@@ -127,6 +134,26 @@ public sealed class AzureOpenAiContractAnalyzer : IContractAnalyzer
             return fallback;
         }
     }
+
+    private static readonly string[] RoleKinds = { "Main", "Appendix", "Amendment", "Other" };
+
+    private static DocumentRoleSuggestion? ValidRole(DocumentRoleSuggestion? role)
+    {
+        if (role is null)
+        {
+            return null;
+        }
+        var kind = RoleKinds.FirstOrDefault(k => string.Equals(k, role.Kind?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (kind is null)
+        {
+            return null;
+        }
+        role.Kind = kind;
+        role.Confidence = Math.Clamp(role.Confidence, 0, 1);
+        role.Number = string.IsNullOrWhiteSpace(role.Number) ? null : role.Number.Trim();
+        role.ParentTitle = string.IsNullOrWhiteSpace(role.ParentTitle) ? null : role.ParentTitle.Trim();
+        return role;
+    }
 }
 
 /// <summary>The JSON object the model is asked to return.</summary>
@@ -135,4 +162,5 @@ public sealed class AzureOpenAiAnswer
     public List<FieldSuggestion>? Suggestions { get; set; }
     public string? Summary { get; set; }
     public List<Deviation>? Deviations { get; set; }
+    public DocumentRoleSuggestion? DocumentRole { get; set; }
 }

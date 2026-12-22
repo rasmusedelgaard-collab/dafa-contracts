@@ -30,6 +30,7 @@ public interface IAppDbContext
     DbSet<OutboxMessage> OutboxMessages { get; }
     DbSet<ReminderSettings> ReminderSettings { get; }
     DbSet<PendingUpload> PendingUploads { get; }
+    DbSet<UploadBatch> UploadBatches { get; }
 
     // Release 3
     DbSet<DocumentText> DocumentTexts { get; }
