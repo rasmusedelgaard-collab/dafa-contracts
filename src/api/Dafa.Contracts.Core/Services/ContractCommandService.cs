@@ -392,6 +392,7 @@ public class ContractCommandService
         var storeKeys = documents.Select(d => d.StoreKey).Where(k => !string.IsNullOrEmpty(k)).Distinct().ToList();
         _db.DocumentTexts.RemoveRange(await _db.DocumentTexts.Where(t => t.ContractId == id).ToListAsync(cancellationToken));
         _db.Documents.RemoveRange(documents);
+        _db.ObligationCompletions.RemoveRange(await _db.ObligationCompletions.Where(o => o.ContractId == id).ToListAsync(cancellationToken));
         _db.Obligations.RemoveRange(await _db.Obligations.Where(o => o.ContractId == id).ToListAsync(cancellationToken));
         _db.ContractLinks.RemoveRange(await _db.ContractLinks.Where(l => l.FromId == id || l.ToId == id).ToListAsync(cancellationToken));
         _db.ContractComments.RemoveRange(await _db.ContractComments.Where(c => c.ContractId == id).ToListAsync(cancellationToken));

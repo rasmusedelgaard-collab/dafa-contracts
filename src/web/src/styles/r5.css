@@ -897,3 +897,35 @@ img.compact-logo {
     grid-column: 1 / -1;
   }
 }
+
+/* December 2026: "My tasks and obligations" card on My work. */
+.obligation-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.obligation-count {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  color: var(--text-2);
+  text-decoration: none;
+}
+.obligation-count:hover {
+  border-color: var(--border);
+}
+.obligation-count[class*='tone-'] {
+  border-color: transparent;
+}
+.obligation-count__n {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.obligation-count__label {
+  font-size: 12px;
+  font-weight: 600;
+}

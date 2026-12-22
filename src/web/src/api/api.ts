@@ -35,6 +35,9 @@ import type {
   NameInput,
   Obligation,
   ObligationInput,
+  ObligationCompletion,
+  ObligationList,
+  ObligationQuery,
   OutboxMessage,
   OverviewData,
   Paged,
@@ -213,7 +216,15 @@ export interface Api {
   createObligation(contractId: Id, input: ObligationInput): Promise<Obligation>;
   updateObligation(id: Id, input: ObligationInput): Promise<Obligation>;
   deleteObligation(id: Id): Promise<void>;
-  completeObligation(id: Id): Promise<Obligation>;
+  /** December 2026: an optional note is kept in the completion history. */
+  completeObligation(id: Id, note?: string | null): Promise<Obligation>;
+  getObligationHistory(id: Id): Promise<ObligationCompletion[]>;
+  /** December 2026: the cross-document "Tasks and obligations" page. */
+  getObligationList(query: ObligationQuery, scope?: Scope): Promise<ObligationList>;
+  /** All or nothing. */
+  completeObligations(ids: Id[], note?: string | null): Promise<{ updated: number }>;
+  /** Administrators and document owners only. All or nothing. */
+  reassignObligations(ids: Id[], responsibleId: Id): Promise<{ updated: number }>;
 
   // Links
   createLink(contractId: Id, input: LinkInput): Promise<ContractDetail>;

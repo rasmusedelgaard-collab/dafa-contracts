@@ -192,10 +192,17 @@ public class ContractPartsController : ApiControllerBase
         return NoContent();
     }
 
+    /// <summary>December 2026: an optional body { note } is kept in the completion history.</summary>
     [HttpPost("obligations/{id:guid}/complete")]
-    public async Task<ActionResult<ObligationDto>> CompleteObligation(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<ObligationDto>> CompleteObligation(Guid id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] CompleteObligationInput? input, CancellationToken cancellationToken)
     {
-        return await _obligations.CompleteAsync(id, cancellationToken);
+        return await _obligations.CompleteAsync(id, input?.Note, cancellationToken);
+    }
+
+    [HttpGet("obligations/{id:guid}/history")]
+    public async Task<ActionResult<List<ObligationCompletionDto>>> ObligationHistory(Guid id, CancellationToken cancellationToken)
+    {
+        return await _obligations.HistoryAsync(id, cancellationToken);
     }
 
     [HttpDelete("links/{id:guid}")]

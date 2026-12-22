@@ -24,6 +24,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ContractQueryService>();
         services.AddScoped<ContractCommandService>();
         services.AddScoped<ObligationService>();
+        services.AddScoped<ObligationOverviewService>();
         services.AddScoped<LinkService>();
         services.AddScoped<DocumentService>();
         services.AddScoped<IntakeService>();
