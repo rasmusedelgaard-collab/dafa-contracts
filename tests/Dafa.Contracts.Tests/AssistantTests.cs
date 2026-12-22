@@ -129,6 +129,29 @@ public class AssistantTests
     }
 
     [Fact]
+    public async Task GetContract_ListsOnlyTheVersionInForce()
+    {
+        using var world = new TestWorld();
+        var contract = world.AddContract();
+        var series = Guid.NewGuid();
+        using (var db = world.NewDb())
+        {
+            db.Documents.Add(new ContractDocument { Id = Guid.NewGuid(), ContractId = contract.Id, Name = "SLA v1.pdf", Kind = DocumentKind.Appendix, SeriesId = series, Number = 3, Title = "SLA", Version = 1, IsCurrent = false, StoreKey = "a", UploadedAt = world.Clock.UtcNow });
+            db.Documents.Add(new ContractDocument { Id = Guid.NewGuid(), ContractId = contract.Id, Name = "SLA v2.pdf", Kind = DocumentKind.Appendix, SeriesId = series, Number = 3, Title = "SLA", Version = 2, IsCurrent = true, StoreKey = "b", UploadedAt = world.Clock.UtcNow });
+            db.SaveChanges();
+        }
+        var model = new ScriptedModel(null, (AssistantTools.GetContract, new { contractNo = contract.ContractNo }));
+        world.AssistantModel = model;
+
+        await world.As(world.Owner).Assistant.AskAsync(Ask("Show " + contract.ContractNo));
+
+        var json = JsonDocument.Parse(model.Requests[^1].Messages.Single(m => m.Role == "tool").Content).RootElement;
+        var document = Assert.Single(json.GetProperty("documents").EnumerateArray());
+        Assert.Equal("SLA v2.pdf", document.GetProperty("name").GetString());
+        Assert.Equal(3, document.GetProperty("number").GetInt32());
+    }
+
+    [Fact]
     public async Task Totals_GroupByLegalEntity_InDkk()
     {
         using var world = new TestWorld();
