@@ -88,8 +88,25 @@ public class ContractsController : ApiControllerBase
 
     [HttpPost("{id:guid}/documents")]
     [RequestSizeLimit(30L * 1024 * 1024)]
-    public async Task<ActionResult<ContractDetailDto>> UploadDocument(Guid id, IFormFile? file, [FromForm] string? kind, CancellationToken cancellationToken)
+    public async Task<ActionResult<ContractDetailDto>> UploadDocument(
+        Guid id, IFormFile? file, [FromForm] string? kind, [FromForm] string? seriesId, [FromForm] string? number, [FromForm] string? title,
+        [FromForm] string? status, [FromForm] string? validFrom, [FromForm] string? changeNote, [FromForm] string? amendsSeriesId,
+        CancellationToken cancellationToken)
     {
+        int? parsedNumber = null;
+        if (!string.IsNullOrWhiteSpace(number))
+        {
+            if (!int.TryParse(number.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n))
+            {
+                throw new InputValidationException("number", "Enter a whole number.");
+            }
+            parsedNumber = n;
+        }
+        var input = new DocumentUploadInput
+        {
+            Kind = kind, SeriesId = seriesId, Number = parsedNumber, Title = title, Status = status,
+            ValidFrom = validFrom, ChangeNote = changeNote, AmendsSeriesId = amendsSeriesId
+        };
         if (file is null || file.Length == 0)
         {
             throw new InputValidationException("file", "Choose a file to upload.");
@@ -100,9 +117,25 @@ public class ContractsController : ApiControllerBase
         }
         await using (var stream = file.OpenReadStream())
         {
-            await _documents.UploadAsync(id, file.FileName, kind, stream, cancellationToken);
+            await _documents.UploadAsync(id, file.FileName, input, stream, cancellationToken);
         }
         return await _queries.GetDetailAsync(id, false, cancellationToken);
+    }
+
+    /// <summary>December 2026: the document set snapshots of the record, newest first.</summary>
+    [HttpGet("{id:guid}/document-sets")]
+    public async Task<ActionResult<List<DocumentSetDto>>> DocumentSets(Guid id, CancellationToken cancellationToken) =>
+        await _documents.GetSetsAsync(id, cancellationToken);
+
+    /// <summary>December 2026: the version of each document that applied on a date (yyyy-MM-dd).</summary>
+    [HttpGet("{id:guid}/documents/valid")]
+    public async Task<ActionResult<List<DocumentDto>>> ValidDocuments(Guid id, [FromQuery] string? asAt, CancellationToken cancellationToken)
+    {
+        if (!DateOnly.TryParseExact(asAt ?? "", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date))
+        {
+            throw new InputValidationException("asAt", "Enter a date.");
+        }
+        return await _documents.GetValidAsAtAsync(id, date, cancellationToken);
     }
 
     [HttpGet("{id:guid}/obligations")]

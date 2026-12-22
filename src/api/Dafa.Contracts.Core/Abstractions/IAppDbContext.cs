@@ -18,6 +18,7 @@ public interface IAppDbContext
     DbSet<ContractLink> ContractLinks { get; }
     DbSet<Obligation> Obligations { get; }
     DbSet<ContractDocument> Documents { get; }
+    DbSet<DocumentSet> DocumentSets { get; }
     DbSet<ApprovalRule> ApprovalRules { get; }
     DbSet<ApprovalInstance> ApprovalInstances { get; }
     DbSet<ApprovalStep> ApprovalSteps { get; }

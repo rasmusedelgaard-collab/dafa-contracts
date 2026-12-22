@@ -98,6 +98,18 @@ public sealed record StoreFolder(string DriveId, string ItemId, string? WebUrl);
 /// <summary>An item the store reports for reconciliation.</summary>
 public sealed record StoreItem(string ItemId, string Name, long Size, string? ETag, string? CTag, string? ParentItemId, string? WebUrl);
 
+/// <summary>
+/// December 2026: the version metadata of one stored file (columns in the library) and whether it
+/// is superseded (then it moves to the "Superseded" sub-folder of the contract folder).
+/// Field values are string, int, bool or DateOnly; null clears the column.
+/// </summary>
+public sealed record StoreMetadataRequest(
+    string StoreKey, string? SiteId, string DriveId, string ItemId, string? ContractFolderId, bool Superseded,
+    IReadOnlyDictionary<string, object?> Fields);
+
+/// <summary>What the store did: the file's name, the folder it is in now (null = the contract folder) and its new eTag.</summary>
+public sealed record StoreMetadataResult(string Name, string? SubFolder, string? ETag);
+
 /// <summary>The answer of a cheap "is the store reachable" call.</summary>
 public sealed record StoreProbe(bool Ok, string? Detail);
 
@@ -127,6 +139,13 @@ public interface IDocumentStore
 
     /// <summary>A cheap call that tells whether the store answers (storage health).</summary>
     Task<StoreProbe> ProbeAsync(CancellationToken cancellationToken = default) => Task.FromResult(new StoreProbe(true, null));
+
+    /// <summary>
+    /// December 2026: writes the version columns of a file and moves a superseded file to the
+    /// contract folder's "Superseded" sub-folder. Null = the store has no metadata (local disk).
+    /// </summary>
+    Task<StoreMetadataResult?> ApplyMetadataAsync(StoreMetadataRequest request, CancellationToken cancellationToken = default) =>
+        Task.FromResult<StoreMetadataResult?>(null);
 }
 
 /// <summary>

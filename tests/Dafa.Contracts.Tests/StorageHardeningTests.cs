@@ -398,7 +398,7 @@ public class StorageBehaviourTests
     public async Task Upload_StoresAHash_AndASecondUploadOfTheSameNameIsANewVersion_NeverAnOverwrite()
     {
         using var world = new TestWorld();
-        var contract = world.AddContract();
+        var contract = world.AddContract(c => c.Status = ContractStatus.Draft);
         var owner = world.As(world.Owner);
         var firstBytes = Encoding.UTF8.GetBytes("first version");
         var secondBytes = Encoding.UTF8.GetBytes("second version, longer");

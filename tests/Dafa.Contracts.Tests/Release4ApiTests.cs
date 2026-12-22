@@ -328,8 +328,13 @@ public class Release4ApiTests : IClassFixture<ApiFactory>
         Assert.True(config.GetProperty("eSign").GetProperty("requireApproved").GetBoolean());
 
         var contractId = await ApprovedContractAsync("lars", "DAFA A/S");
-        // From approval on, only an administrator adds a Main document.
-        var upload = await admin.PostAsync("/api/contracts/" + contractId + "/documents", FileForm("Agreement to sign.pdf", ReviewTestHelpers.PdfBytes("to sign"), "Main"));
+        // From approval on, only an administrator adds a version of the main document (with a reason).
+        var before = await admin.GetFromJsonAsync<JsonElement>("/api/contracts/" + contractId);
+        var mainSeries = before.GetProperty("documents").EnumerateArray().First(d => d.GetProperty("kind").GetString() == "Main").GetProperty("seriesId").GetString()!;
+        var form = FileForm("Agreement to sign.pdf", ReviewTestHelpers.PdfBytes("to sign"));
+        form.Add(new StringContent(mainSeries), "seriesId");
+        form.Add(new StringContent("Final text for signing"), "changeNote");
+        var upload = await admin.PostAsync("/api/contracts/" + contractId + "/documents", form);
         Assert.True(upload.IsSuccessStatusCode, "upload answered " + (int)upload.StatusCode);
         // The upload answers with the contract detail; the new document is in its documents list.
         var documentId = (await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("documents").EnumerateArray()
@@ -354,7 +359,7 @@ public class Release4ApiTests : IClassFixture<ApiFactory>
 
         // The permission is limited to legal entities: the buyer may not send a Polish contract.
         var polishId = await ApprovedContractAsync("jonas", "DAFA Polska sp. z o.o.");
-        var polishUpload = await admin.PostAsync("/api/contracts/" + polishId + "/documents", FileForm("Polish agreement.pdf", ReviewTestHelpers.PdfBytes("pl"), "Main"));
+        var polishUpload = await admin.PostAsync("/api/contracts/" + polishId + "/documents", FileForm("Polish agreement.pdf", ReviewTestHelpers.PdfBytes("pl"), "Other"));
         Assert.True(polishUpload.IsSuccessStatusCode);
         var polishDocument = (await polishUpload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("documents").EnumerateArray()
             .Single(d => d.GetProperty("name").GetString() == "Polish agreement.pdf").GetProperty("id").GetGuid();
@@ -396,6 +401,14 @@ public class Release4ApiTests : IClassFixture<ApiFactory>
         Assert.Equal("Active", detail.GetProperty("status").GetString());
         Assert.Equal("Completed", detail.GetProperty("signature").GetProperty("status").GetString());
         Assert.Contains(detail.GetProperty("documents").EnumerateArray(), d => d.GetProperty("id").GetGuid() == signedDocumentId && d.GetProperty("kind").GetString() == "Main");
+        // December 2026: the signed copy is the Signed, current version of the main document that was sent.
+        var signedRow = detail.GetProperty("documents").EnumerateArray().Single(d => d.GetProperty("id").GetGuid() == signedDocumentId);
+        Assert.Equal(mainSeries, signedRow.GetProperty("seriesId").GetString());
+        Assert.Equal("Signed", signedRow.GetProperty("status").GetString());
+        Assert.True(signedRow.GetProperty("isCurrent").GetBoolean());
+        var sets = await cfo.GetFromJsonAsync<JsonElement>("/api/contracts/" + contractId + "/document-sets");
+        Assert.Equal("Signed", sets[0].GetProperty("reason").GetString());
+        Assert.True(sets[0].GetProperty("isBaseline").GetBoolean());
         var signedFile = await cfo.GetAsync("/api/documents/" + signedDocumentId + "/content");
         Assert.Equal(HttpStatusCode.OK, signedFile.StatusCode);
         Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(await signedFile.Content.ReadAsByteArrayAsync(), 0, 5));

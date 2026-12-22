@@ -283,11 +283,13 @@ public class DocumentService
     private readonly DocumentWriter _writer;
     private readonly AuditService _audit;
     private readonly DocumentTextIndexer? _indexer;
+    private readonly DocumentMetadataSync? _metadata;
 
     public DocumentService(
         IAppDbContext db, ICurrentUser currentUser, IContractAccessService access, IDocumentStore store,
-        DocumentWriter writer, AuditService audit, DocumentTextIndexer? indexer = null)
+        DocumentWriter writer, AuditService audit, DocumentTextIndexer? indexer = null, DocumentMetadataSync? metadata = null)
     {
+        _metadata = metadata;
         _db = db;
         _currentUser = currentUser;
         _access = access;
@@ -297,7 +299,15 @@ public class DocumentService
         _indexer = indexer;
     }
 
-    public async Task<DocumentDto> UploadAsync(Guid contractId, string fileName, string? kind, Stream content, CancellationToken cancellationToken = default)
+    public Task<DocumentDto> UploadAsync(Guid contractId, string fileName, string? kind, Stream content, CancellationToken cancellationToken = default) =>
+        UploadAsync(contractId, fileName, new DocumentUploadInput { Kind = kind }, content, cancellationToken);
+
+    /// <summary>
+    /// December 2026: a new document, or a new version of one that is on the record (input.SeriesId).
+    /// From submission on, a new main document and a new version of the main document or of an
+    /// appendix change what was approved: only an administrator may add them, with a change note.
+    /// </summary>
+    public async Task<DocumentDto> UploadAsync(Guid contractId, string fileName, DocumentUploadInput input, Stream content, CancellationToken cancellationToken = default)
     {
         var contract = await _access.GetReadableAsync(contractId, true, cancellationToken);
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
@@ -305,48 +315,145 @@ public class DocumentService
         {
             throw new ForbiddenException("Only the people on the contract or an administrator can add documents.");
         }
-        var documentKind = DocumentKind.Other;
-        if (!string.IsNullOrWhiteSpace(kind) && !Enum.TryParse(kind.Trim(), true, out documentKind))
+
+        var version = new DocumentVersionInput { RejectDuplicate = true };
+        var name = DocumentWriter.SafeFileName(fileName);
+        var contractKey = contract.Id;
+        DocumentKind documentKind;
+        ContractDocument? head = null;
+        if (!string.IsNullOrWhiteSpace(input.SeriesId))
         {
-            throw new InputValidationException("kind", "Unknown document kind.");
+            if (!Guid.TryParse(input.SeriesId.Trim(), out var seriesId))
+            {
+                throw new InputValidationException("seriesId", "Unknown document.");
+            }
+            head = await _db.Documents.AsNoTracking()
+                .Where(d => d.ContractId == contractKey && d.SeriesId == seriesId)
+                .OrderByDescending(d => d.Version)
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new InputValidationException("seriesId", "The document to add a version to is not on this record.");
+            if (string.IsNullOrWhiteSpace(input.ChangeNote))
+            {
+                throw new InputValidationException("changeNote", "Say in a line what changed in this version.");
+            }
         }
-        if (!Enum.IsDefined(typeof(DocumentKind), documentKind))
+        else
         {
-            throw new InputValidationException("kind", "Unknown document kind.");
+            // Without a chosen document, a file name that is already on the record is a new version
+            // of that document (as before version control); the change note then says so.
+            head = await _db.Documents.AsNoTracking()
+                .Where(d => d.ContractId == contractKey && d.Name == name)
+                .OrderByDescending(d => d.Version)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (head is not null && string.IsNullOrWhiteSpace(input.ChangeNote))
+            {
+                version.ChangeNote = "Uploaded again under the same file name";
+            }
         }
-        if (documentKind == DocumentKind.ApprovalLog)
+        if (head is not null)
         {
-            throw new InputValidationException("kind", "Approval logs are created by the system.");
+            if (head.Kind == DocumentKind.ApprovalLog)
+            {
+                throw new InputValidationException("seriesId", "Approval logs are created by the system.");
+            }
+            documentKind = head.Kind;
+            // Rows from before the start-up backfill have no series yet: the writer finds them by name.
+            version.SeriesId = head.SeriesId;
+        }
+        else
+        {
+            documentKind = DocumentKind.Other;
+            if (!string.IsNullOrWhiteSpace(input.Kind) && !Enum.TryParse(input.Kind.Trim(), true, out documentKind))
+            {
+                throw new InputValidationException("kind", "Unknown document kind.");
+            }
+            if (!Enum.IsDefined(typeof(DocumentKind), documentKind))
+            {
+                throw new InputValidationException("kind", "Unknown document kind.");
+            }
+            if (documentKind == DocumentKind.ApprovalLog)
+            {
+                throw new InputValidationException("kind", "Approval logs are created by the system.");
+            }
+            version.Number = input.Number;
+            version.Title = input.Title;
+            if (!string.IsNullOrWhiteSpace(input.AmendsSeriesId))
+            {
+                if (!Guid.TryParse(input.AmendsSeriesId.Trim(), out var amends))
+                {
+                    throw new InputValidationException("amendsSeriesId", "Unknown document.");
+                }
+                version.AmendsSeriesId = documentKind == DocumentKind.Amendment ? amends : null;
+            }
+        }
+        if (!string.IsNullOrWhiteSpace(input.Status))
+        {
+            if (!Enum.TryParse<DocumentVersionStatus>(input.Status.Trim(), true, out var status) || !Enum.IsDefined(typeof(DocumentVersionStatus), status))
+            {
+                throw new InputValidationException("status", "Choose Draft, Final or Signed.");
+            }
+            version.Status = status;
+        }
+        if (!string.IsNullOrWhiteSpace(input.ValidFrom))
+        {
+            if (!DateOnly.TryParseExact(input.ValidFrom.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var validFrom))
+            {
+                throw new InputValidationException("validFrom", "Enter a date.");
+            }
+            version.ValidFrom = validFrom;
+        }
+        if (!string.IsNullOrWhiteSpace(input.ChangeNote))
+        {
+            var note = input.ChangeNote.Trim();
+            if (note.Length > 500)
+            {
+                throw new InputValidationException("changeNote", "Keep the change note under 500 characters.");
+            }
+            version.ChangeNote = note;
         }
 
         // M6: size, allowlisted type and matching content.
-        var name = DocumentWriter.SafeFileName(fileName);
         var bytes = await ReadLimitedAsync(content, FileTypeRules.MaxDocumentBytes, cancellationToken);
         FileTypeRules.Validate(name, bytes);
 
-        // The main document is what was approved. From submission on, only an administrator may
-        // add a Main document or a new version of an existing one.
-        var replacesMain = false;
+        // What was approved is locked: from submission on, only an administrator may add a main
+        // document or a new version of the main document or of an appendix. Others add an amendment.
+        var changesApproved = false;
         if (ApprovedTerms.AppliesTo(contract.Status))
         {
-            var contractKey = contract.Id;
-            var sameNameIsMain = await _db.Documents.AsNoTracking()
-                .AnyAsync(d => d.ContractId == contractKey && d.Name == name && d.Kind == DocumentKind.Main, cancellationToken);
-            replacesMain = documentKind == DocumentKind.Main || sameNameIsMain;
-            if (replacesMain && !profile.IsAdmin)
+            changesApproved = head is null
+                ? documentKind == DocumentKind.Main
+                : documentKind == DocumentKind.Main || documentKind == DocumentKind.Appendix;
+            if (changesApproved && !profile.IsAdmin)
             {
                 throw new ConflictException(
-                    "The main document is locked once the contract is submitted for approval. Upload the file as an amendment or appendix under another name, or ask an administrator.",
+                    head is null
+                        ? "The main document is locked once the contract is submitted for approval. Upload the change as an amendment, or ask an administrator."
+                        : "The main document and the appendices are locked once the contract is submitted for approval. Upload the change as an amendment, or ask an administrator.",
                     ProblemTypes.LockedFields);
             }
+            // A new version of an approved document needs a reason; a first main document does not replace anything.
+            if (changesApproved && head is not null && string.IsNullOrWhiteSpace(version.ChangeNote))
+            {
+                throw new InputValidationException("changeNote", "Say why the approved document is changed. The reason is kept in the audit log.");
+            }
+        }
+        if (head is null && documentKind == DocumentKind.Main
+            && await _db.Documents.AsNoTracking().AnyAsync(d => d.ContractId == contractKey && d.Kind == DocumentKind.Main, cancellationToken))
+        {
+            throw new InputValidationException("kind", "The record already has a main document. Upload the file as a new version of it.");
         }
 
-        var document = await _writer.AddAsync(contract, name, documentKind, bytes, profile.UserId, cancellationToken);
-        _audit.Record("document.uploaded", "Uploaded " + document.Name + " (v" + document.Version + ", " + document.Kind + ")", contract.Id);
-        if (replacesMain)
+        var document = await _writer.AddAsync(contract, name, documentKind, bytes, profile.UserId, version, cancellationToken);
+        _audit.Record("document.uploaded",
+            "Uploaded " + document.Name + " as " + DocumentVersioning.Label(document) + " v" + document.Version + " (" + document.Status + ")"
+                + (document.ChangeNote is null ? "" : ": " + document.ChangeNote),
+            contract.Id);
+        if (changesApproved)
         {
             _audit.Record("contract.approved-terms-changed",
-                "Administrator added main document " + document.Name + " (v" + document.Version + ") after submission (status " + contract.Status + ").",
+                "Administrator added " + DocumentVersioning.Label(document) + " v" + document.Version + " (" + document.Name + ") after submission (status "
+                    + contract.Status + ")." + (document.ChangeNote is null ? "" : " Reason: " + document.ChangeNote),
                 contract.Id);
         }
         try
@@ -355,9 +462,9 @@ public class DocumentService
         }
         catch (DbUpdateException)
         {
-            // The unique index on (contract, name, version): the same name was uploaded at the same moment.
+            // The unique indexes on (contract, name, version) and (contract, set number): two uploads at the same moment.
             _db.DiscardChanges();
-            throw new ConflictException("A file with the same name was uploaded at the same time. Try again.", ProblemTypes.Stale);
+            throw new ConflictException("Another file was added to this record at the same time. Try again.", ProblemTypes.Stale);
         }
         if (_indexer is not null)
         {
@@ -373,16 +480,58 @@ public class DocumentService
                 _db.DiscardChanges();
             }
         }
-        return new DocumentDto
+        if (_metadata is not null)
         {
-            Id = document.Id,
-            Name = document.Name,
-            Kind = document.Kind.ToString(),
-            Version = document.Version,
-            Size = document.Size,
-            UploadedAt = document.UploadedAt,
-            UploadedBy = profile.Name
-        };
+            // The version columns and the Superseded folder in SharePoint. Best effort: the
+            // UploadCleanup job writes what is still to do.
+            try
+            {
+                await _metadata.SyncContractAsync(contract.Id, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _db.DiscardChanges();
+            }
+        }
+        return DocumentMapping.ToDto(document, profile.Name);
+    }
+
+    /// <summary>GET contracts/{id}/document-sets: the snapshots of the record, newest first.</summary>
+    public async Task<List<DocumentSetDto>> GetSetsAsync(Guid contractId, CancellationToken cancellationToken = default)
+    {
+        var contract = await _access.GetReadableAsync(contractId, false, cancellationToken);
+        var contractKey = contract.Id;
+        var sets = await _db.DocumentSets.AsNoTracking().Where(s => s.ContractId == contractKey).ToListAsync(cancellationToken);
+        var userIds = sets.Where(s => s.CreatedById.HasValue).Select(s => s.CreatedById!.Value).Distinct().ToList();
+        var names = await _db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, cancellationToken);
+        return sets
+            .OrderByDescending(s => s.Number)
+            .Select(s => new DocumentSetDto
+            {
+                Id = s.Id,
+                Number = s.Number,
+                CreatedAt = s.CreatedAt,
+                CreatedBy = s.CreatedById is Guid by && names.TryGetValue(by, out var n) ? n : "System",
+                Reason = s.Reason,
+                IsBaseline = s.IsBaseline,
+                Note = s.Note,
+                Items = JsonDefaults.ReadList<DocumentSetItem>(s.ItemsJson).Select(DocumentMapping.ToItemDto).ToList()
+            })
+            .ToList();
+    }
+
+    /// <summary>GET contracts/{id}/documents/valid?asAt=: the version of each document that applied on a date.</summary>
+    public async Task<List<DocumentDto>> GetValidAsAtAsync(Guid contractId, DateOnly asAt, CancellationToken cancellationToken = default)
+    {
+        var contract = await _access.GetReadableAsync(contractId, false, cancellationToken);
+        var contractKey = contract.Id;
+        var documents = await _db.Documents.AsNoTracking().Where(d => d.ContractId == contractKey).ToListAsync(cancellationToken);
+        var valid = DocumentVersioning.ValidAsAt(documents, asAt);
+        var userIds = valid.Where(d => d.UploadedById.HasValue).Select(d => d.UploadedById!.Value).Distinct().ToList();
+        var names = await _db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, cancellationToken);
+        return valid
+            .Select(d => DocumentMapping.ToDto(d, d.UploadedById is Guid by && names.TryGetValue(by, out var n) ? n : "System"))
+            .ToList();
     }
 
     private static async Task<byte[]> ReadLimitedAsync(Stream content, long maxBytes, CancellationToken cancellationToken)

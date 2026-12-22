@@ -109,6 +109,21 @@ public sealed class MemoryDocumentStore : IDocumentStore
         return Task.FromResult<string?>(null);
     }
 
+    /// <summary>December 2026: when true, the store takes version metadata (as SharePoint does) and records each request.</summary>
+    public bool SupportsMetadata { get; set; }
+    public List<StoreMetadataRequest> MetadataRequests { get; } = new();
+
+    public Task<StoreMetadataResult?> ApplyMetadataAsync(StoreMetadataRequest request, CancellationToken cancellationToken = default)
+    {
+        if (!SupportsMetadata)
+        {
+            return Task.FromResult<StoreMetadataResult?>(null);
+        }
+        Touch();
+        MetadataRequests.Add(request);
+        return Task.FromResult<StoreMetadataResult?>(new StoreMetadataResult("stored-" + request.ItemId + ".pdf", request.Superseded ? "Superseded" : null, "etag-" + MetadataRequests.Count));
+    }
+
     /// <summary>The health check: fails the same way as every other call when the store is "down".</summary>
     public Task<StoreProbe> ProbeAsync(CancellationToken cancellationToken = default)
     {
@@ -282,6 +297,8 @@ public sealed class Actor
         Queries = new ContractQueryService(Db, user, Access, clock, world.Store, writer, audit);
         Commands = new ContractCommandService(Db, user, Access, clock, audit, Approvals, writer, world.Store);
         Documents = new DocumentService(Db, user, Access, world.Store, writer, audit);
+        Writer = writer;
+        Metadata = new DocumentMetadataSync(Db, world.Store, clock);
         Jobs = new JobService(Db, clock, notifier, new EmptySupplierSource(), new SeededDirectoryService(),
             Approvals, audit, NullLogger<JobService>.Instance);
 
@@ -368,6 +385,8 @@ public sealed class Actor
     public PersonalService Personal { get; }
 
     public DocumentService Documents { get; }
+    public DocumentWriter Writer { get; private set; } = null!;
+    public DocumentMetadataSync Metadata { get; private set; } = null!;
 
     public AppDbContext Db { get; }
     public ContractAccessService Access { get; }

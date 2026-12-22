@@ -1035,7 +1035,8 @@ public class DocumentRuleTests
     public async Task SameNameUpload_CreatesANewVersion_AndKeepsTheOldFile()
     {
         using var world = new TestWorld();
-        var contract = world.AddContract();
+        // December 2026: appendices are locked after submission too, so this runs on a draft.
+        var contract = world.AddContract(c => c.Status = ContractStatus.Draft);
 
         var first = await Upload(world.As(world.Owner), contract.Id, "Price list.pdf", "Appendix", ReviewTestHelpers.PdfBytes("2026"));
         var second = await Upload(world.As(world.Owner), contract.Id, "Price list.pdf", "Appendix", ReviewTestHelpers.PdfBytes("2027 prices"));

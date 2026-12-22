@@ -177,9 +177,10 @@ public class DataRoomService
             }
             if (row.Versions == "Latest")
             {
+                // December 2026: the current version of each document.
                 documentRows = documentRows
-                    .GroupBy(d => (d.ContractId, d.Name.ToLowerInvariant()))
-                    .Select(g => g.OrderByDescending(d => d.Version).First())
+                    .GroupBy(d => (d.ContractId, d.SeriesId?.ToString() ?? d.Name.ToLowerInvariant()))
+                    .Select(g => g.FirstOrDefault(d => d.IsCurrent) ?? g.OrderByDescending(d => d.Version).First())
                     .ToList();
             }
         }
