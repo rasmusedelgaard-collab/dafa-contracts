@@ -696,12 +696,14 @@ export function BatchUpload() {
               </h1>
               <span className="page-sub">Each record is saved with its files and follows its own approval route. A record that fails stays here with the reason; the others are still created.</span>
             </div>
-            <Card pad className="row-flex" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <Card pad>
+              <div className="row-flex" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <label htmlFor="submit-all" style={{ fontWeight: 600 }}>
                 For all records
               </label>
               <Select
                 id="submit-all"
+                style={{ width: 'auto', minWidth: 220 }}
                 options={[
                   { value: 'draft', label: 'Save as drafts' },
                   { value: 'submit', label: 'Submit for approval' },
@@ -710,6 +712,7 @@ export function BatchUpload() {
                 onChange={(e) => setState((s) => ({ ...s, submitAll: e.target.value === 'submit' }))}
               />
               <span className="caption">You can change it for one record below.</span>
+              </div>
             </Card>
             <Card clip>
               <table className="table batch-table">

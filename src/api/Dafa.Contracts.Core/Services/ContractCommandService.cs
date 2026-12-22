@@ -673,7 +673,7 @@ public class ContractCommandService
         }
 
         // December 2026, multi-document upload: the other files of the group (appendices, amendments).
-        var attached = new List<(PendingUpload Upload, DocumentKind Kind)>();
+        var attached = new List<(PendingUpload Upload, DocumentKind Kind, int? Number)>();
         foreach (var item in input.AttachedUploads ?? new List<AttachedUploadInput>())
         {
             var attachedId = item.UploadId;
@@ -689,7 +689,11 @@ public class ContractCommandService
             var kind = Enum.TryParse<DocumentKind>(item.Kind, true, out var parsed) && Enum.IsDefined(parsed) && parsed != DocumentKind.ApprovalLog
                 ? parsed
                 : DocumentKind.Other;
-            attached.Add((extra, kind));
+            // The document identity takes whole numbers; "B" or "2.1" leave the next free number.
+            int? number = int.TryParse(item.Number?.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n > 0 && (kind == DocumentKind.Appendix || kind == DocumentKind.Amendment)
+                ? n
+                : null;
+            attached.Add((extra, kind, number));
         }
         if (attached.Count > UploadBatchService.MaxFiles)
         {
@@ -751,11 +755,12 @@ public class ContractCommandService
                 await _db.SaveChangesAsync(cancellationToken);
             }
         }
-        foreach (var (extra, kind) in attached)
+        foreach (var (extra, kind, number) in attached)
         {
             try
             {
-                var document = await _documents.AddAsync(contract, extra.FileName, kind, extra.Content, profile.UserId, cancellationToken);
+                var document = await _documents.AddAsync(contract, extra.FileName, kind, extra.Content, profile.UserId,
+                    number is null ? null : new DocumentVersionInput { Number = number }, cancellationToken);
                 StoreExtractedText(document, extra);
                 _db.PendingUploads.Remove(extra);
                 _audit.Record("document.uploaded", "Uploaded " + document.Name + " (" + kind + ")", contract.Id);

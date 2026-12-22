@@ -1420,7 +1420,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           const upload = db.uploads[i];
           if (!upload || (upload.createdById && upload.createdById !== u.id)) throw invalid('One of the uploaded files was not found. Upload it again.', { attachedUploads: ['Unknown upload'] });
           db.uploads.splice(i, 1);
-          addDocument(c, upload.fileName, extra.kind === 'Main' || extra.kind === 'Appendix' || extra.kind === 'Amendment' ? extra.kind : 'Other', upload.blob, u.id);
+          const kind: DocumentKind = extra.kind === 'Main' || extra.kind === 'Appendix' || extra.kind === 'Amendment' ? extra.kind : 'Other';
+          const number = /^\d+$/.test(extra.number?.trim() ?? '') && (kind === 'Appendix' || kind === 'Amendment') ? Number(extra.number) : undefined;
+          addDocument(c, upload.fileName, kind, upload.blob, u.id, number ? { number } : undefined);
           if (!c.deviations.length && upload.deviations.length) c.deviations = upload.deviations;
           audit('DocumentUploaded', c.id, `${upload.fileName} uploaded`);
         }

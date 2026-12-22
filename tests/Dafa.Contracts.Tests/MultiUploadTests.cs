@@ -185,6 +185,8 @@ public class MultiUploadTests
         Assert.Equal(2, documents.Count);
         Assert.Equal(DocumentKind.Main, documents.Single(d => d.Name == "Master supply agreement.pdf").Kind);
         Assert.Equal(DocumentKind.Appendix, documents.Single(d => d.Name == "SLA.pdf").Kind);
+        // The confirmed number becomes the appendix's identity (document version control).
+        Assert.Equal(2, documents.Single(d => d.Name == "SLA.pdf").Number);
         // The text read at upload is the search text: no second read by the backfill job.
         var texts = await owner.Db.DocumentTexts.AsNoTracking().Where(t => t.ContractId == contractId).ToListAsync();
         Assert.Equal(2, texts.Count);
