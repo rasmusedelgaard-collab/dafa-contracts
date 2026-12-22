@@ -121,7 +121,8 @@ public sealed class AzureOpenAiContractAnalyzer : IContractAnalyzer
                 Note = fallback.Note,
                 Role = ValidRole(answer.DocumentRole) ?? fallback.Role,
                 Ocr = fallback.Ocr,
-                Text = fallback.Text
+                Text = fallback.Text,
+                Parties = fallback.Parties
             };
         }
         catch (OperationCanceledException)

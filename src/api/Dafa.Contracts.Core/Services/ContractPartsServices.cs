@@ -740,6 +740,7 @@ public class IntakeService
             analysis.Summary = "";
             analysis.Note = "AI suggestions are turned off";
         }
+        await DropOwnCounterpartyAsync(analysis, cancellationToken);
         var hash = SignatureService.Sha256Hex(content);
         var upload = new PendingUpload
         {
@@ -774,6 +775,33 @@ public class IntakeService
         _audit.Record("intake.extracted", "Analyzed uploaded file " + name + (analysis.Ocr ? " (text recognition)" : ""));
         await _db.SaveChangesAsync(cancellationToken);
         return result;
+    }
+
+    /// <summary>
+    /// December 2026: the counterparty is never one of the group's own legal entities. If the
+    /// suggestion is one, the next party the text names takes its place, or the suggestion goes.
+    /// </summary>
+    private async Task DropOwnCounterpartyAsync(ContractAnalysis analysis, CancellationToken cancellationToken)
+    {
+        var suggestion = analysis.Suggestions.FirstOrDefault(s => s.Field == "counterpartyName");
+        if (suggestion is null)
+        {
+            return;
+        }
+        var own = await _db.LegalEntities.AsNoTracking().Select(e => e.Name).ToListAsync(cancellationToken);
+        if (!HeuristicExtraction.IsOwnName(suggestion.Value, own))
+        {
+            return;
+        }
+        var other = analysis.Parties.FirstOrDefault(p => !HeuristicExtraction.IsOwnName(p, own));
+        if (other is null)
+        {
+            analysis.Suggestions.Remove(suggestion);
+        }
+        else
+        {
+            suggestion.Value = other;
+        }
     }
 
     /// <summary>A stored document with the same content, on a record the user can see.</summary>
