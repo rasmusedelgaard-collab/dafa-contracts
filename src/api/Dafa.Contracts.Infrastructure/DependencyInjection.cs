@@ -17,6 +17,7 @@ public static class DependencyInjection
     ///   Database:Provider       Sqlite (default) | SqlServer      connection string: ConnectionStrings:Default
     ///   Documents:Provider      Local (default) | SharePoint
     ///   Analyzer:Provider       Heuristic (default) | AzureOpenAI
+    ///   Assistant:Provider      Rules (default, test mode) | AzureOpenAI   AI assistant; uses the AzureOpenAI:* settings
     ///   Suppliers:Provider      Seed (default) | PowerBi
     ///   Notifications:Provider  Outbox (default) | Graph
     ///   Directory:Provider      Seeded (default) | Graph
@@ -99,6 +100,15 @@ public static class DependencyInjection
         else
         {
             services.AddScoped<IContractAnalyzer, HeuristicContractAnalyzer>();
+        }
+
+        if (Is(configuration, "Assistant:Provider", "AzureOpenAI"))
+        {
+            services.AddScoped<IAssistantModel, AzureOpenAiAssistantModel>();
+        }
+        else
+        {
+            services.AddSingleton<IAssistantModel, RuleBasedAssistantModel>();
         }
 
         if (Is(configuration, "Suppliers:Provider", "PowerBi"))

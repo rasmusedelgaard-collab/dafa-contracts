@@ -6,6 +6,7 @@ import { accessLabel, permissions, qk, useApi, useAppConfig, useLookups, useMe, 
 import { Avatar, ButtonLink, Icon, RouteErrorBoundary, Select, Skeleton, type IconName } from '../components';
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
+import { AssistantPanel } from './AssistantPanel';
 import { UserSwitcher } from './UserSwitcher';
 import { BrandMark, CompactLogo } from './Brand';
 import { applyTheme } from '../lib/theme';
@@ -117,6 +118,7 @@ function TopBar({ onUser }: { onUser: () => void }) {
         placeholder="All entities"
         options={[...(scope.entityIds.length > 1 ? [{ value: SEVERAL, label: `${scope.entityIds.length} legal entities` }] : []), ...lookups.entities.map((e) => ({ value: e.id, label: e.name }))]}
       />
+      <AssistantPanel />
       <NotificationBell />
       {/* Pages add their own actions here, beside "New contract" (the register's Export). */}
       <div id="topbar-actions" className="topbar__actions" />

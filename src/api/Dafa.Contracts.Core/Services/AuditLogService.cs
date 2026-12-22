@@ -82,6 +82,7 @@ public static class AuditCatalog
         ["settings.jobs"] = "Job schedule changed",
         ["settings.sync-sources"] = "Sync source changed",
         ["settings.esign"] = "E-signature settings changed",
+        ["settings.assistant"] = "AI assistant settings changed",
         ["settings.branding"] = "Branding changed",
         ["settings.template-categories"] = "Template category changed",
         ["admin.approvalRule.created"] = "Approval rule created",
@@ -119,7 +120,8 @@ public static class AuditCatalog
         ["storage.file-missing"] = "File missing in storage",
         ["directory.memberships-synced"] = "Memberships synced from the directory",
         ["import.run"] = "Import run",
-        ["sync.run"] = "Sync run"
+        ["sync.run"] = "Sync run",
+        ["assistant.asked"] = "Question to the AI assistant"
     };
 
     /// <summary>"Contract updated" for a known action; otherwise the key made readable ("signature.sent" -> "Signature sent").</summary>

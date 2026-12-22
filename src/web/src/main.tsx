@@ -20,6 +20,7 @@ import './styles/screens.css';
 import './styles/r3.css';
 import './styles/r4.css';
 import './styles/r5.css';
+import './styles/assistant.css';
 import { loadApi } from './api';
 import { App } from './App';
 import { ApiProvider } from './app/context';

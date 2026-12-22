@@ -346,10 +346,16 @@ public sealed class Actor
         // December 2026: tasks and obligations overview.
         Obligations = new ObligationService(Db, user, Access, clock, audit);
         ObligationOverview = new ObligationOverviewService(Db, user, Access, clock, audit, Obligations);
+
+        // AI assistant (December 2026), with the world's model (test-mode rules unless a test swaps it).
+        AssistantTools = new AssistantTools(Db, Access, user, clock);
+        Assistant = new AssistantService(Db, user, clock, audit, AssistantTools, world.AssistantModel);
     }
 
     public ObligationService Obligations { get; }
     public ObligationOverviewService ObligationOverview { get; }
+    public AssistantTools AssistantTools { get; }
+    public AssistantService Assistant { get; }
 
     public OutboxNotifier Mail { get; }
     /// <summary>A dispatcher whose e-mails carry absolute links (App:BaseUrl set).</summary>
@@ -407,6 +413,9 @@ public sealed class Actor
 public sealed class TestWorld : IDisposable
 {
     private readonly SqliteConnection _connection;
+
+    /// <summary>The assistant's model for actors created from now on.</summary>
+    public IAssistantModel AssistantModel { get; set; } = new RuleBasedAssistantModel();
 
     public FakeClock Clock { get; } = new(new DateTime(2026, 3, 2, 9, 0, 0, DateTimeKind.Utc));
     public MemoryDocumentStore Store { get; } = new();

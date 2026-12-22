@@ -248,6 +248,8 @@ export function createHttpApi(): Api {
     deleteCover: (id: Id) => del(`cover/${id}`),
     deleteContract: (id: Id) => del(`contracts/${id}`),
     getTemplateFields: () => get('template-fields'),
+    getAssistantStatus: () => get('assistant/status'),
+    askAssistant: (messages: unknown) => post('assistant/ask', { messages }),
 
     admin: {
       getApprovalRules: rules.list,
@@ -262,6 +264,8 @@ export function createHttpApi(): Api {
       removeApproverRoleHolder: (roleId: Id, holderId: Id) => json(`admin/approver-roles/${roleId}/holders/${holderId}`, { method: 'DELETE' }),
       addApproverRoleGroup: (roleId: Id, input: unknown) => post(`admin/approver-roles/${roleId}/groups`, input),
       removeApproverRoleGroup: (roleId: Id, mappingId: Id) => json(`admin/approver-roles/${roleId}/groups/${mappingId}`, { method: 'DELETE' }),
+      getAssistantSettings: () => get('admin/assistant-settings'),
+      updateAssistantSettings: (input: unknown) => put('admin/assistant-settings', input),
       getRetentionRules: retention.list,
       createRetentionRule: retention.create,
       updateRetentionRule: retention.update,
