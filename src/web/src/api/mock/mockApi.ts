@@ -377,6 +377,37 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     };
   }
 
+  // December 2026: tasks and obligations overview.
+  const mayManageObligation = (u: UserRec, c: ContractRec, o: ObligationRec) => o.responsibleId === u.id || canEdit(u, c) || isAdmin(u);
+  function cleanNote(note: string | null | undefined): string | null {
+    const n = (note ?? '').trim();
+    if (n.length > 1000) throw invalid('The note can be at most 1000 characters.', { note: ['At most 1000 characters'] });
+    return n || null;
+  }
+  function completeOne(o: ObligationRec, c: ContractRec, u: UserRec, note: string | null) {
+    const at = now();
+    (o.history ??= []).push({ id: newId(), dueDate: o.dueDate, at, by: u.id, note });
+    o.lastCompletedAt = at;
+    const suffix = note ? `. Note: ${note}` : '';
+    if (o.frequencyMonths) {
+      o.dueDate = addMonths(o.dueDate ?? today(), o.frequencyMonths);
+      audit('ObligationCompleted', c.id, `Task or obligation done: ${o.description}. Next due ${formatDate(o.dueDate)}${suffix}`);
+    } else {
+      o.status = 'Done';
+      audit('ObligationCompleted', c.id, `Task or obligation done: ${o.description}${suffix}`);
+    }
+  }
+  function bulkRows(ids: Id[], u: UserRec) {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) throw invalid('Choose at least one task or obligation.', { ids: ['Choose at least one'] });
+    if (unique.length > 200) throw invalid('Choose at most 200 at a time.', { ids: ['At most 200'] });
+    return unique.map((id) => {
+      const o = byId(db.obligations, id);
+      if (!o) throw notFound('Obligation');
+      return { o, c: contractFor(o.contractId, u) };
+    });
+  }
+
   function reminderPlan(c: ContractRec) {
     return reminderSchedule(deadlineOf(c), db.reminderSettings.noticeDays, db.reminderSettings.escalationDays);
   }
@@ -1225,6 +1256,19 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           draftsToFinish: tasks.filter((x) => x.kind === 'Draft').length,
           myContracts: inScope(db.contracts, scope).filter((c) => isOnContract(u, c) && c.status !== 'Expired' && c.status !== 'Terminated').length,
           tasks,
+          myObligations: (() => {
+            const ids = new Set(mine.map((c) => c.id));
+            const in30 = addDays(t, 30);
+            const own = db.obligations.filter((o) => o.responsibleId === u.id && ids.has(o.contractId));
+            const open = own.filter((o) => o.status === 'Open');
+            return {
+              open: open.length,
+              overdue: open.filter((o) => o.dueDate && o.dueDate < t).length,
+              due30: open.filter((o) => o.dueDate && o.dueDate >= t && o.dueDate <= in30).length,
+              noDueDate: open.filter((o) => !o.dueDate).length,
+              done: own.length - open.length,
+            };
+          })(),
           noticeByMonth: months.map((month) => ({
             month,
             count: mine.filter((c) => c.status === 'Active' && deadlineOf(c)?.startsWith(month)).length,
@@ -1506,23 +1550,129 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         audit('ObligationDeleted', c.id, `Task or obligation deleted: ${o.description}`);
       }),
 
-    completeObligation: (id) =>
+    completeObligation: (id, note) =>
       run(() => {
         const u = me();
         const o = byId(db.obligations, id);
         if (!o) throw notFound('Obligation');
         const c = contractFor(o.contractId, u);
-        if (o.responsibleId !== u.id && !canEdit(u, c)) throw forbidden('Only the responsible person or the people on the contract can complete this.');
+        if (!mayManageObligation(u, c, o)) throw forbidden('Only the responsible person or the people on the contract can complete this.');
         if (o.status === 'Done') throw conflict('This task or obligation is already done.');
-        o.lastCompletedAt = now();
-        if (o.frequencyMonths) {
-          o.dueDate = addMonths(o.dueDate ?? today(), o.frequencyMonths);
-          audit('ObligationCompleted', c.id, `Task or obligation done: ${o.description}. Next due ${formatDate(o.dueDate)}`);
-        } else {
-          o.status = 'Done';
-          audit('ObligationCompleted', c.id, `Task or obligation done: ${o.description}`);
-        }
+        completeOne(o, c, u, cleanNote(note));
         return toObligation(o);
+      }),
+
+    getObligationHistory: (id) =>
+      run(() => {
+        const o = byId(db.obligations, id);
+        if (!o) throw notFound('Obligation');
+        contractFor(o.contractId, me());
+        return [...(o.history ?? [])].reverse().map((h) => ({ id: h.id, dueDate: h.dueDate, completedAt: h.at, completedByName: userName(h.by), note: h.note }));
+      }),
+
+    getObligationList: (query, scope) =>
+      run(() => {
+        const u = me();
+        const t = today();
+        const in30 = addDays(t, 30);
+        const contracts = new Map(inScope(visible(u), scope).map((c) => [c.id, c]));
+        const where = query.scope ?? 'mine';
+        const text = (query.q ?? '').trim().toLowerCase();
+        const rows = db.obligations
+          .map((o) => ({ o, c: contracts.get(o.contractId) }))
+          .filter((r): r is { o: ObligationRec; c: ContractRec } => !!r.c)
+          .filter(({ o, c }) => (where === 'mine' ? o.responsibleId === u.id : where === 'department' ? o.responsibleId === u.id || u.departmentIds.includes(c.departmentId) : true))
+          .filter(({ o }) => !query.responsibleId || o.responsibleId === query.responsibleId)
+          .filter(({ o, c }) => !text || o.description.toLowerCase().includes(text) || c.title.toLowerCase().includes(text) || c.counterpartyName.toLowerCase().includes(text));
+        const counts = { open: 0, overdue: 0, due30: 0, noDueDate: 0, done: 0 };
+        for (const { o } of rows) {
+          if (o.status === 'Done') counts.done++;
+          else {
+            counts.open++;
+            if (!o.dueDate) counts.noDueDate++;
+            else if (o.dueDate < t) counts.overdue++;
+            else if (o.dueDate <= in30) counts.due30++;
+          }
+        }
+        const status = query.status ?? 'open';
+        const keep = (o: ObligationRec) =>
+          status === 'all' ? true
+          : status === 'done' ? o.status === 'Done'
+          : o.status !== 'Open' ? false
+          : status === 'overdue' ? !!o.dueDate && o.dueDate < t
+          : status === 'due30' ? !!o.dueDate && o.dueDate >= t && o.dueDate <= in30
+          : status === 'nodue' ? !o.dueDate
+          : true;
+        const sorted = rows
+          .filter((r) => keep(r.o))
+          .sort((a, b) =>
+            (a.o.status === 'Done' ? 1 : 0) - (b.o.status === 'Done' ? 1 : 0)
+            || (a.o.status === 'Done' ? (b.o.lastCompletedAt ?? '').localeCompare(a.o.lastCompletedAt ?? '') : (a.o.dueDate ?? '9999').localeCompare(b.o.dueDate ?? '9999'))
+            || a.o.description.localeCompare(b.o.description));
+        const pageSize = Math.min(500, Math.max(1, query.pageSize ?? 50));
+        const page = Math.max(1, query.page ?? 1);
+        return {
+          total: sorted.length,
+          page,
+          pageSize,
+          counts,
+          items: sorted.slice((page - 1) * pageSize, page * pageSize).map(({ o, c }) => {
+            const last = o.history?.[o.history.length - 1];
+            return {
+              id: o.id,
+              description: o.description,
+              dueDate: o.dueDate,
+              frequencyMonths: o.frequencyMonths,
+              responsibleId: o.responsibleId,
+              responsibleName: userName(o.responsibleId),
+              status: o.status,
+              overdue: o.status === 'Open' && !!o.dueDate && o.dueDate < t,
+              contractId: c.id,
+              contractTitle: c.title,
+              counterpartyName: c.counterpartyName,
+              entityName: nameOf(db.entities, c.entityId),
+              departmentName: nameOf(db.departments, c.departmentId),
+              lastCompletedAt: last?.at ?? o.lastCompletedAt,
+              lastCompletedByName: last ? userName(last.by) : null,
+              lastNote: last?.note ?? null,
+              canManage: mayManageObligation(u, c, o),
+              canReassign: isAdmin(u) || c.ownerId === u.id,
+            };
+          }),
+        };
+      }),
+
+    completeObligations: (ids, note) =>
+      run(() => {
+        const u = me();
+        const clean = cleanNote(note);
+        const rows = bulkRows(ids, u);
+        for (const { o, c } of rows) {
+          if (!mayManageObligation(u, c, o)) throw forbidden('Only the responsible person or the people on the contract can complete this.');
+          if (o.status === 'Done') throw conflict(`"${o.description}" is already done.`);
+        }
+        for (const { o, c } of rows) completeOne(o, c, u, clean);
+        return { updated: rows.length };
+      }),
+
+    reassignObligations: (ids, responsibleId) =>
+      run(() => {
+        const u = me();
+        const rows = bulkRows(ids, u);
+        const to = userOf(responsibleId);
+        if (!to || !to.isActive) throw invalid('Unknown or inactive user.', { responsibleId: ['Unknown or inactive user.'] });
+        for (const { c } of rows) {
+          if (!isAdmin(u) && c.ownerId !== u.id) throw forbidden(`Only an administrator or the document owner can change the responsible person in bulk. "${c.title}" has another owner.`);
+          if (!sees(to, c)) throw invalid(`${to.name} cannot see "${c.title}".`, { responsibleId: [`${to.name} cannot see "${c.title}".`] });
+        }
+        let updated = 0;
+        for (const { o, c } of rows) {
+          if (o.responsibleId === responsibleId) continue;
+          o.responsibleId = responsibleId;
+          audit('ObligationUpdated', c.id, `Changed responsible person for task or obligation: ${o.description} (now ${to.name})`);
+          updated++;
+        }
+        return { updated };
       }),
 
     createLink: (contractId, input) =>

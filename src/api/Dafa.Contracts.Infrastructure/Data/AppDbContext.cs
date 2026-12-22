@@ -27,6 +27,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<Contract> Contracts => Set<Contract>();
     public DbSet<ContractLink> ContractLinks => Set<ContractLink>();
     public DbSet<Obligation> Obligations => Set<Obligation>();
+    public DbSet<ObligationCompletion> ObligationCompletions => Set<ObligationCompletion>();
     public DbSet<ContractDocument> Documents => Set<ContractDocument>();
     public DbSet<ApprovalRule> ApprovalRules => Set<ApprovalRule>();
     public DbSet<ApprovalInstance> ApprovalInstances => Set<ApprovalInstance>();
@@ -238,6 +239,14 @@ public class AppDbContext : DbContext, IAppDbContext
             e.ToTable("Obligations");
             e.HasIndex(x => x.ContractId);
             e.HasIndex(x => x.ResponsibleId);
+        });
+        modelBuilder.Entity<ObligationCompletion>(e =>
+        {
+            // December 2026 (schema step 10)
+            e.ToTable("ObligationCompletions");
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.HasIndex(x => x.ObligationId);
+            e.HasIndex(x => x.ContractId);
         });
         modelBuilder.Entity<ContractDocument>(e =>
         {

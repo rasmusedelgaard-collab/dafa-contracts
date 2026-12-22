@@ -9,13 +9,14 @@ import { CompactLogo } from '../shell/Brand';
 import type { HomeData, HomeTask, Urgency } from '../api/types';
 import { Avatar, Button, ButtonLink, Card, CardTitle, EmptyState, ErrorState, Icon, Modal, NoticePill, Pill, Segmented, Skeleton, SkeletonRows, useToast, type IconName } from '../components';
 import { ApprovalDialog } from '../features/Approval';
+import { CompleteObligationDialog } from '../features/ObligationDialogs';
 import { RenewalDialog } from '../features/RenewalDialog';
 import { formatWeekdayLong, monthShort, todayIso } from '../lib/dates';
 import { formatMoneyCompact, plural, type Tone } from '../lib/format';
 import { usePhone } from '../lib/media';
 import { ScopeChip } from '../shell/ScopeChip';
 
-type Filter = 'all' | 'renewals' | 'approvals' | 'drafts';
+type Filter = 'all' | 'renewals' | 'approvals' | 'obligations' | 'drafts';
 
 const URGENCY_TONE: Record<Urgency, Tone> = { high: 'red', medium: 'amber', low: 'blue', info: 'gray' };
 const TASK_ICON: Record<HomeTask['kind'], IconName> = { Renewal: 'refresh', Approval: 'check', Obligation: 'clock', MissingData: 'alert', Draft: 'doc' };
@@ -110,6 +111,46 @@ function WatchingCard() {
   );
 }
 
+/** December 2026: my open tasks and obligations at a glance; each count opens the full list, filtered. */
+function ObligationsCard({ counts, loading }: { counts: HomeData['myObligations']; loading: boolean }) {
+  if (!loading && !counts) return null;
+  const items: { key: string; label: string; n: number; tone: Tone }[] = counts
+    ? [
+        { key: 'overdue', label: 'Overdue', n: counts.overdue, tone: 'red' },
+        { key: 'due30', label: 'Due in 30 days', n: counts.due30, tone: 'amber' },
+        { key: 'nodue', label: 'No due date', n: counts.noDueDate, tone: 'gray' },
+      ]
+    : [];
+  return (
+    <Card pad className="stack" style={{ gap: 12 }} aria-label="My tasks and obligations">
+      <CardTitle
+        action={
+          <Link to="/tasks" style={{ fontSize: 13, fontWeight: 600 }}>
+            See all
+          </Link>
+        }
+      >
+        My tasks and obligations
+      </CardTitle>
+      {!counts ? (
+        <Skeleton height={56} radius={12} />
+      ) : (
+        <>
+          <div className="obligation-counts">
+            {items.map((i) => (
+              <Link key={i.key} to={`/tasks?status=${i.key}`} className={`obligation-count${i.n > 0 ? ` tone-${i.tone}` : ''}`} aria-label={`${i.label}: ${i.n}`}>
+                <span className="obligation-count__n">{i.n}</span>
+                <span className="obligation-count__label">{i.label}</span>
+              </Link>
+            ))}
+          </div>
+          <span className="secondary">{counts.open === 0 ? 'Nothing open.' : `${plural(counts.open, 'open item')} in total.`}</span>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export function Home() {
   const api = useApi();
   const me = useMe();
@@ -129,14 +170,8 @@ export function Home() {
   const phone = usePhone();
   const shell = useOutletContext<{ openUser?: () => void } | null>();
 
-  const complete = useMutation({
-    mutationFn: (obligationId: string) => api.completeObligation(obligationId),
-    onSuccess: async (o) => {
-      await invalidate();
-      toast.show(o.status === 'Done' ? 'Marked as done' : 'Marked as done. It comes back when it is next due');
-    },
-    onError: (e) => toast.error(e),
-  });
+  // December 2026: "Mark done" asks for an optional note (kept in the completion history).
+  const [completeFor, setCompleteFor] = useState<{ id: string; title: string } | null>(null);
 
   const [deleting, setDeleting] = useState<HomeTask | null>(null);
   const removeDraft = useMutation({
@@ -155,13 +190,15 @@ export function Home() {
   const act = (t: HomeTask) => {
     if (t.kind === 'Renewal' && t.contractId) setRenewalFor(t.contractId);
     else if (t.kind === 'Approval' && t.approvalStepId) setApprovalFor(t.approvalStepId);
-    else if (t.kind === 'Obligation' && t.obligationId) complete.mutate(t.obligationId);
+    else if (t.kind === 'Obligation' && t.obligationId) setCompleteFor({ id: t.obligationId, title: t.title });
     else if (t.contractId) navigate(`/contracts/${t.contractId}`);
     else navigate('/contracts?view=missing');
   };
 
   const data = home.data;
-  const tasks = (data?.tasks ?? []).filter((t) => t.kind !== 'Draft' && (filter === 'all' || (filter === 'renewals' && t.kind === 'Renewal') || (filter === 'approvals' && t.kind === 'Approval')));
+  const tasks = (data?.tasks ?? []).filter((t) => t.kind !== 'Draft' && (filter === 'all' || (filter === 'renewals' && t.kind === 'Renewal') || (filter === 'approvals' && t.kind === 'Approval') || (filter === 'obligations' && t.kind === 'Obligation')));
+  const obligationTasks = (data?.tasks ?? []).filter((t) => t.kind === 'Obligation').length;
+  const myObligations = data?.myObligations;
   const drafts = filter === 'all' || filter === 'drafts' ? (data?.tasks ?? []).filter((t) => t.kind === 'Draft') : [];
   const draftsTotal = data ? draftCount(data) : 0;
   const urgent = data?.tasks.find((t) => t.kind === 'Approval' || (t.kind === 'Renewal' && t.urgency === 'high')) ?? data?.tasks[0];
@@ -270,6 +307,7 @@ export function Home() {
                 { value: 'all', label: 'All' },
                 { value: 'renewals', label: 'Renewals' },
                 { value: 'approvals', label: 'Approvals' },
+                { value: 'obligations', label: obligationTasks > 0 ? `Tasks and obligations ${obligationTasks}` : 'Tasks and obligations' },
                 ...(draftsTotal > 0 || filter === 'drafts' ? [{ value: 'drafts' as const, label: 'Drafts' }] : []),
               ]}
             />
@@ -284,15 +322,14 @@ export function Home() {
               <EmptyState
                 compact={drafts.length > 0}
                 icon="check"
-                title={filter === 'all' ? 'You are all caught up' : filter === 'renewals' ? 'No renewals to decide' : 'No approvals waiting for you'}
-                text={filter === 'all' ? 'Renewals, approvals, tasks and obligations that need you show up here.' : 'Switch to All to see the rest of your tasks.'}
-                action={filter === 'all' ? <ButtonLink to="/contracts" variant="secondary" size="md">Browse documents</ButtonLink> : undefined}
+                title={filter === 'all' ? 'You are all caught up' : filter === 'renewals' ? 'No renewals to decide' : filter === 'obligations' ? 'No tasks or obligations due within 60 days' : 'No approvals waiting for you'}
+                text={filter === 'all' ? 'Renewals, approvals, tasks and obligations that need you show up here.' : filter === 'obligations' ? 'See every task and obligation, also later ones and those without a due date, under Tasks and obligations.' : 'Switch to All to see the rest of your tasks.'}
+                action={filter === 'all' ? <ButtonLink to="/contracts" variant="secondary" size="md">Browse documents</ButtonLink> : filter === 'obligations' ? <ButtonLink to="/tasks" variant="secondary" size="md">See all tasks and obligations</ButtonLink> : undefined}
               />
             ) : (
               <ul>
                 {tasks.map((t) => {
                   const tone = taskTone(t);
-                  const busy = t.kind === 'Obligation' && complete.isPending && complete.variables === t.obligationId;
                   return (
                     <li key={taskKey(t)} className="task">
                       {/* The icon tile carries the urgency color (Home.dc.html, Phone.dc.html). */}
@@ -314,7 +351,7 @@ export function Home() {
                         <span className="caption">{t.meta}</span>
                       </div>
                       <Pill tone={tone}>{t.pill}</Pill>
-                      <Button size="sm" loading={busy} onClick={() => act(t)} aria-label={`${ACTION[t.kind]}: ${t.title}`}>
+                      <Button size="sm" onClick={() => act(t)} aria-label={`${ACTION[t.kind]}: ${t.title}`}>
                         <span className="task__action-short">{ACTION[t.kind]}</span>
                         <span className="task__action-long" aria-hidden="true">
                           {ACTION_LONG[t.kind]}
@@ -380,6 +417,7 @@ export function Home() {
         {phone ? quickTiles : null}
 
         <aside className="split__aside">
+          <ObligationsCard counts={myObligations} loading={home.isLoading} />
           <Card pad className="stack" style={{ gap: 16 }}>
             <CardTitle
               action={
@@ -441,6 +479,7 @@ export function Home() {
           </p>
         </Modal>
       ) : null}
+      {completeFor ? <CompleteObligationDialog ids={[completeFor.id]} title={completeFor.title} onClose={() => setCompleteFor(null)} /> : null}
       {renewalFor ? <RenewalDialog contractId={renewalFor} onClose={() => setRenewalFor(null)} /> : null}
       {approvalFor ? <ApprovalDialog stepId={approvalFor} onClose={() => setApprovalFor(null)} /> : null}
     </div>

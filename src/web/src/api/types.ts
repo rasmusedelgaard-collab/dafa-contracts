@@ -290,6 +290,8 @@ export interface HomeData {
   /** Release 5: my drafts (tasks of kind `Draft`). Absent on older APIs. */
   draftsToFinish?: number;
   tasks: HomeTask[];
+  /** December 2026: my open tasks and obligations in the entity scope. Absent on older APIs. */
+  myObligations?: ObligationCounts;
   noticeByMonth: { month: string; count: number }[];
   recent: { id: Id; title: string }[];
 }
@@ -2252,4 +2254,58 @@ export interface TemplateFieldCatalog {
   groups: { key: TemplateFieldGroup; label: string; description: string }[];
   fields: TemplateField[];
   generatedAt: string;
+}
+
+// ----- December 2026: tasks and obligations overview -----
+export type ObligationScope = 'mine' | 'department' | 'all';
+export type ObligationStatusFilter = 'open' | 'overdue' | 'due30' | 'nodue' | 'done' | 'all';
+
+export interface ObligationQuery {
+  scope?: ObligationScope;
+  status?: ObligationStatusFilter;
+  q?: string;
+  responsibleId?: Id;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ObligationCounts {
+  open: number;
+  overdue: number;
+  due30: number;
+  noDueDate: number;
+  done: number;
+}
+
+export interface ObligationListItem {
+  id: Id;
+  description: string;
+  dueDate: string | null;
+  frequencyMonths: number | null;
+  responsibleId: Id;
+  responsibleName: string;
+  status: 'Open' | 'Done';
+  overdue: boolean;
+  contractId: Id;
+  contractTitle: string;
+  counterpartyName: string;
+  entityName: string;
+  departmentName: string;
+  lastCompletedAt: string | null;
+  lastCompletedByName: string | null;
+  lastNote: string | null;
+  canManage: boolean;
+  canReassign: boolean;
+}
+
+export interface ObligationList extends Paged<ObligationListItem> {
+  counts: ObligationCounts;
+}
+
+export interface ObligationCompletion {
+  id: Id;
+  dueDate: string | null;
+  completedAt: string;
+  completedByName: string;
+  note: string | null;
 }

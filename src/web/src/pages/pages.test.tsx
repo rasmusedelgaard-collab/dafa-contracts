@@ -54,6 +54,10 @@ describe('Home', () => {
     expect(await screen.findByText('2 decisions need you')).toBeInTheDocument();
     const done = await screen.findByRole('button', { name: 'Mark done: Send the renewal questionnaire to the broker' });
     await user.click(done);
+    // December 2026: "Mark done" asks for an optional note first.
+    const dialog = await screen.findByRole('dialog', { name: 'Mark as done' });
+    await user.type(within(dialog).getByRole('textbox', { name: /Note/ }), 'Sent to the broker');
+    await user.click(within(dialog).getByRole('button', { name: 'Mark done' }));
     expect(await screen.findByText(/Marked as done/)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Due in 11 days')).not.toBeInTheDocument());
   });

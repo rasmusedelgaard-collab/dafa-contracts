@@ -816,6 +816,7 @@ detail.CanEdit = ContractAccessRules.CanEdit(profile, contract) && contract.Stat
         var myObligations = await _db.Obligations.AsNoTracking()
             .Where(o => o.ResponsibleId == userId && o.Status == ObligationStatus.Open)
             .ToListAsync(cancellationToken);
+        home.MyObligations = ObligationOverviewService.Count(myObligations.Where(o => byId.ContainsKey(o.ContractId)), today);
         foreach (var obligation in myObligations)
         {
             if (obligation.DueDate is null || !byId.TryGetValue(obligation.ContractId, out var contract))
@@ -823,7 +824,8 @@ detail.CanEdit = ContractAccessRules.CanEdit(profile, contract) && contract.Stat
                 continue;
             }
             var days = obligation.DueDate.Value.DayNumber - today.DayNumber;
-            if (days > 30)
+            // December 2026: the same 60-day window as the demo build (Rasmus kept 60 days).
+            if (days > 60)
             {
                 continue;
             }
@@ -833,7 +835,7 @@ detail.CanEdit = ContractAccessRules.CanEdit(profile, contract) && contract.Stat
                 Title = obligation.Description,
                 Meta = contract.Title + " · due " + obligation.DueDate.Value.ToString("d MMM yyyy", culture),
                 Pill = days < 0 ? "Overdue" : days == 0 ? "Today" : days + (days == 1 ? " day" : " days"),
-                Urgency = days <= 7 ? "high" : "medium",
+                Urgency = days <= 14 ? "high" : "medium",
                 ContractId = contract.Id,
                 ObligationId = obligation.Id
             }));

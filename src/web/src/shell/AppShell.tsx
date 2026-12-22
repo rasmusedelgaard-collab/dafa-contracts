@@ -22,7 +22,7 @@ interface NavItem {
 function useNavCounts() {
   const api = useApi();
   const home = useQuery({ queryKey: qk.home, queryFn: () => api.getHome() });
-  return { tasks: home.data?.tasks.length ?? 0, approvals: home.data?.approvalsWaiting ?? 0 };
+  return { tasks: home.data?.tasks.length ?? 0, approvals: home.data?.approvalsWaiting ?? 0, overdueObligations: home.data?.myObligations?.overdue ?? 0 };
 }
 
 const COLLAPSED_KEY = 'dafa.sidebar.collapsed';
@@ -231,8 +231,10 @@ export function AppShell() {
     { to: '/renewals', label: 'Renewals', icon: 'calendar' },
     { to: '/approvals', label: 'Approvals', icon: 'check', badge: counts.approvals },
   ];
+  // December 2026: the phone tab bar keeps its four tabs; on a phone the page opens from My work.
+  const tasksItem: NavItem = { to: '/tasks', label: 'Tasks and obligations', icon: 'clock', badge: counts.overdueObligations };
   const tabs = work;
-  const workNav: NavItem[] = [...work, { to: '/search', label: 'Search', icon: 'search' }];
+  const workNav: NavItem[] = [work[0]!, work[1]!, tasksItem, ...work.slice(2), { to: '/search', label: 'Search', icon: 'search' }];
   const manage: NavItem[] = [
     ...(perms.canSeeOverview ? [{ to: '/overview', label: 'Overview', icon: 'chart' as const }] : []),
     ...(me.canManageTeamCover ? [{ to: '/team-cover', label: 'Team cover', icon: 'users' as const }] : []),

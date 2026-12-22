@@ -13,6 +13,7 @@ import { fileExtension, formatFileSize, formatMoney, plural, saveBlob } from '..
 import { summarizeChanges } from '../../lib/audit';
 import { ChangesTable } from '../../features/Changes';
 import { EditDetailsDialog, LinkDialog, ObligationDialog, SignDialog, SubmitDialog, UploadDialog } from './dialogs';
+import { CompleteObligationDialog, ObligationHistoryDialog } from '../../features/ObligationDialogs';
 import { AdditionalDetails, CommentsTab, CompareDialog, TagsCard, WatchButton } from './collab';
 import { PersonLink } from '../../features/columns';
 import { useFileError } from '../../features/fileErrors';
@@ -327,14 +328,6 @@ function useObligationActions() {
   const api = useApi();
   const toast = useToast();
   const invalidate = useInvalidateContracts();
-  const complete = useMutation({
-    mutationFn: (id: string) => api.completeObligation(id),
-    onSuccess: async (o) => {
-      await invalidate();
-      toast.show(o.status === 'Done' ? 'Marked as done' : `Marked as done. Next due ${formatDate(o.dueDate)}`);
-    },
-    onError: (e) => toast.error(e),
-  });
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteObligation(id),
     onSuccess: async () => {
@@ -343,13 +336,16 @@ function useObligationActions() {
     },
     onError: (e) => toast.error(e),
   });
-  return { complete, remove };
+  return { remove };
 }
 
 function ObligationsTab({ c, open }: { c: ContractDetail; open: (d: Dialog) => void }) {
   const me = useMe();
-  const { complete, remove } = useObligationActions();
+  const { remove } = useObligationActions();
   const [confirming, setConfirming] = useState<string | null>(null);
+  // December 2026: "Mark done" takes an optional note; every completion is kept in the history.
+  const [completing, setCompleting] = useState<Obligation | null>(null);
+  const [historyOf, setHistoryOf] = useState<Obligation | null>(null);
   const sorted = [...c.obligations].sort((a, b) => (a.status === b.status ? (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') : a.status === 'Open' ? -1 : 1));
   const today = todayIso();
   return (
@@ -394,10 +390,11 @@ function ObligationsTab({ c, open }: { c: ContractDetail; open: (d: Dialog) => v
                   ) : (
                     <>
                       {mayComplete ? (
-                        <Button size="sm" icon="check" loading={complete.isPending && complete.variables === o.id} onClick={() => complete.mutate(o.id)} aria-label={`Mark done: ${o.description}`}>
+                        <Button size="sm" icon="check" onClick={() => setCompleting(o)} aria-label={`Mark done: ${o.description}`}>
                           Mark done
                         </Button>
                       ) : null}
+                      <Button variant="secondary" size="sm" iconOnly icon="clock" aria-label={`History: ${o.description}`} onClick={() => setHistoryOf(o)} />
                       {c.canEdit ? (
                         <>
                           <Button variant="secondary" size="sm" iconOnly icon="edit" aria-label={`Edit: ${o.description}`} onClick={() => open({ kind: 'obligation', obligation: o })} />
@@ -412,6 +409,8 @@ function ObligationsTab({ c, open }: { c: ContractDetail; open: (d: Dialog) => v
           })}
         </ul>
       )}
+      {completing ? <CompleteObligationDialog ids={[completing.id]} title={completing.description} onClose={() => setCompleting(null)} /> : null}
+      {historyOf ? <ObligationHistoryDialog id={historyOf.id} title={historyOf.description} onClose={() => setHistoryOf(null)} /> : null}
     </Card>
   );
 }
