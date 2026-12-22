@@ -461,8 +461,10 @@ export function BatchUpload() {
           ) : null}
         </div>
         <div className="batch-file__controls">
-          <Select aria-label={`What ${f.fileName} is`} options={KIND_OPTIONS} value={fs.kind} onChange={(e) => setFileState(fileId, { kind: e.target.value as RoleKind })} />
-          {fs.kind === 'Appendix' || fs.kind === 'Amendment' ? <TextInput aria-label={`${KIND_LABEL[fs.kind]} number of ${f.fileName}`} placeholder="No." style={{ width: 64 }} value={fs.number} onChange={(e) => setFileState(fileId, { number: e.target.value })} /> : null}
+          <div className="batch-file__role">
+            <Select aria-label={`What ${f.fileName} is`} options={KIND_OPTIONS} value={fs.kind} onChange={(e) => setFileState(fileId, { kind: e.target.value as RoleKind })} />
+            {fs.kind === 'Appendix' || fs.kind === 'Amendment' ? <TextInput aria-label={`${KIND_LABEL[fs.kind]} number of ${f.fileName}`} placeholder="No." value={fs.number} onChange={(e) => setFileState(fileId, { number: e.target.value })} /> : null}
+          </div>
           <Select aria-label={`Move ${f.fileName} to`} options={moveOptions} placeholder="Move to…" value="" onChange={(e) => e.target.value && moveFile(fileId, e.target.value)} />
           <Button variant="secondary" size="md" iconOnly icon="trash" aria-label={`Remove ${f.fileName}`} loading={remove.isPending && remove.variables === fileId} onClick={() => remove.mutate(fileId)} />
         </div>
