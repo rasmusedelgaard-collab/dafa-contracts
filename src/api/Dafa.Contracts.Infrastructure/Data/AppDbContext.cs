@@ -49,6 +49,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<CurrencyDefinition> Currencies => Set<CurrencyDefinition>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<PaymentTerm> PaymentTerms => Set<PaymentTerm>();
+    public DbSet<StandardRule> StandardRules => Set<StandardRule>();
     public DbSet<ApproverRole> ApproverRoles => Set<ApproverRole>();
     public DbSet<ApproverRoleHolder> ApproverRoleHolders => Set<ApproverRoleHolder>();
     public DbSet<ApproverRoleGroup> ApproverRoleGroups => Set<ApproverRoleGroup>();
@@ -432,6 +433,14 @@ public class AppDbContext : DbContext, IAppDbContext
             e.ToTable("ApproverRoleGroups");
             e.Property(x => x.GroupId).HasMaxLength(100);
             e.HasIndex(x => new { x.RoleId, x.ScopeId });
+        });
+        modelBuilder.Entity<StandardRule>(e =>
+        {
+            e.ToTable("StandardRules");
+            e.Property(x => x.Field).HasMaxLength(60);
+            e.Property(x => x.Description).HasMaxLength(200);
+            e.Property(x => x.Guidance).HasMaxLength(1000);
+            e.HasIndex(x => x.Field);
         });
         modelBuilder.Entity<PaymentTerm>(e =>
         {

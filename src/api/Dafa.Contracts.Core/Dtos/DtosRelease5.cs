@@ -233,3 +233,55 @@ public class PaymentTermInput
     public bool? IsActive { get; set; }
     public int? Order { get; set; }
 }
+
+// ---------- December 2026: DAFA standard rules ----------
+
+public class StandardRuleDto
+{
+    public Guid Id { get; set; }
+    /// <summary>A built-in field key or "cf." + a custom field key.</summary>
+    public string Field { get; set; } = "";
+    public string FieldLabel { get; set; } = "";
+    /// <summary>AtLeast, AtMost, Between, OneOf, Contains, YesNo or Stated.</summary>
+    public string Operator { get; set; } = "";
+    public double? MinValue { get; set; }
+    public double? MaxValue { get; set; }
+    public List<string> Values { get; set; } = new();
+    public string? Side { get; set; }
+    public Guid? TypeId { get; set; }
+    public Guid? EntityId { get; set; }
+    public Guid? DepartmentId { get; set; }
+    /// <summary>High, Medium or Low.</summary>
+    public string Severity { get; set; } = "";
+    public bool ReasonRequired { get; set; }
+    public string? Description { get; set; }
+    public string? Guidance { get; set; }
+    public bool IsActive { get; set; }
+    /// <summary>The standard in words, as users see it.</summary>
+    public string Standard { get; set; } = "";
+}
+
+public class StandardRuleInput
+{
+    public string? Field { get; set; }
+    public string? Operator { get; set; }
+    public double? MinValue { get; set; }
+    public double? MaxValue { get; set; }
+    public List<string>? Values { get; set; }
+    public string? Side { get; set; }
+    public Guid? TypeId { get; set; }
+    public Guid? EntityId { get; set; }
+    public Guid? DepartmentId { get; set; }
+    public string? Severity { get; set; }
+    public bool? ReasonRequired { get; set; }
+    public string? Description { get; set; }
+    public string? Guidance { get; set; }
+    public bool? IsActive { get; set; }
+}
+
+/// <summary>Optional body of POST contracts/{id}/submit.</summary>
+public class SubmitInput
+{
+    /// <summary>Why the document is outside the DAFA standard, by field.</summary>
+    public Dictionary<string, string?>? DeviationReasons { get; set; }
+}

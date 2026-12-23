@@ -770,16 +770,16 @@ public class Release3Tests
         using (var db = new AppDbContext(options))
         {
             var first = await new SchemaUpgrader(db).UpgradeAsync();
-            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, first.AppliedVersions);
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, first.AppliedVersions);
             Assert.NotEmpty(first.Statements);
-            Assert.Equal(11, first.CurrentVersion);
+            Assert.Equal(12, first.CurrentVersion);
         }
         using (var db = new AppDbContext(options))
         {
             var second = await new SchemaUpgrader(db).UpgradeAsync();
             Assert.Empty(second.AppliedVersions);
             Assert.Empty(second.Statements);
-            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
+            Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, await new SchemaUpgrader(db).GetRecordedVersionsAsync());
         }
         using (var db = new AppDbContext(options))
         {
@@ -809,7 +809,7 @@ public class Release3Tests
         using var db = new AppDbContext(options);
         db.Database.EnsureCreated();
         var result = await new SchemaUpgrader(db).UpgradeAsync();
-        Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, result.AppliedVersions);
+        Assert.Equal(new List<int> { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, result.AppliedVersions);
         // Only the SchemaVersion table itself was created.
         Assert.Single(result.Statements);
         Assert.Empty(result.Warnings);

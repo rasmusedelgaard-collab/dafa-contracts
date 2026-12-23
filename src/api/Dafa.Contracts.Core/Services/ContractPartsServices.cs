@@ -734,9 +734,8 @@ public class IntakeService
         if (!settings.Features.AiSuggestions)
         {
             // Release 3 feature toggle: the file is kept and read (search, OCR, its role in a batch),
-            // but no fields, summary or deviations are suggested.
+            // but no fields or summary are suggested.
             analysis.Suggestions.Clear();
-            analysis.Deviations.Clear();
             analysis.Summary = "";
             analysis.Note = "AI suggestions are turned off";
         }
@@ -749,7 +748,6 @@ public class IntakeService
             Size = content.LongLength,
             Content = content,
             Summary = string.IsNullOrWhiteSpace(analysis.Summary) ? null : analysis.Summary,
-            DeviationsJson = JsonDefaults.Write(analysis.Deviations),
             CreatedById = profile.UserId,
             CreatedAt = _clock.UtcNow,
             BatchId = batchId,
@@ -764,7 +762,6 @@ public class IntakeService
             Pages = analysis.Pages,
             Suggestions = analysis.Suggestions,
             Summary = analysis.Summary,
-            Deviations = analysis.Deviations,
             Note = analysis.Note,
             Role = analysis.Role,
             Ocr = analysis.Ocr,

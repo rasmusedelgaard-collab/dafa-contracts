@@ -40,6 +40,7 @@ public interface IAppDbContext
     DbSet<CurrencyDefinition> Currencies { get; }
     DbSet<Tag> Tags { get; }
     DbSet<PaymentTerm> PaymentTerms { get; }
+    DbSet<StandardRule> StandardRules { get; }
     DbSet<ApproverRole> ApproverRoles { get; }
     DbSet<ApproverRoleHolder> ApproverRoleHolders { get; }
     DbSet<ApproverRoleGroup> ApproverRoleGroups { get; }

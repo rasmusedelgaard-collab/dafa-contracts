@@ -369,7 +369,9 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         var locked = detail.GetProperty("lockedFields").EnumerateArray().Select(f => f.GetString()).ToList();
         Assert.Contains("annualValue", locked);
         Assert.Contains("counterpartyName", locked);
-        Assert.DoesNotContain("paymentTerms", locked);
+        // December 2026: locked too, or a term outside the DAFA standard could be set after the approval.
+        Assert.Contains("paymentTerms", locked);
+        Assert.DoesNotContain("summary", locked);
         Assert.True(detail.GetProperty("canEdit").GetBoolean());
 
         var body = new Dictionary<string, object?>();
@@ -385,7 +387,7 @@ public class ApiSecurityTests : IClassFixture<ApiFactory>
         }
 
         // Owners keep the unlocked fields.
-        body["paymentTerms"] = "Net 60 days";
+        body["summary"] = "Checked by the owner.";
         var allowed = await jonas.PutAsync("/api/contracts/" + Epdm, Json(body));
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
 

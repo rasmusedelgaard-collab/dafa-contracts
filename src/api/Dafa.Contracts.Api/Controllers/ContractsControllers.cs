@@ -66,9 +66,10 @@ public class ContractsController : ApiControllerBase
     }
 
     [HttpPost("{id:guid}/submit")]
-    public async Task<ActionResult<ContractDetailDto>> Submit(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<ContractDetailDto>> Submit(
+        Guid id, [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] SubmitInput? input, CancellationToken cancellationToken)
     {
-        await _commands.SubmitAsync(id, cancellationToken);
+        await _commands.SubmitAsync(id, input, cancellationToken);
         return await _queries.GetDetailAsync(id, false, cancellationToken);
     }
 

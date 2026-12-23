@@ -128,6 +128,7 @@ public class ImportService
             Field("paymentTerms", "Payment terms", false, "text", false, "30 days net"),
             Field("governingLaw", "Governing law", false, "text", false, "Danish law"),
             Field("liabilityCap", "Liability cap", false, "text", false, null),
+            Field("liabilityCapMonths", "Liability cap (months of fees)", false, "number", false, "12"),
             Field("exclusivity", "Exclusivity", false, "text", false, null),
             Field("changeOfControl", "Change of control", false, "bool", false, "no", "Empty = missing data."),
             Field("signedDate", "Signed date", false, "date", false, "2023-12-15"),
@@ -850,6 +851,8 @@ public class ImportService
             if (noticeDays is not null && (noticeDays < 0 || noticeDays > 3650)) Error(row, "noticePeriodDays", "Between 0 and 3650 days.");
             var autoRenew = parser.Bool(reader.Get("autoRenew"), row.Preview, "autoRenew");
             var renewalMonths = parser.Int(reader.Get("renewalMonths"), row.Preview, "renewalMonths");
+            var capMonths = parser.Int(reader.Get("liabilityCapMonths"), row.Preview, "liabilityCapMonths");
+            if (capMonths is not null && (capMonths < 0 || capMonths > 1200)) Error(row, "liabilityCapMonths", "Between 0 and 1200 months.");
             if (renewalMonths is not null && (renewalMonths < 1 || renewalMonths > 240)) Error(row, "renewalMonths", "Between 1 and 240 months.");
             var annualValue = parser.Decimal(reader.Get("annualValue"), row.Preview, "annualValue");
             var totalValue = parser.Decimal(reader.Get("totalValue"), row.Preview, "totalValue");
@@ -1039,6 +1042,7 @@ public class ImportService
                         PaymentTerms = reader.Get("paymentTerms"),
                         GoverningLaw = reader.Get("governingLaw"),
                         LiabilityCap = reader.Get("liabilityCap"),
+                        LiabilityCapMonths = capMonths,
                         Exclusivity = reader.Get("exclusivity"),
                         ChangeOfControl = changeOfControl,
                         Summary = reader.Get("summary"),
@@ -1090,6 +1094,7 @@ public class ImportService
                 if (governingLaw is not null) target.GoverningLaw = governingLaw;
                 var liabilityCap = reader.Get("liabilityCap");
                 if (liabilityCap is not null) target.LiabilityCap = liabilityCap;
+                if (capMonths is not null) target.LiabilityCapMonths = capMonths;
                 var exclusivity = reader.Get("exclusivity");
                 if (exclusivity is not null) target.Exclusivity = exclusivity;
                 if (changeOfControl is not null) target.ChangeOfControl = changeOfControl;
@@ -1104,6 +1109,7 @@ public class ImportService
                     await ContractTagWriter.ReplaceAsync(_db, target.Id, tagIds, false, cancellation);
                 }
                 var customChanges = await new CustomFieldService(_db, _audit, _currentUser).SaveValuesAsync(target.Id, customValues, false, cancellation);
+                await StandardCheck.AddLaterChangesAsync(_db, target, changes.Concat(customChanges).Select(c => c.Field), cancellation);
                 if (ContractCalculations.NoticeDeadline(before) != ContractCalculations.NoticeDeadline(target))
                 {
                     await NoticeCycle.RemoveAsync(_db, target.Id, cancellation);
@@ -1142,6 +1148,7 @@ public class ImportService
         to.PriceAdjustmentDate = from.PriceAdjustmentDate;
         to.GoverningLaw = from.GoverningLaw;
         to.LiabilityCap = from.LiabilityCap;
+        to.LiabilityCapMonths = from.LiabilityCapMonths;
         to.Exclusivity = from.Exclusivity;
         to.ChangeOfControl = from.ChangeOfControl;
         to.Summary = from.Summary;

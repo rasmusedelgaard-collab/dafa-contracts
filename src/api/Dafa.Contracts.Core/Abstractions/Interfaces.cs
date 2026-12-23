@@ -228,6 +228,20 @@ public sealed class Deviation
     public DeviationSeverity Severity { get; set; }
     public string Text { get; set; } = "";
     public string Standard { get; set; } = "";
+    // December 2026: the check of the form against the DAFA standard rules. Null on results from before,
+    // which came from reading the file.
+    /// <summary>The field the rule covers.</summary>
+    public string? Field { get; set; }
+    /// <summary>Outside, Within, NotStated or Check (a value that cannot be compared).</summary>
+    public string? Result { get; set; }
+    /// <summary>The value that was compared, as shown.</summary>
+    public string? Value { get; set; }
+    /// <summary>The document cannot be submitted without a reason for this one.</summary>
+    public bool ReasonRequired { get; set; }
+    public string? Reason { get; set; }
+    public string? Guidance { get; set; }
+    /// <summary>Entered after the document was submitted, so the approvers did not see it.</summary>
+    public bool LaterChange { get; set; }
 }
 
 public sealed class ContractAnalysis
@@ -235,7 +249,6 @@ public sealed class ContractAnalysis
     public int Pages { get; set; }
     public List<FieldSuggestion> Suggestions { get; set; } = new();
     public string Summary { get; set; } = "";
-    public List<Deviation> Deviations { get; set; } = new();
     /// <summary>Set when the file could not be read within the extraction limits; there are then no suggestions.</summary>
     public string? Note { get; set; }
     /// <summary>December 2026: what the file probably is (main contract, appendix, amendment) and what it refers to.</summary>

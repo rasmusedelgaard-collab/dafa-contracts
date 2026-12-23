@@ -427,6 +427,19 @@ public static class AuditChangeCollector
             .With("SortOrder", "Order")
             .Hide("UpdatedAt");
 
+        rules[typeof(StandardRule)] = new EntityRule("standardRule", "DAFA standard rule", (row, _) => StandardFields.BuiltIn.FirstOrDefault(f => f.Key == ((StandardRule)row).Field)?.Label ?? ((StandardRule)row).Field)
+            .With("Operator", "Limit")
+            .With("MinValue", "Lower limit")
+            .With("MaxValue", "Upper limit")
+            .With("ValuesJson", "Accepted values", ValueKind.TextListJson)
+            .With("Side", "Category")
+            .With("TypeId", "Document type", ValueKind.ContractType)
+            .With("EntityId", "Legal entity", ValueKind.Entity)
+            .With("DepartmentId", "Department", ValueKind.Department)
+            .With("ReasonRequired", "Reason required")
+            .With("IsActive", "Active")
+            .Hide("UpdatedAt");
+
         rules[typeof(JobSchedule)] = new EntityRule("job", "Job", (row, _) => ((JobSchedule)row).JobKey)
             .With("DayOfWeek", "Day of week")
             .Hide("JobKey", "LastRunAt", "LastStatus", "LastMessage", "LastDurationMs", "NextRunAt");
@@ -456,7 +469,8 @@ public static class AuditChangeCollector
             .With("TotalValue", "Total value", ValueKind.ContractMoney)
             .With("RenewalComment", "Renewal comment")
             .With("ExternalRef", "External reference")
-            .Hide("SupplierId", "DeviationsJson", "CreatedById", "StoreDriveId", "StoreFolderId", "StoreFolderUrl",
+            .With("LiabilityCapMonths", "Liability cap (months of fees)")
+            .Hide("SupplierId", "DeviationsJson", "DeviationReasonsJson", "CreatedById", "StoreDriveId", "StoreFolderId", "StoreFolderUrl",
                 "RenewalDecidedById", "RenewalDecidedAt", "LastRenewedDeadline");
 
         rules[typeof(Obligation)] = new EntityRule("obligation", "Task or obligation", (row, _) => ((Obligation)row).Description)
