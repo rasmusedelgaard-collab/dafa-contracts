@@ -290,7 +290,7 @@ Rules worth knowing:
 8. **Check:** create a draft contract for the new entity with a file, open Settings > Storage:
    the state must be Healthy, and the next reconciliation report must be empty for the entity.
 
-Removing an entity: deactivate it in the app (contracts and files stay). Do not delete the site.
+Removing an entity: with documents, deactivate it in the app (contracts and files stay); without documents it can be deleted there. Do not delete the site.
 
 ### Storage: what users see and what to watch
 

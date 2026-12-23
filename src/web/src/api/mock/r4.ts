@@ -914,6 +914,19 @@ export function createR4(ctx: MockCtx) {
           state().entityLinks[id] = changed ? { sharePointSiteUrl: url, sharePointSiteId: null, managementGroupId: group, managementGroupName: null, link: NOT_LINKED } : prev;
           return withEntityLink(e);
         },
+        deleteEntity: async (id) => {
+          await a.deleteEntity(id);
+          const s = state();
+          delete s.entityLinks[id];
+          s.esign.authorisedSignatories = s.esign.authorisedSignatories.filter((x) => x.entityId !== id);
+          for (const x of Object.values(s.users)) {
+            if (x.entityId === id) x.entityId = null;
+            if (!x.signatureEntityIds?.includes(id)) continue;
+            x.signatureEntityIds = x.signatureEntityIds.filter((e) => e !== id);
+            // An empty limit means every entity: a right for this entity alone ends with it.
+            if (!x.signatureEntityIds.length) x.canSendForSignature = false;
+          }
+        },
         // As the API: `features.eSign` is derived from the e-signature provider on every read; a saved value is ignored.
         getAppSettings: async () => ({ ...derivedESign(await a.getAppSettings()), counterpartyCreation: state().counterpartyCreation }),
         updateAppSettings: async (input) => {

@@ -422,6 +422,14 @@ public class AdminRelease3Controller : ApiControllerBase
     public async Task<ActionResult<LegalEntityDto>> UpdateEntity(Guid id, [FromBody] LegalEntityInput input, CancellationToken cancellationToken) =>
         await _directory.UpdateEntityAsync(id, input, cancellationToken);
 
+    /// <summary>Only an entity no document uses; 409 in-use otherwise.</summary>
+    [HttpDelete("entities/{id:guid}")]
+    public async Task<IActionResult> DeleteEntity(Guid id, CancellationToken cancellationToken)
+    {
+        await _directory.DeleteEntityAsync(id, cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("currencies")]
     public async Task<ActionResult<List<CurrencyDto>>> Currencies(CancellationToken cancellationToken) =>
         await _directory.GetCurrenciesAsync(cancellationToken);
