@@ -933,7 +933,13 @@ export interface TagRef {
   name: string;
   color: TagColor;
 }
-export type TagColor = 'gray' | 'blue' | 'green' | 'amber' | 'red' | 'purple';
+/** Soft (tinted) colours first, then the strong (filled) ones. Same list as CollaborationService.TagColors. */
+export const TAG_COLORS = [
+  'gray', 'blue', 'cyan', 'teal', 'green', 'lime', 'amber', 'orange', 'red', 'pink', 'purple', 'brown',
+  'gray-strong', 'blue-strong', 'cyan-strong', 'teal-strong', 'green-strong', 'lime-strong',
+  'amber-strong', 'orange-strong', 'red-strong', 'pink-strong', 'purple-strong', 'brown-strong',
+] as const;
+export type TagColor = (typeof TAG_COLORS)[number];
 
 /** Value of one custom field. Text/Choice/Date(ISO)/Person(user id) = string; Number = number; Money = {amount,currency}; YesNo = boolean; MultiChoice = string[]. */
 export type CustomFieldValue = string | number | boolean | string[] | { amount: number; currency: string } | null;

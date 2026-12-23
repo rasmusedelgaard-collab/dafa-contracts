@@ -67,7 +67,13 @@ public static class AutoWatch
 /// <summary>Tags, watching, comments, in-app notifications, saved views, bulk actions (CONTRACT_V3 section 6).</summary>
 public class CollaborationService
 {
-    public static readonly string[] TagColors = { "gray", "blue", "green", "amber", "red", "purple" };
+    /// <summary>Soft (tinted) colours, then the strong (filled) ones. Same list as TAG_COLORS in the web app.</summary>
+    public static readonly string[] TagColors =
+    {
+        "gray", "blue", "cyan", "teal", "green", "lime", "amber", "orange", "red", "pink", "purple", "brown",
+        "gray-strong", "blue-strong", "cyan-strong", "teal-strong", "green-strong", "lime-strong",
+        "amber-strong", "orange-strong", "red-strong", "pink-strong", "purple-strong", "brown-strong",
+    };
 
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
@@ -151,7 +157,7 @@ public class CollaborationService
         var name = (input?.Name ?? "").Trim();
         if (name.Length < 1 || name.Length > 40) ContractValidator.Add(errors, "name", "Name is required (at most 40 characters).");
         var color = (input?.Color ?? "").Trim();
-        if (!TagColors.Contains(color)) ContractValidator.Add(errors, "color", "Use gray, blue, green, amber, red or purple.");
+        if (!TagColors.Contains(color)) ContractValidator.Add(errors, "color", "Choose one of the listed colours.");
         if (input?.Description is not null && input.Description.Length > 400) ContractValidator.Add(errors, "description", "At most 400 characters.");
         if (errors.Count > 0)
         {

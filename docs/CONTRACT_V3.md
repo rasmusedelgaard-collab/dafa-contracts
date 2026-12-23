@@ -403,7 +403,8 @@ Existing CRUD unchanged; `PUT` also accepts `isActive` (release 2 backend alread
 ### 9.3 Tags
 `GET admin/tags` → `Tag[]` (with `usageCount`, `description`); `POST`, `PUT admin/tags/{id}`
 (`TagInput`), `DELETE admin/tags/{id}` (204; removes the tag from contracts, audited). `name`
-1–40 unique (case-insensitive, 409 `duplicate`), `color` one of `TagColor`.
+1–40 unique (case-insensitive, 409 `duplicate`), `color` one of `TagColor` (24: twelve soft colours and the same
+twelve with `-strong`).
 
 ### 9.4 Currencies
 `GET admin/currencies` → `Currency[]`; `PUT admin/currencies` replaces the list. Codes 3 uppercase

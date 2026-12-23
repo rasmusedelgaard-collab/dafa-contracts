@@ -1,8 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi, useAppConfig } from '../../app/context';
 import type { Currency, LegalEntity, LegalEntityInput, LinkStatus, LinkTestResult, Tag, TagColor, TagInput } from '../../api/types';
+import { TAG_COLORS } from '../../api/types';
 import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, Select, SkeletonRows, Table, TextInput, useToast } from '../../components';
 import { plural } from '../../lib/format';
 import { formatDateTime } from '../../lib/dates';
@@ -209,14 +210,28 @@ export function CurrenciesAdmin() {
   );
 }
 
-const COLORS: { value: TagColor; label: string }[] = [
-  { value: 'gray', label: 'Gray' },
-  { value: 'blue', label: 'Blue' },
-  { value: 'green', label: 'Green' },
-  { value: 'amber', label: 'Amber' },
-  { value: 'red', label: 'Red' },
-  { value: 'purple', label: 'Purple' },
-];
+/** "blue" → "Blue", "blue-strong" → "Strong blue". */
+function colorLabel(c: TagColor): string {
+  const [name = '', strong] = c.split('-');
+  return strong ? `Strong ${name}` : name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function TagColorPicker({ value, onChange }: { value: TagColor; onChange: (c: TagColor) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="tag-colors">
+      <legend className="field__label">Colour</legend>
+      <div className="tag-colors__grid">
+        {TAG_COLORS.map((c) => (
+          <label key={c} className="tag-colors__option">
+            <input type="radio" className="sr-only" name={name} checked={value === c} onChange={() => onChange(c)} />
+            <span className={`tag tag--${c}`}>{colorLabel(c)}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function TagsAdmin() {
   const api = useApi();
@@ -307,7 +322,7 @@ export function TagsAdmin() {
             <Field label="Name" error={error}>
               {(p) => <TextInput {...p} maxLength={40} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />}
             </Field>
-            <Field label="Colour">{(p) => <Select {...p} value={d.color} options={COLORS} onChange={(e) => setD({ ...d, color: e.target.value as TagColor })} />}</Field>
+            <TagColorPicker value={d.color} onChange={(color) => setD({ ...d, color })} />
             <Field label="Description" optional>
               {(p) => <TextInput {...p} value={d.description ?? ''} onChange={(e) => setD({ ...d, description: e.target.value || null })} />}
             </Field>
