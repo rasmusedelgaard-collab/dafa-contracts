@@ -1,0 +1,49 @@
+/* Manage > Data control (December 2026). */
+.dc-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+/* What the value should have been, under the value. */
+.dc-cell__note {
+  font-size: 12px;
+  font-weight: 600;
+}
+.dc-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px 16px;
+}
+.dc-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.dc-compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.dc-compare th,
+.dc-compare td {
+  padding: 8px 12px 8px 0;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--hairline);
+}
+.dc-compare thead th {
+  border-top: 0;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.dc-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

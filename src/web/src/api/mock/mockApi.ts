@@ -61,6 +61,7 @@ import { createSeed, TYP, typeId } from './seed';
 import { addVersion, documentSets, normalize, toDocument, validAsAt, type AddVersionInput } from './documents';
 import { createR3, type MockCtx } from './r3';
 import { addLaterChanges, applyReasons, checkDraft, checkStandard, listStandardRules, saveStandardRule, standardRulesOf } from './standard';
+import { dataControl, dataControlCsv } from './dataControl';
 import { createR4 } from './r4';
 import { createR5 } from './r5';
 import { fillTemplate, templateValues } from './templateFields';
@@ -2062,6 +2063,18 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       }),
 
     admin: {
+      getDataControl: (query = {}) =>
+        run(() => {
+          const u = admin();
+          return dataControl(db, visible(u).map((c) => ({ record: c, row: toRow(c, u) })), query, u.id, today()).page;
+        }),
+      exportDataControl: (query = {}) =>
+        run(() => {
+          const u = admin();
+          const { rows, page } = dataControl(db, visible(u).map((c) => ({ record: c, row: toRow(c, u) })), query, u.id, today());
+          audit('RegisterExported', null, `Exported ${rows.length} documents from Data control to CSV`);
+          return { blob: dataControlCsv(rows, page.fields), fileName: `dafa-data-control-${today()}.csv` };
+        }),
       getStandardRules: () => run(() => (admin(), listStandardRules(db))),
       createStandardRule: (input) =>
         run(() => {

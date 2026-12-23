@@ -318,6 +318,7 @@ public sealed class Actor
         Imports = new ImportService(Db, user, clock, audit, new TabularFileReader(), Dispatcher);
         PaymentTerms = new PaymentTermService(Db, audit, user, clock);
         StandardRules = new StandardRuleService(Db, audit, user, clock);
+        DataControl = new DataControlService(Db, user, Access, clock, audit);
         ApproverRoles = new ApproverRoleService(Db, audit);
         Sync = new SyncService(Db, clock, audit, new DemoSyncSourceReader(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()), Imports, Dispatcher);
         Settings = new SettingsService(Db, clock, audit);
@@ -396,6 +397,7 @@ public sealed class Actor
     public ImportService Imports { get; }
     public PaymentTermService PaymentTerms { get; }
     public StandardRuleService StandardRules { get; }
+    public DataControlService DataControl { get; }
     public ApproverRoleService ApproverRoles { get; }
     public SyncService Sync { get; }
     public SettingsService Settings { get; }

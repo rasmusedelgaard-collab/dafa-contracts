@@ -147,11 +147,22 @@ function pick(db: Db, d: Checked): StandardRuleRec[] {
   return [...best.values()];
 }
 
+function allValues(db: Db, d: Checked): Record<string, Value | null> {
+  const values = valuesOf(db, d);
+  for (const def of d.typeId ? fieldsForType(db.customFields, d.typeId, d.departmentId) : []) values[`cf.${def.key}`] = customValue(d.customFields?.[def.key]);
+  return values;
+}
+
+/** The compared values as shown: '' = empty, null = the field does not apply. */
+export function shownValues(db: Db, c: ContractRec, keys: string[]): Record<string, string | null> {
+  const values = allValues(db, { ...c, openEnded: c.endDate === null });
+  return Object.fromEntries(keys.map((k) => [k, values[k] ? (values[k].display?.trim() ?? '') : null]));
+}
+
 export function checkStandard(db: Db, d: Checked): Deviation[] {
   if (!d.typeId) return [];
   const fields = standardFields(db.customFields.filter((f) => f.isActive));
-  const values = valuesOf(db, d);
-  for (const def of fieldsForType(db.customFields, d.typeId, d.departmentId)) values[`cf.${def.key}`] = customValue(d.customFields?.[def.key]);
+  const values = allValues(db, d);
   return pick(db, d)
     .flatMap((rule) => {
       const field = fields.find((f) => f.key === rule.field);

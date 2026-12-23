@@ -268,32 +268,71 @@ public static class StandardCheck
     private static Value CustomValue(string? text, double? number, bool? yesNo) => new(
         yesNo is not null ? (yesNo.Value ? "Yes" : "No") : number is not null ? Num(number) : text, number, yesNo);
 
-    /// <param name="custom">The custom field values by definition id; a missing one is empty.</param>
+    /// <summary>
+    /// The rules and the reference rows they need, loaded once, so that a whole list of documents can
+    /// be compared without a query per document.
+    /// </summary>
+    public sealed class RuleSet
+    {
+        private readonly Dictionary<Guid, ContractSide> _sides;
+        private readonly List<PaymentTerm> _terms;
+
+        private RuleSet(List<StandardRule> rules, Dictionary<Guid, ContractSide> sides, List<CustomFieldDefinition> definitions, List<PaymentTerm> terms)
+        {
+            Rules = rules;
+            _sides = sides;
+            Definitions = definitions;
+            _terms = terms;
+        }
+
+        /// <summary>The active rules.</summary>
+        public IReadOnlyList<StandardRule> Rules { get; }
+        /// <summary>The active custom fields.</summary>
+        public IReadOnlyList<CustomFieldDefinition> Definitions { get; }
+
+        public static async Task<RuleSet> LoadAsync(IAppDbContext db, CancellationToken cancellationToken = default) => new(
+            await db.StandardRules.AsNoTracking().Where(r => r.IsActive).ToListAsync(cancellationToken),
+            await db.ContractTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Side, cancellationToken),
+            await db.CustomFieldDefinitions.AsNoTracking().Where(d => d.IsActive).ToListAsync(cancellationToken),
+            await db.PaymentTerms.AsNoTracking().ToListAsync(cancellationToken));
+
+        /// <summary>The comparable values by field; null = the field does not apply to the document.</summary>
+        /// <param name="custom">The custom field values by definition id; a missing one is empty.</param>
+        public Dictionary<string, Value?> Values(ContractInput document, IReadOnlyDictionary<Guid, Value> custom)
+        {
+            var values = ValuesOf(document, _terms);
+            if (document.TypeId is null) return values;
+            foreach (var definition in Definitions.Where(d => ReferenceData.Applies(d, document.TypeId.Value, document.DepartmentId)))
+            {
+                values[StandardFields.CustomPrefix + definition.Key] = custom.TryGetValue(definition.Id, out var given) ? given : new Value(null);
+            }
+            return values;
+        }
+
+        public List<Deviation> Compare(ContractInput document, IReadOnlyDictionary<string, Value?> values)
+        {
+            // Which rules apply is decided by the document type, so without one there is nothing to check yet.
+            if (document.TypeId is null) return new List<Deviation>();
+            var typeId = document.TypeId.Value;
+            ContractSide? side = _sides.TryGetValue(typeId, out var known) ? known : null;
+            var result = new List<Deviation>();
+            foreach (var rule in Pick(Rules, typeId, side, document.EntityId, document.DepartmentId))
+            {
+                var field = StandardFields.Find(rule.Field, Definitions);
+                if (field is not null && values.TryGetValue(rule.Field, out var value) && value is not null)
+                {
+                    result.Add(Evaluate(rule, field, value));
+                }
+            }
+            return Sort(result);
+        }
+    }
+
     private static async Task<List<Deviation>> RunAsync(IAppDbContext db, ContractInput document, IReadOnlyDictionary<Guid, Value> custom, CancellationToken cancellationToken)
     {
-        // Which rules apply is decided by the document type, so without one there is nothing to check yet.
         if (document.TypeId is null) return new List<Deviation>();
-        var typeId = document.TypeId.Value;
-        var all = await db.StandardRules.AsNoTracking().Where(r => r.IsActive).ToListAsync(cancellationToken);
-        if (all.Count == 0) return new List<Deviation>();
-        var side = await db.ContractTypes.AsNoTracking().Where(t => t.Id == typeId).Select(t => (ContractSide?)t.Side).FirstOrDefaultAsync(cancellationToken);
-        var definitions = await db.CustomFieldDefinitions.AsNoTracking().Where(d => d.IsActive).ToListAsync(cancellationToken);
-        var terms = await db.PaymentTerms.AsNoTracking().ToListAsync(cancellationToken);
-        var values = ValuesOf(document, terms);
-        foreach (var definition in definitions.Where(d => ReferenceData.Applies(d, typeId, document.DepartmentId)))
-        {
-            values[StandardFields.CustomPrefix + definition.Key] = custom.TryGetValue(definition.Id, out var given) ? given : new Value(null);
-        }
-        var result = new List<Deviation>();
-        foreach (var rule in Pick(all, typeId, side, document.EntityId, document.DepartmentId))
-        {
-            var field = StandardFields.Find(rule.Field, definitions);
-            if (field is not null && values.TryGetValue(rule.Field, out var value) && value is not null)
-            {
-                result.Add(Evaluate(rule, field, value));
-            }
-        }
-        return Sort(result);
+        var rules = await RuleSet.LoadAsync(db, cancellationToken);
+        return rules.Compare(document, rules.Values(document, custom));
     }
 
     /// <summary>A form that is being filled in (nothing is stored).</summary>
@@ -316,15 +355,9 @@ public static class StandardCheck
         return await RunAsync(db, input, custom, cancellationToken);
     }
 
-    /// <summary>A stored document. Custom field changes that are not saved yet are included.</summary>
-    public static async Task<List<Deviation>> CheckAsync(IAppDbContext db, Contract contract, CancellationToken cancellationToken = default)
+    /// <summary>The compared fields of a stored document.</summary>
+    public static ContractInput InputOf(Contract contract)
     {
-        var id = contract.Id;
-        // Loads the stored rows into the context; Local then leaves out removed rows and has added ones.
-        await db.CustomFieldValues.Where(v => v.ContractId == id).LoadAsync(cancellationToken);
-        var custom = db.CustomFieldValues.Local.Where(v => v.ContractId == id)
-            .GroupBy(v => v.FieldId)
-            .ToDictionary(g => g.Key, g => CustomValue(g.First().TextValue, g.First().NumberValue, g.First().BoolValue));
         var input = ContractValidator.ToInput(contract);
         input.OpenEnded = contract.EndDate is null;
         input.PaymentTerms = contract.PaymentTerms;
@@ -332,7 +365,22 @@ public static class StandardCheck
         input.GoverningLaw = contract.GoverningLaw;
         input.LiabilityCap = contract.LiabilityCap;
         input.LiabilityCapMonths = contract.LiabilityCapMonths;
-        return await RunAsync(db, input, custom, cancellationToken);
+        return input;
+    }
+
+    /// <summary>The comparable values of a document's stored custom fields, by definition id.</summary>
+    public static Dictionary<Guid, Value> CustomValuesOf(IEnumerable<CustomFieldValue> stored) => stored
+        .GroupBy(v => v.FieldId)
+        .ToDictionary(g => g.Key, g => CustomValue(g.First().TextValue, g.First().NumberValue, g.First().BoolValue));
+
+    /// <summary>A stored document. Custom field changes that are not saved yet are included.</summary>
+    public static async Task<List<Deviation>> CheckAsync(IAppDbContext db, Contract contract, CancellationToken cancellationToken = default)
+    {
+        var id = contract.Id;
+        // Loads the stored rows into the context; Local then leaves out removed rows and has added ones.
+        await db.CustomFieldValues.Where(v => v.ContractId == id).LoadAsync(cancellationToken);
+        var custom = CustomValuesOf(db.CustomFieldValues.Local.Where(v => v.ContractId == id));
+        return await RunAsync(db, InputOf(contract), custom, cancellationToken);
     }
 
     // ---------- reasons ----------

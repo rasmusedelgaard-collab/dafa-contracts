@@ -82,6 +82,11 @@ export function UserSwitcher({ onClose }: { onClose: () => void }) {
               Overview
             </Link>
           ) : null}
+          {perms.canControlData ? (
+            <Link to="/data-control" className="btn btn--secondary btn--md" onClick={onClose}>
+              Data control
+            </Link>
+          ) : null}
           {perms.canSeeSettings ? (
             <Link to="/settings" className="btn btn--secondary btn--md" onClick={onClose}>
               Settings

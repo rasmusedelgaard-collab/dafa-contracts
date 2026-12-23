@@ -357,6 +357,8 @@ export function createHttpApi(): Api {
       updateTag: (id: Id, input: unknown) => put(`admin/tags/${id}`, input),
       deleteTag: (id: Id) => del(`admin/tags/${id}`),
 
+      getDataControl: (query?: object) => get(`admin/data-control${qs(query)}`),
+      exportDataControl: (query?: object) => download(`admin/data-control/export${qs(query)}`, 'dafa-data-control.csv'),
       getStandardRules: () => get('admin/standard-rules'),
       createStandardRule: (input: unknown) => post('admin/standard-rules', input),
       updateStandardRule: (id: Id, input: unknown) => put(`admin/standard-rules/${id}`, input),

@@ -29,6 +29,7 @@ const CounterpartyPage = lazyPage(() => import('./pages/search/People').then((m)
 const CustomerByErp = lazyPage(() => import('./pages/search/CustomerByErp').then((m) => m.CustomerByErp));
 const Preferences = lazyPage(() => import('./pages/Preferences').then((m) => m.Preferences));
 const TeamCoverPage = lazyPage(() => import('./pages/TeamCoverPage').then((m) => m.TeamCoverPage));
+const DataControl = lazyPage(() => import('./pages/DataControl').then((m) => m.DataControl));
 const Settings = lazyPage(() => import('./pages/settings/Settings').then((m) => m.Settings));
 
 function Splash() {
@@ -360,6 +361,7 @@ export function App() {
               <Route path="/customers/by-erp/:erpId" element={<CustomerByErp />} />
               <Route path="/preferences" element={<Preferences />} />
               <Route path="/team-cover" element={<TeamCoverPage />} />
+              <Route path="/data-control" element={<DataControl />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/:section" element={<Settings />} />
               <Route path="*" element={<NotFound />} />
