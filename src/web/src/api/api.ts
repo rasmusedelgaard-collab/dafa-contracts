@@ -12,6 +12,9 @@ import type {
   ContractInput,
   ContractListItem,
   ContractQuery,
+  ContractTypeMoveInput,
+  ContractTypeMoveResult,
+  ContractTypeUsage,
   DevConfig,
   DevUser,
   DocumentKind,
@@ -422,6 +425,9 @@ export interface Api {
     /** Release 3: `isActive` in the body deactivates instead of deleting. */
     updateDepartmentV3(id: Id, input: NameInputV3): Promise<NamedRefV3>;
     updateContractTypeV3(id: Id, input: NameInputV3): Promise<NamedRefV3>;
+    getContractTypeUsage(id: Id): Promise<ContractTypeUsage>;
+    /** Moves every document of the type to another type and, when asked, deletes the emptied type. */
+    moveContractType(id: Id, input: ContractTypeMoveInput): Promise<ContractTypeMoveResult>;
 
     getCounterparties(query?: CounterpartyQuery): Promise<Paged<Counterparty>>;
     createCounterparty(input: CounterpartyInput): Promise<Counterparty>;

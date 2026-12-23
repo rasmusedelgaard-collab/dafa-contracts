@@ -3,9 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { qk, useApi } from '../../app/context';
 import type { ContractSide, DepartmentAdmin, DepartmentInputV4, NamedRef, NamedRefV3, NameInput } from '../../api/types';
 import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, Segmented, Select, SkeletonRows, TextInput, useToast } from '../../components';
+import { plural } from '../../lib/format';
 import { validateName } from '../../lib/settingsForms';
 import { CATEGORY_NAME, SIDE_HINT, SIDE_LABEL, SIDE_OPTIONS, SIDE_TONE, SIDES, sideOf } from '../../lib/sides';
 import { ConfirmDelete, SectionHead } from './common';
+import { MoveDocumentsDialog } from './MoveDocumentsDialog';
 
 interface NamedListProps {
   resource: string;
@@ -99,6 +101,7 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
   const toast = useToast();
   const [editing, setEditing] = useState<NamedRef | 'new' | null>(null);
   const [deleting, setDeleting] = useState<NamedRef | null>(null);
+  const [moving, setMoving] = useState<NamedRefV3 | null>(null);
   const items = useQuery({ queryKey: qk.admin(resource), queryFn: list });
   // Contract types: shown by category (Suppliers, Customers, Others), with a filter.
   const [category, setCategory] = useState<ContractSide | 'All'>('All');
@@ -169,14 +172,20 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
         ) : (
           <ul aria-label={title}>
             {rows.map((item, i) => (
-              <li key={item.id} className="list-row" style={i === 0 ? { borderTop: 0 } : undefined}>
+              <li key={item.id} className={`list-row${withSide ? ' list-row--type' : ''}`} style={i === 0 ? { borderTop: 0 } : undefined}>
                 <span className="kv__v spacer">
                   {item.name} {(item as { isActive?: boolean }).isActive === false ? <Pill tone="gray" small>Inactive</Pill> : null}
                 </span>
+                {withSide && (item as NamedRefV3).documentCount !== undefined ? <span className="caption">{plural((item as NamedRefV3).documentCount ?? 0, 'document')}</span> : null}
                 {withSide ? (
                   <Pill tone={SIDE_TONE[sideOf(item as NamedRefV3)]} small>
                     {SIDE_LABEL[sideOf(item as NamedRefV3)]}
                   </Pill>
+                ) : null}
+                {withSide && (item as NamedRefV3).documentCount ? (
+                  <Button variant="ghost" size="sm" onClick={() => setMoving(item as NamedRefV3)} aria-label={`Move documents from ${item.name}`}>
+                    Move documents
+                  </Button>
                 ) : null}
                 {setActive ? (
                   <Button variant="ghost" size="sm" loading={activate.isPending && activate.variables?.id === item.id} onClick={() => activate.mutate(item)}>
@@ -196,12 +205,17 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
       {deleting ? (
         <ConfirmDelete
           title={`Delete ${deleting.name}?`}
-          text={`${capital}s that are used by contracts cannot be deleted. This cannot be undone.`}
+          text={
+            withSide
+              ? 'A type that is used by documents cannot be deleted: move them first. The type’s own approval, retention, field and reminder rules are deleted with it. This cannot be undone.'
+              : `${capital}s that are used by contracts cannot be deleted. This cannot be undone.`
+          }
           pending={del.isPending}
           onConfirm={() => del.mutate(deleting)}
           onClose={() => setDeleting(null)}
         />
       ) : null}
+      {moving ? <MoveDocumentsDialog source={moving} types={(items.data ?? []) as NamedRefV3[]} onClose={() => setMoving(null)} /> : null}
     </>
   );
 }

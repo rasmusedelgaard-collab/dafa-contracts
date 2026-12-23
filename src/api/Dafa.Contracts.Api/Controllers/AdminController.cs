@@ -121,6 +121,20 @@ public class AdminController : ApiControllerBase
         return await _admin.UpdateContractTypeAsync(id, input, cancellationToken);
     }
 
+    /// <summary>December 2026: what is tied to a type, shown before its documents are moved.</summary>
+    [HttpGet("contract-types/{id:guid}/usage")]
+    public async Task<ActionResult<ContractTypeUsageDto>> GetContractTypeUsage(Guid id, CancellationToken cancellationToken)
+    {
+        return await _admin.GetContractTypeUsageAsync(id, cancellationToken);
+    }
+
+    /// <summary>December 2026: moves every document of a type to another type and, when asked, deletes the emptied type.</summary>
+    [HttpPost("contract-types/{id:guid}/move")]
+    public async Task<ActionResult<ContractTypeMoveResultDto>> MoveContractType(Guid id, [FromBody] ContractTypeMoveInput input, CancellationToken cancellationToken)
+    {
+        return await _admin.MoveContractTypeAsync(id, input, cancellationToken);
+    }
+
     [HttpDelete("contract-types/{id:guid}")]
     public async Task<IActionResult> DeleteContractType(Guid id, CancellationToken cancellationToken)
     {

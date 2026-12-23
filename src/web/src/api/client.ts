@@ -308,6 +308,8 @@ export function createHttpApi(): Api {
 
       updateDepartmentV3: departments.update,
       updateContractTypeV3: types.update,
+      getContractTypeUsage: (id: Id) => get(`admin/contract-types/${id}/usage`),
+      moveContractType: (id: Id, input: unknown) => post(`admin/contract-types/${id}/move`, input),
 
       getCounterparties: (query?: object) => get(`admin/counterparties${qs(query)}`),
       createCounterparty: (input: unknown) => post('admin/counterparties', input),

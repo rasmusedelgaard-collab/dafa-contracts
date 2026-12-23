@@ -347,3 +347,9 @@
 - BE: made inactive, still on the documents that have them, with their rules: Supplier - indirect and services, Lease and property, Finance and insurance, R&D and partnership, Customer - sales terms / price and tender / quality and SLA / consignment and VMI, Other. New types split from one of these (Services, Equipment lease, Property lease, Loan, Insurance) start with a copy of its approval, retention, field and reminder rules, and join the custom fields and templates limited to it. Types an administrator added or renamed are left alone.
 - BE+FE: an inactive type cannot be chosen for a new document, a type change or a new import row; a document that has it can still be saved. Filters show it as "(inactive)".
 - Owner decision: Property lease and Insurance are in category Supplier, so they keep counting as spend on the Overview. Loan, bank & guarantee is in category Other (neither spend nor revenue); the old Finance and insurance type was in category Supplier.
+
+## Move documents to another type (2026-12-23)
+- Owner request: a button in Settings > Document types that moves every document of a type to another, so an unused type can be deleted. Administrators only.
+- BE: `GET admin/contract-types/{id}/usage`, `POST admin/contract-types/{id}/move { targetId, deleteAfter }`; the type list returns `documentCount`. All statuses move except InApproval, which blocks the delete. One audit event per document (`contract.type-moved`) and one for the move. No schema change.
+- Templates and custom fields limited to the old type are extended to the target, so stored values stay visible. The old type's own approval, retention, field and reminder rules do not follow; they are deleted with the type. Saved views that filter on a deleted type filter on the target.
+- `DELETE admin/contract-types/{id}` also cleans up those rules now, and refuses when a template or custom field is for this type alone (an empty scope would mean every type).

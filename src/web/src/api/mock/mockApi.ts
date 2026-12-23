@@ -2174,7 +2174,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       createDepartment: (input) => run(() => (admin(), departmentsCrud.create(input.name))),
       deleteDepartment: (id) => run(() => (admin(), departmentsCrud.remove(id))),
 
-      getContractTypes: () => run(() => (admin(), typesCrud.list())),
+      getContractTypes: () => run(() => (admin(), typesCrud.list().map((t) => ({ ...t, documentCount: db.contracts.filter((c) => c.typeId === t.id).length })))),
       // December 2026: a contract type has a side (Buy when not sent on create; kept when not sent on update).
       createContractType: (input) =>
         run(() => {

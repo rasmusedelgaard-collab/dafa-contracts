@@ -1,6 +1,7 @@
 // Release 3 endpoints of the mock API (docs/CONTRACT_V3.md). Every read that returns contract
 // data goes through the same access filter as the rest of the mock (`ctx.sees`).
 import type { Api } from '../api';
+import type { ContractTypeMoveResult, ContractTypeUsage } from '../types';
 import {
   DATA_QUALITY_FIELDS,
   OPTIONAL_STANDARD_FIELDS,
@@ -1209,9 +1210,62 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       return { ...item };
     });
 
+  // Release 4 keeps the types of a template beside it (r4.ts).
+  const templateMeta = () => db.r4?.templateMeta ?? {};
+  const templateTypes = (t: Db['templates'][number]) => templateMeta()[t.id]?.typeIds ?? (t.typeId ? [t.typeId] : []);
+
   const admin: R3Admin = {
     updateDepartmentV3: namedV3(db.departments, 'department', () => false),
     updateContractTypeV3: namedV3(db.contractTypes, 'contract type', () => false),
+    getContractTypeUsage: (id) =>
+      run((): ContractTypeUsage => {
+        ctx.admin();
+        if (!byId(db.contractTypes, id)) throw notFound('The document type');
+        const docs = db.contracts.filter((c) => c.typeId === id);
+        return {
+          documents: docs.length,
+          inApproval: docs.filter((c) => c.status === 'InApproval').length,
+          templates: db.templates.filter((t) => templateTypes(t).includes(id)).map((t) => t.name),
+          customFields: db.customFields.filter((d) => d.contractTypeIds.includes(id)).map((d) => d.label),
+          approvalRules: db.approvalRules.filter((r) => r.typeId === id).map((r) => r.name),
+          hasRetentionRule: db.retentionRules.some((r) => r.typeId === id),
+          hasFieldRules: db.fieldRules.types.some((r) => r.typeId === id),
+          hasReminderSchedule: db.notificationSettings.reminderSchedules.some((r) => r.typeId === id),
+        };
+      }),
+    moveContractType: (id, input) =>
+      run((): ContractTypeMoveResult => {
+        const u = ctx.admin();
+        const source = byId(db.contractTypes, id);
+        const target = byId(db.contractTypes, input.targetId);
+        if (!source) throw notFound('The document type');
+        if (!target || target.id === id || target.isActive === false) throw invalid('Choose an active document type to move to.', { targetId: ['Required'] });
+        const docs = db.contracts.filter((c) => c.typeId === id);
+        const movable = docs.filter((c) => c.status !== 'InApproval');
+        for (const c of movable) {
+          c.typeId = target.id;
+          ctx.audit('contract.type-moved', c.id, `Document type changed from ${source.name} to ${target.name}`, u.id);
+        }
+        const inApproval = docs.length - movable.length;
+        const deleted = input.deleteAfter && inApproval === 0;
+        const scope = (ids: Id[]) => (ids.includes(id) ? [...new Set([...ids, target.id])].filter((x) => !deleted || x !== id) : ids);
+        for (const d of db.customFields) d.contractTypeIds = scope(d.contractTypeIds);
+        for (const t of db.templates) {
+          const meta = templateMeta()[t.id];
+          if (meta) meta.typeIds = scope(meta.typeIds);
+          if (deleted && t.typeId === id) t.typeId = target.id;
+        }
+        if (deleted) {
+          const drop = <T,>(list: T[], gone: (x: T) => boolean) => list.splice(0, list.length, ...list.filter((x) => !gone(x)));
+          drop(db.approvalRules, (r) => r.typeId === id);
+          drop(db.retentionRules, (r) => r.typeId === id);
+          drop(db.fieldRules.types, (r) => r.typeId === id);
+          drop(db.notificationSettings.reminderSchedules, (r) => r.typeId === id);
+          drop(db.contractTypes, (t) => t.id === id);
+        }
+        ctx.audit('SettingsChanged', null, `Moved ${movable.length} documents from ${source.name} to ${target.name}${deleted ? ` and deleted ${source.name}` : ''}`, u.id);
+        return { moved: movable.length, inApproval, deleted };
+      }),
 
     getCounterparties: (query = {}) =>
       run((): Paged<Counterparty> => {
