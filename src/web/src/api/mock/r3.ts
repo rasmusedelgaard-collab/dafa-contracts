@@ -353,41 +353,6 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     }
   }
 
-  function applyUser(data: Record<string, unknown>, matchId: Id | null): void {
-    const d = data as { email: string; name: string; title: string | null; roles: Role[] | null; departmentIds: Id[] | null; managedEntityIds: Id[] | null; isGroupManagement: boolean | null; isActive: boolean | null };
-    if (matchId) {
-      const u = byId(db.users, matchId);
-      if (!u) return;
-      const entra = u.source === 'Entra';
-      if (!entra) {
-        u.name = d.name || u.name;
-        if (d.title !== null) u.title = d.title;
-        if (d.isActive !== null) u.isActive = d.isActive;
-      }
-      if (d.roles) u.roles = d.roles;
-      if (d.departmentIds) u.departmentIds = d.departmentIds;
-      if (d.managedEntityIds) u.managedEntityIds = d.managedEntityIds;
-      if (d.isGroupManagement !== null) u.isGroupManagement = d.isGroupManagement;
-      return;
-    }
-    const parts = d.name.split(' ');
-    db.users.push({
-      id: newId(),
-      name: d.name,
-      email: d.email,
-      initials: `${parts[0]?.[0] ?? ''}${parts[parts.length - 1]?.[0] ?? ''}`.toUpperCase(),
-      title: d.title ?? '',
-      roles: d.roles ?? ['Reader'],
-      departmentIds: d.departmentIds ?? [],
-      managedEntityIds: d.managedEntityIds ?? [],
-      isGroupManagement: d.isGroupManagement ?? false,
-      isActive: d.isActive ?? true,
-      source: 'Import',
-      externalId: null,
-      lastSignInAt: null,
-    });
-  }
-
   function applyContract(data: Record<string, unknown>, matchId: Id | null, options: ImportOptions, fileName: string, actor: UserRec): void {
     const d = data as Record<string, unknown> & { createCounterparty: boolean; counterpartyName: string; supplierId: Id | null };
     let supplierId = d.supplierId;
@@ -478,7 +443,6 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         continue;
       }
       if (kind === 'counterparties') applyCounterparty(p.data, a === 'Update' ? p.matchId : null, source === 'Sync' ? 'PowerBi' : 'Import');
-      else if (kind === 'users') applyUser(p.data, a === 'Update' ? p.matchId : null);
       else if (kind === 'payment-terms') applyPaymentTerm(p.data, a === 'Update' ? p.matchId : null);
       else applyContract(p.data, a === 'Update' ? p.matchId : null, options, fileName, actor);
       if (a === 'Create') result.created += 1;
@@ -504,11 +468,8 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   }
 
   // ----- sync -----
-  /** Rows a sync source "returns" in the mock: the counterparty master plus one new vendor, or the users. */
+  /** Rows a sync source "returns" in the mock: the counterparty master plus one new vendor. */
   function simulatedRows(src: SyncSourceInput): { columns: string[]; rows: string[][] } {
-    if (src.target === 'users') {
-      return { columns: ['Mail', 'DisplayName', 'JobTitle', 'Department'], rows: db.users.map((u) => [u.email, u.name, u.title, ctx.nameOf(db.departments, u.departmentIds[0])]) };
-    }
     if (src.target === 'contracts') {
       return { columns: ['ContractNo', 'Title', 'Vendor', 'Type', 'Company', 'Department', 'Owner', 'Start', 'End', 'NoticeDays', 'AnnualValue', 'Currency'], rows: [] };
     }
@@ -520,7 +481,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   function checkSyncInput(input: SyncSourceInput): void {
     const errors: Record<string, string[]> = {};
     if (!input.name?.trim()) errors.name = ['Required'];
-    if (!['counterparties', 'users', 'contracts', 'payment-terms'].includes(input.target)) errors.target = ['Required'];
+    if (!['counterparties', 'contracts', 'payment-terms'].includes(input.target)) errors.target = ['Required'];
     if (input.kind === 'PowerBi') {
       const p = input.powerBi;
       if (!p?.workspaceId?.trim()) errors['powerBi.workspaceId'] = ['Required'];
@@ -1793,7 +1754,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   };
 
   function checkKind(kind: ImportKind): void {
-    if (!['counterparties', 'users', 'contracts', 'payment-terms'].includes(kind)) throw notFound('Import');
+    if (!['counterparties', 'contracts', 'payment-terms'].includes(kind)) throw notFound('Import');
   }
 
   function checkUserInput(input: Parameters<Api['admin']['createUser']>[0]): void {

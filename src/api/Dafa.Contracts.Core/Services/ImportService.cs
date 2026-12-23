@@ -49,13 +49,18 @@ public class ImportService
 
     // ---------- kinds and fields ----------
 
+    /// <summary>
+    /// Users come from Microsoft Entra only (sign-in and the DirectorySync job). ImportKind.Users
+    /// remains so that old runs, upload sessions and sync sources can still be read; none can run.
+    /// </summary>
+    public const string UsersNotImported = "Users come from Microsoft Entra and cannot be imported or synced from another source.";
+
     public static ImportKind ParseKind(string? kind) => (kind ?? "").Trim() switch
     {
         "counterparties" => ImportKind.Counterparties,
-        "users" => ImportKind.Users,
         "contracts" => ImportKind.Contracts,
         "payment-terms" => ImportKind.PaymentTerms,
-        _ => throw new NotFoundException("Unknown import kind. Use counterparties, users, contracts or payment-terms.")
+        _ => throw new NotFoundException("Unknown import kind. Use counterparties, contracts or payment-terms.")
     };
 
     public static string KindName(ImportKind kind) => kind switch
@@ -75,6 +80,8 @@ public class ImportService
     {
         switch (kind)
         {
+            case ImportKind.Users:
+                throw new InputValidationException("kind", UsersNotImported);
             case ImportKind.Counterparties:
                 return new List<ImportFieldDefDto>
                 {
@@ -87,18 +94,6 @@ public class ImportService
                     Field("kind", "Kind", false, "choice", false, "Supplier", "Default Supplier.", Enum.GetNames(typeof(CounterpartyKind)).ToList()),
                     Field("email", "E-mail", false, "email", false, "orders@example.com"),
                     Field("phone", "Phone", false, "text", false, "+46 40 123 45 67"),
-                    Field("isActive", "Active", false, "bool", false, "yes", "Default yes.")
-                };
-            case ImportKind.Users:
-                return new List<ImportFieldDefDto>
-                {
-                    Field("email", "E-mail", true, "email", true, "jane.doe@dafa.dk"),
-                    Field("name", "Name", true, "text", false, "Jane Doe"),
-                    Field("title", "Title", false, "text", false, "Purchasing manager"),
-                    Field("roles", "Roles", false, "role", false, "Reader;ContractOwner", "Separated by ';'. Default Reader.", new List<string> { "Reader", "ContractOwner", "Approver", "Admin" }),
-                    Field("departments", "Departments", false, "department", false, "Purchasing", "Names separated by ';'."),
-                    Field("managedEntities", "Managed entities", false, "entity", false, "DAFA A/S", "Names separated by ';'."),
-                    Field("groupManagement", "Group management", false, "bool", false, "no"),
                     Field("isActive", "Active", false, "bool", false, "yes", "Default yes.")
                 };
             case ImportKind.PaymentTerms:
@@ -447,9 +442,6 @@ public class ImportService
             case ImportKind.Counterparties:
                 await PlanCounterpartiesAsync(plan, rows, columns, mode, parser, cancellationToken);
                 break;
-            case ImportKind.Users:
-                await PlanUsersAsync(plan, rows, columns, mode, parser, cancellationToken);
-                break;
             case ImportKind.PaymentTerms:
                 await PlanPaymentTermsAsync(plan, rows, columns, mode, parser, cancellationToken);
                 break;
@@ -728,139 +720,6 @@ public class ImportService
                     if (isActive is not null) target.IsActive = isActive.Value;
                     target.UpdatedAt = now;
                     _audit.Record("import.payment-term-updated", "Payment term " + target.Name + " updated by import");
-                }
-            };
-            plan.Rows.Add(row);
-        }
-    }
-
-    // ---------- users ----------
-
-    private async Task PlanUsersAsync(Plan plan, List<SourceRow> rows, Dictionary<string, int> columns, ImportMode mode, ValueParser parser, CancellationToken cancellationToken)
-    {
-        var users = await _db.Users.AsNoTracking().ToListAsync(cancellationToken);
-        var departments = await _db.Departments.AsNoTracking().ToListAsync(cancellationToken);
-        var entities = await _db.LegalEntities.AsNoTracking().ToListAsync(cancellationToken);
-        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var source in rows)
-        {
-            var row = NewRow(source);
-            var reader = new RowReader(columns, source.Cells);
-            var email = reader.Get("email");
-            var name = reader.Get("name");
-            if (email is null || !email.Contains('@') || email.Length > 256) Error(row, "email", "Enter a valid e-mail address.");
-            var existing = email is null ? null : users.FirstOrDefault(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase));
-            if (name is null && existing is null) Error(row, "name", "Name is required.");
-            var title = reader.Get("title");
-            AppRole? roles = null;
-            var rolesText = reader.Get("roles");
-            if (rolesText is not null)
-            {
-                var value = AppRole.None;
-                foreach (var part in ValueParser.List(rolesText))
-                {
-                    var match = new[] { "Reader", "ContractOwner", "Approver", "Admin" }.FirstOrDefault(r => string.Equals(r, part, StringComparison.OrdinalIgnoreCase));
-                    if (match is null) Error(row, "roles", "Unknown role '" + part + "'.");
-                    else value |= Enum.Parse<AppRole>(match);
-                }
-                roles = value == AppRole.None ? AppRole.Reader : value;
-            }
-            List<Guid>? departmentIds = null;
-            var departmentsText = reader.Get("departments");
-            if (departmentsText is not null)
-            {
-                departmentIds = new List<Guid>();
-                foreach (var part in ValueParser.List(departmentsText))
-                {
-                    var department = departments.FirstOrDefault(d => string.Equals(d.Name, part, StringComparison.OrdinalIgnoreCase));
-                    if (department is null) Error(row, "departments", "Unknown department '" + part + "'.");
-                    else departmentIds.Add(department.Id);
-                }
-            }
-            List<Guid>? entityIds = null;
-            var entitiesText = reader.Get("managedEntities");
-            if (entitiesText is not null)
-            {
-                entityIds = new List<Guid>();
-                foreach (var part in ValueParser.List(entitiesText))
-                {
-                    var entity = entities.FirstOrDefault(e => string.Equals(e.Name, part, StringComparison.OrdinalIgnoreCase));
-                    if (entity is null) Error(row, "managedEntities", "Unknown legal entity '" + part + "'.");
-                    else entityIds.Add(entity.Id);
-                }
-            }
-            var groupManagement = parser.Bool(reader.Get("groupManagement"), row.Preview, "groupManagement");
-            var isActive = parser.Bool(reader.Get("isActive"), row.Preview, "isActive");
-            foreach (var field in new[] { "email", "name", "title", "roles", "departments", "managedEntities", "groupManagement", "isActive" })
-            {
-                var value = reader.Get(field);
-                if (value is not null) row.Preview.Values[field] = value;
-            }
-            var proceed = Decide(row, mode, existing is null ? null : existing.Name + " <" + existing.Email + ">", seen, email);
-            var synced = existing is not null && !string.IsNullOrEmpty(existing.ExternalId);
-            if (proceed && synced && (name is not null || title is not null || isActive is not null))
-            {
-                row.Preview.Warnings.Add("Name, title and active come from Entra ID and are not updated.");
-            }
-            if (!proceed)
-            {
-                plan.Rows.Add(row);
-                continue;
-            }
-            var target = existing;
-            row.Apply = async cancellation =>
-            {
-                AppUser user;
-                if (target is null)
-                {
-                    user = new AppUser
-                    {
-                        Id = Guid.NewGuid(),
-                        Name = name!,
-                        Email = email!,
-                        Initials = AdminDirectoryService.Initials(name!),
-                        JobTitle = title,
-                        Roles = roles ?? AppRole.Reader,
-                        IsGroupManagement = groupManagement ?? false,
-                        IsActive = isActive ?? true,
-                        Source = "Import"
-                    };
-                    _db.Users.Add(user);
-                    _audit.Record("import.user-created", "User " + user.Name + " imported");
-                }
-                else
-                {
-                    var targetId = target.Id;
-                    user = await _db.Users.FirstOrDefaultAsync(x => x.Id == targetId, cancellation)
-                        ?? throw new InvalidOperationException("The user was deleted meanwhile.");
-                    if (!synced)
-                    {
-                        if (name is not null) { user.Name = name; user.Initials = AdminDirectoryService.Initials(name); }
-                        if (title is not null) user.JobTitle = title;
-                        if (isActive is not null) user.IsActive = isActive.Value;
-                    }
-                    if (roles is not null) user.Roles = roles.Value;
-                    if (groupManagement is not null) user.IsGroupManagement = groupManagement.Value;
-                    _audit.Record("import.user-updated", "User " + user.Name + " updated by import");
-                }
-                var userId = user.Id;
-                if (departmentIds is not null)
-                {
-                    var current = await _db.UserDepartments.Where(d => d.UserId == userId).ToListAsync(cancellation);
-                    _db.UserDepartments.RemoveRange(current.Where(c => !departmentIds.Contains(c.DepartmentId)));
-                    foreach (var id in departmentIds.Distinct().Where(id => current.All(c => c.DepartmentId != id)))
-                    {
-                        _db.UserDepartments.Add(new UserDepartment { UserId = userId, DepartmentId = id });
-                    }
-                }
-                if (entityIds is not null)
-                {
-                    var current = await _db.UserEntityManagements.Where(m => m.UserId == userId).ToListAsync(cancellation);
-                    _db.UserEntityManagements.RemoveRange(current.Where(c => !entityIds.Contains(c.EntityId)));
-                    foreach (var id in entityIds.Distinct().Where(id => current.All(c => c.EntityId != id)))
-                    {
-                        _db.UserEntityManagements.Add(new UserEntityManagement { UserId = userId, EntityId = id });
-                    }
                 }
             };
             plan.Rows.Add(row);

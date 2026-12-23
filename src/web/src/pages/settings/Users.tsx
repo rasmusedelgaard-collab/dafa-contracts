@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { qk, useApi, useInvalidateContracts, useLookups, useMe } from '../../app/context';
 import type { AccessRule, AdminUser, AdminUserInput, ContractRole, ReassignInput, Role } from '../../api/types';
-import { Avatar, Button, ButtonLink, Card, ChipSelect, EmptyState, ErrorState, Field, Icon, Modal, Pill, Segmented, Select, SkeletonRows, Table, TextInput, useToast } from '../../components';
+import { Avatar, Button, Card, ChipSelect, EmptyState, ErrorState, Field, Icon, Modal, Pill, Segmented, Select, SkeletonRows, Table, TextInput, useToast } from '../../components';
 import { formatDateTime } from '../../lib/dates';
 import { plural } from '../../lib/format';
 import { SectionHead } from './common';
@@ -313,9 +313,6 @@ export function UsersAdmin() {
             <Button variant="secondary" icon="users" onClick={() => setReassign('open')}>
               Reassign documents
             </Button>
-            <ButtonLink variant="secondary" icon="upload" to="/settings/imports?kind=users">
-              Import
-            </ButtonLink>
             <Button icon="plus" onClick={() => setEditing('new')}>
               Add user
             </Button>

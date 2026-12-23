@@ -125,7 +125,6 @@ function SourceDialog({ item, onClose }: { item: SyncSource | null; onClose: () 
                 value={d.target}
                 options={[
                   { value: 'counterparties', label: 'Counterparties' },
-                  { value: 'users', label: 'Users' },
                   { value: 'contracts', label: 'Documents' },
                   { value: 'payment-terms', label: 'Payment terms' },
                 ]}
@@ -308,7 +307,7 @@ export function SyncSources() {
   });
   return (
     <>
-      <SectionHead title="Sync sources" text="Keep counterparties, users, contracts or payment terms in step with Power BI or a SQL database. Each source has its own column mapping and schedule." action={<Button icon="plus" onClick={() => setEditing('new')}>Add sync source</Button>} />
+      <SectionHead title="Sync sources" text="Keep counterparties, contracts or payment terms in step with Power BI or a SQL database. Each source has its own column mapping and schedule." action={<Button icon="plus" onClick={() => setEditing('new')}>Add sync source</Button>} />
       <Card clip>
         {q.isLoading ? (
           <SkeletonRows rows={3} />

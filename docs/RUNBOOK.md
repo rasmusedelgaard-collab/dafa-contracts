@@ -198,7 +198,8 @@ service checks every `Jobs:TickMinutes` (default 5) which jobs are due. `POST ad
 runs one now; `POST admin/jobs/run` still runs the release 2 set in one go.
 
 Sync sources (Settings > Imports and sync): admin-defined Power BI or SQL queries that feed the
-import pipeline. No secret is stored in the database or accepted by the API:
+import pipeline (counterparties, contracts, payment terms; users come from Microsoft Entra only, see
+section 4c). No secret is stored in the database or accepted by the API:
 
 - SQL: the source names a connection configured on the server:
   `Sync:Connections:<name>:Kind` = `Sql`, `Sync:Connections:<name>:ConnectionString` (or

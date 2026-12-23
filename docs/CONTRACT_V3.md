@@ -483,12 +483,15 @@ Holiday cover, approval rules, retention, templates, audit log, outbox: unchange
   sources move to the target (`supplierId` and `counterpartyName`), sources are deactivated.
   Target must be active and not among sources (400). Audited.
 
-## 11. Imports (Admin) — counterparties, users, contracts
+## 11. Imports (Admin) — counterparties, contracts, payment terms
+
+Users are not imported or synced from a file, Power BI or SQL: they come from Microsoft Entra only
+(sign-in and the `DirectorySync` job). The kind `users` answers 404; old runs stay in the history.
 
 Flow: fields → upload → (mapping in the UI) → preview → run → result/history.
 
-- `GET admin/imports/{kind}/fields` → `ImportFieldDef[]` (kind = `counterparties` | `users` |
-  `contracts`; contracts also list active custom fields as `cf.<key>`).
+- `GET admin/imports/{kind}/fields` → `ImportFieldDef[]` (kind = `counterparties` |
+  `contracts` | `payment-terms`; contracts also list active custom fields as `cf.<key>`).
 - `GET admin/imports/{kind}/template` → CSV with the header row (field labels) and one example row.
 - `POST admin/imports/{kind}/upload` multipart `file` → `ImportSession`. Accepts `.csv` (UTF-8,
   BOM allowed; separator auto-detected among `,` `;` tab; RFC 4180 quotes) and `.xlsx` (first
@@ -521,12 +524,6 @@ e-mail or exact name; counterparty by external id, VAT no., or name; multiple va
 **counterparties** — key order externalId, vatNo, name.
 `name*` (key), `externalId` (key), `vatNo` (key), `country`, `city`, `kind` (choice: CounterpartyKind,
 default Supplier), `email`, `phone`, `isActive` (bool, default true).
-
-**users** — key `email`.
-`email*`, `name*`, `title`, `roles` (`;`-separated Role names, default Reader), `departments`
-(names), `managedEntities` (names), `groupManagement` (bool), `isActive` (bool, default true).
-In Entra mode a Create row makes a pre-provisioned user (linked at first sign-in) and synced
-fields of existing users are not updated (warning).
 
 **contracts** — key `contractNo` (empty = new number generated; then never a duplicate).
 `contractNo`, `title*`, `counterparty*`, `type*`, `entity*`, `department*`, `owner*`, `delegate`,

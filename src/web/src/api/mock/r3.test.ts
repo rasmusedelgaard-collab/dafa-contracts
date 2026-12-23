@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../api';
-import type { ContractInput, CustomFieldDef, Id, ImportRunInput } from '../types';
+import type { ContractInput, CustomFieldDef, Id, ImportKind, ImportRunInput } from '../types';
 import { createMockApi, type MockApi } from './mockApi';
 import { importFields, parseBool, parseCsv, parseDate, parseNumber, planImport, suggestMapping, type ImportRefs } from './importer';
 import { matchesFilter, type RegisterRow } from './query';
@@ -265,6 +265,15 @@ describe('imports', () => {
     expect(api.db.suppliers.length).toBe(before + 1);
     expect(await status(api.admin.runImport(session.id, input))).toBe(409);
     expect(await status(as(USER.ras).admin.uploadImport('counterparties', new File([csv], 'v.csv')))).toBe(403);
+  });
+
+  it('users cannot be imported or synced: they come from Microsoft Entra only', async () => {
+    const api = as(USER.pet);
+    const users = 'users' as ImportKind;
+    expect(await status(api.admin.getImportFields(users))).toBe(404);
+    expect(await status(api.admin.uploadImport(users, new File(['Email,Name\na@b.dk,A\n'], 'u.csv')))).toBe(404);
+    const { id: _id, lastRun: _run, nextRunAt: _next, ...source } = (await api.admin.getSyncSources())[0]!;
+    expect((await errorsOf(api.admin.createSyncSource({ ...source, target: users }))).target).toBeTruthy();
   });
 
   it('bulk-imports contracts as Active records with warnings for missing data', async () => {
