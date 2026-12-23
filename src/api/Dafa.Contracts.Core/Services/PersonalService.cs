@@ -82,7 +82,7 @@ public class PersonalService
     /// <summary>Release 4: light (default), dark or system.</summary>
     public static string NormalizeTheme(string? stored) => Themes.Contains(stored) ? stored! : "light";
 
-    private async Task<UserPreferencesDto> ToDtoAsync(UserPreference? preference, CancellationToken cancellationToken)
+    private async Task<UserPreferencesDto> ToDtoAsync(UserPreference? preference, AccessProfile profile, CancellationToken cancellationToken)
     {
         var digestDefault = await AppSettingsStore.LoadDigestDefaultAsync(_db, cancellationToken);
         var switches = PreferenceReader.Switches(preference);
@@ -98,6 +98,10 @@ public class PersonalService
         foreach (var info in NotificationCatalog.All)
         {
             var row = settings.FirstOrDefault(s => s.EventType == info.Event);
+            if (!NotificationRouting.CanReceive(info, row, profile.UserId, profile.IsAdmin))
+            {
+                continue;
+            }
             var adminChannels = row is null ? info.Channels.ToList() : NotificationRouting.SplitList(row.Channels);
             var item = switches.FirstOrDefault(s => s.Event == info.Event);
             // Release 5: a channel is allowed when the administrator has the event enabled and that channel on.
@@ -123,7 +127,7 @@ public class PersonalService
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
         var userId = profile.UserId;
         var preference = await _db.UserPreferences.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId, cancellationToken);
-        return await ToDtoAsync(preference, cancellationToken);
+        return await ToDtoAsync(preference, profile, cancellationToken);
     }
 
     public async Task<UserPreferencesDto> UpdatePreferencesAsync(UserPreferencesDto input, CancellationToken cancellationToken = default)
@@ -163,6 +167,10 @@ public class PersonalService
         {
             var info = NotificationCatalog.Find(item.Event)!;
             var row = settings.FirstOrDefault(s => s.EventType == info.Event);
+            if (!NotificationRouting.CanReceive(info, row, profile.UserId, profile.IsAdmin))
+            {
+                continue;
+            }
             var adminChannels = row is null ? info.Channels.ToList() : NotificationRouting.SplitList(row.Channels);
             var enabled = row?.Enabled ?? true;
             // Release 5: "teams" in the input is ignored; a channel that is not allowed is stored as false.
@@ -192,10 +200,14 @@ public class PersonalService
         }
         if (input.Events is not null)
         {
+            // Events the user cannot receive are not on their page: keep what was stored for them.
+            switches.AddRange(PreferenceReader.Switches(preference).Where(stored =>
+                NotificationCatalog.Find(stored.Event) is { } info
+                && !NotificationRouting.CanReceive(info, settings.FirstOrDefault(s => s.EventType == info.Event), profile.UserId, profile.IsAdmin)));
             preference.EventsJson = JsonDefaults.Write(switches);
         }
         preference.UpdatedAt = _clock.UtcNow;
         await _db.SaveChangesAsync(cancellationToken);
-        return await ToDtoAsync(preference, cancellationToken);
+        return await ToDtoAsync(preference, profile, cancellationToken);
     }
 }

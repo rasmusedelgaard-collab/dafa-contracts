@@ -23,6 +23,10 @@ describe('My settings: notification preferences (item 1)', () => {
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent?.replace(/Select all|Clear all/g, '').trim())).toEqual(['Event', 'E-mail', 'In the app']);
     expect(screen.queryByText(/Teams/)).not.toBeInTheDocument();
 
+    // Events only administrators receive are not offered to other users.
+    expect(within(table).queryByText('Import finished')).not.toBeInTheDocument();
+    expect(within(table).queryByText('Sync source failed')).not.toBeInTheDocument();
+
     // Clear all for e-mail: every e-mail box is off, the in-app column is untouched.
     const inAppBefore = checked(/: in the app$/);
     await user.click(screen.getByRole('button', { name: 'Clear all: e-mail' }));
@@ -49,7 +53,9 @@ describe('My settings: notification preferences (item 1)', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('Your settings are saved')).toBeInTheDocument();
     const saved = api.db.preferences[USER.met]!;
-    expect(saved.events.every((e) => !e.email && !e.inApp && !e.teams)).toBe(true);
+    // Mette is not an administrator: the administrator-only events are not on the page, so not changed by it.
+    const adminOnly = ['ImportFinished', 'SyncFailed'];
+    expect(saved.events.filter((e) => !adminOnly.includes(e.event)).every((e) => !e.email && !e.inApp && !e.teams)).toBe(true);
   });
 
   it('Settings > Notifications no longer offers Teams as a channel', async () => {

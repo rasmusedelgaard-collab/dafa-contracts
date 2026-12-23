@@ -664,6 +664,24 @@ public class Release3Tests
     // ---------- collaboration ----------
 
     [Fact]
+    public async Task WatchedDocumentChanged_GoesToWatchers_OnlyWhenTheyAreRecipients()
+    {
+        using var world = new TestWorld();
+        var contract = world.AddContract();
+        await world.As(world.PurchasingMember).Collaboration.WatchAsync(contract.Id, true);
+        var admin = world.As(world.Admin);
+        var settings = await admin.Settings.GetNotificationSettingsAsync();
+        settings.Events.Single(e => e.Event == "WatchedContractChanged").Recipients = new List<string> { "Admins" };
+        await admin.Settings.UpdateNotificationSettingsAsync(settings);
+
+        await world.As(world.Owner).Collaboration.AddCommentAsync(contract.Id, new CommentInput { Body = "changed" });
+
+        var member = world.As(world.PurchasingMember);
+        Assert.DoesNotContain((await member.Personal.GetPreferencesAsync()).Events, e => e.Event == "WatchedContractChanged");
+        Assert.DoesNotContain((await member.Collaboration.GetNotificationsAsync(false, 1, 25)).Items, n => n.Event == "WatchedContractChanged");
+    }
+
+    [Fact]
     public async Task Comments_MentionsAndWatchers_NotifyOnlyPeopleWhoCanSee()
     {
         using var world = new TestWorld();

@@ -353,7 +353,10 @@ fields, due-diligence threshold, **active custom fields** (sorted by `order`), f
 DKK rates of active currencies, and `canExportDataRoom`.
 
 ### `GET|PUT me/preferences` — any user → `UserPreferences`
-`events` lists every `NotificationEvent` with the caller's switches; on `PUT`, a channel the admin
+`events` lists the `NotificationEvent`s the caller can receive (an event sent only to
+administrators is left out for everyone else, unless they are an extra recipient) with the
+caller's switches; on `PUT`, events not listed for the caller are ignored and their stored
+switches kept, and a channel the admin
 has not enabled for that event is ignored (stored as false). `defaultEntityId` must be an active
 entity or null; `landingPage` one of `LandingPage` or null. `digest` Off/Daily/Weekly.
 

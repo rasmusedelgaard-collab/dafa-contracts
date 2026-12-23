@@ -381,6 +381,37 @@ describe('Teams is not used (item 1)', () => {
   });
 });
 
+describe('My settings lists only the events the user can receive', () => {
+  const eventsOf = async (user: string, api: ReturnType<typeof as>) => {
+    await api.devLogin(user);
+    return (await api.getPreferences()).events.map((e) => e.event);
+  };
+
+  it('hides administrator-only events from other users and keeps their stored choice', async () => {
+    const api = as(USER.pet);
+    expect(await eventsOf(USER.pet, api)).toEqual(expect.arrayContaining(['ImportFinished', 'SyncFailed', 'Escalation']));
+    const before = await eventsOf(USER.jon, api);
+    expect(before).toContain('Escalation');
+    expect(before).not.toContain('ImportFinished');
+    expect(before).not.toContain('SyncFailed');
+
+    const configure = async (extraRecipientIds: string[]) => {
+      await api.devLogin(USER.pet);
+      const s = await api.admin.getNotificationSettings();
+      await api.admin.updateNotificationSettings({ ...s, events: s.events.map((e) => (e.event === 'Escalation' ? { ...e, recipients: ['Admins' as const], extraRecipientIds } : e)) });
+    };
+    await api.devLogin(USER.jon);
+    const prefs = await api.getPreferences();
+    await api.updatePreferences({ ...prefs, events: prefs.events.map((e) => (e.event === 'Escalation' ? { ...e, email: false } : e)) });
+    await configure([]);
+    expect(await eventsOf(USER.jon, api)).not.toContain('Escalation');
+    await api.updatePreferences(await api.getPreferences());
+    await configure([USER.jon]);
+    await api.devLogin(USER.jon);
+    expect((await api.getPreferences()).events.find((e) => e.event === 'Escalation')).toMatchObject({ email: false, inApp: true });
+  });
+});
+
 describe('template form fields (item 11)', () => {
   it('returns the catalog for any signed-in user, with the active custom fields', async () => {
     const api = as(USER.emm);

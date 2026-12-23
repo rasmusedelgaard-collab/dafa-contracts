@@ -159,7 +159,11 @@ public static class AppSettingsStore
 /// <summary>A notification event: label, default channels/recipients/texts and its placeholders.</summary>
 public sealed record NotificationEventInfo(
     string Event, string Label, string NaturalRecipient, string[] Channels, string[] Recipients,
-    string Subject, string Body, string[] Placeholders);
+    string Subject, string Body, string[] Placeholders)
+{
+    /// <summary>False for system events (imports, syncs), which have no document and so no owner, watchers, ...</summary>
+    public bool IsAboutDocument => Placeholders.Contains("contract.title");
+}
 
 /// <summary>The notification events of CONTRACT_V3 section 9.6.</summary>
 public static class NotificationCatalog

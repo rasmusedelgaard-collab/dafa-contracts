@@ -25,6 +25,26 @@ public static class NotificationRouting
         return result;
     }
 
+    private static readonly string[] DocumentRules = { "ReminderRecipient", "Owner", "Delegate", "Responsible", "Watchers" };
+
+    /// <summary>
+    /// Whether an event's recipients can ever include this user, following the same rules as
+    /// NotificationDispatcher.DispatchAsync. Anyone may hold a role on a document, be an approver or
+    /// be mentioned; "Admins" is administrators only; an extra recipient is that person.
+    /// </summary>
+    public static bool CanReceive(NotificationEventInfo info, NotificationSetting? setting, Guid userId, bool isAdmin)
+    {
+        if (setting is not null && SplitIds(setting.ExtraRecipientIds).Contains(userId))
+        {
+            return true;
+        }
+        var rules = setting is null ? info.Recipients.ToList() : SplitList(setting.Recipients);
+        return rules.Any(rule => rule == "Admins"
+            ? isAdmin
+            // Approver and Mentioned only work as the event's own rule; document roles need a document.
+            : rule == info.NaturalRecipient || (info.IsAboutDocument && DocumentRules.Contains(rule)));
+    }
+
     /// <summary>App path for a notification about a contract or event.</summary>
     public static string? LinkFor(string eventName, Guid? contractId)
     {
