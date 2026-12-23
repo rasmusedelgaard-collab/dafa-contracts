@@ -392,6 +392,7 @@ public partial class AdminService
         }
         var memberships = await _db.UserDepartments.Where(d => d.DepartmentId == id).ToListAsync(cancellationToken);
         _db.UserDepartments.RemoveRange(memberships);
+        _db.StandardRules.RemoveRange(await _db.StandardRules.Where(r => r.DepartmentId == id).ToListAsync(cancellationToken));
         _db.Departments.Remove(row);
         _audit.Record("admin.department.deleted", "Deleted department " + row.Name);
         await _db.SaveChangesAsync(cancellationToken);

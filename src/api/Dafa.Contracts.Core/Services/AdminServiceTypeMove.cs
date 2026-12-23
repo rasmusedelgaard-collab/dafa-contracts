@@ -20,6 +20,7 @@ public partial class AdminService
             ApprovalRules = (await _db.ApprovalRules.AsNoTracking().Where(r => r.TypeId == id).Select(r => r.Name).ToListAsync(cancellationToken))
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList(),
             HasRetentionRule = await _db.RetentionRules.AnyAsync(r => r.TypeId == id, cancellationToken),
+            StandardRules = await _db.StandardRules.CountAsync(r => r.TypeId == id, cancellationToken),
             HasFieldRules = await _db.FieldRules.AnyAsync(r => r.ContractTypeId == id, cancellationToken),
             HasReminderSchedule = await _db.ReminderSchedules.AnyAsync(r => r.ContractTypeId == id, cancellationToken)
         };
@@ -139,6 +140,8 @@ public partial class AdminService
         _db.RetentionRules.RemoveRange(await _db.RetentionRules.Where(r => r.TypeId == id).ToListAsync(cancellationToken));
         _db.FieldRules.RemoveRange(await _db.FieldRules.Where(r => r.ContractTypeId == id).ToListAsync(cancellationToken));
         _db.ReminderSchedules.RemoveRange(await _db.ReminderSchedules.Where(r => r.ContractTypeId == id).ToListAsync(cancellationToken));
+        // A DAFA standard rule for this type alone has nothing left to apply to (without the type it would cover every type).
+        _db.StandardRules.RemoveRange(await _db.StandardRules.Where(r => r.TypeId == id).ToListAsync(cancellationToken));
         _db.ContractTypes.Remove(type);
         _audit.Record("admin.contractType.deleted", "Deleted document type " + type.Name);
     }

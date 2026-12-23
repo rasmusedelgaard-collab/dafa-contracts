@@ -400,6 +400,7 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
         detail.PriceAdjustmentDate = contract.PriceAdjustmentDate;
         detail.GoverningLaw = contract.GoverningLaw;
         detail.LiabilityCap = contract.LiabilityCap;
+        detail.LiabilityCapMonths = contract.LiabilityCapMonths;
         detail.Exclusivity = contract.Exclusivity;
         detail.ChangeOfControl = contract.ChangeOfControl;
         detail.Summary = contract.Summary;
@@ -504,8 +505,11 @@ var createdByName = contract.CreatedById == Guid.Empty ? "" : reference.UserName
             detail.Access.Add("Current approvers");
         }
 
-        detail.Deviations = JsonDefaults.ReadList<Deviation>(contract.DeviationsJson);
-detail.CanEdit = ContractAccessRules.CanEdit(profile, contract) && contract.Status != ContractStatus.InApproval;
+        // December 2026: a draft is checked against the current rules; after submission the stored result stands.
+        detail.Deviations = contract.Status == ContractStatus.Draft
+            ? await StandardCheck.OfDraftAsync(_db, contract, cancellationToken)
+            : JsonDefaults.ReadList<Deviation>(contract.DeviationsJson);
+        detail.CanEdit = ContractAccessRules.CanEdit(profile, contract) && contract.Status != ContractStatus.InApproval;
         detail.CanDelete = ContractAccessRules.CanDeleteDraft(profile, contract)
             && await DraftRules.DeleteBlockerAsync(_db, contract, cancellationToken) is null;
         // Release 3

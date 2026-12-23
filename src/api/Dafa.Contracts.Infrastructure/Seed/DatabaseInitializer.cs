@@ -57,6 +57,10 @@ public class DatabaseInitializer
         await SeedReferenceDataAsync(cancellationToken);
         await UpgradeCustomerContractsAsync(typesExisted && upgrade.AppliedVersions.Contains(7), cancellationToken);
         await UpgradeContractTypeListAsync(typesExisted, cancellationToken);
+        if (upgrade.AppliedVersions.Contains(12))
+        {
+            await SeedStandardRulesAsync(cancellationToken);
+        }
         // Demo users and contracts are for the test environment only. Off unless Seed:DemoData=true
         // is set explicitly, and only with Dev sign-in: never with Entra, never with an unknown mode.
         var devMode = string.Equals((_configuration["Auth:Mode"] ?? "").Trim(), "Dev", StringComparison.OrdinalIgnoreCase);
@@ -394,6 +398,37 @@ public class DatabaseInitializer
             await db.SaveChangesAsync(cancellationToken);
         }
         return customers.Count;
+    }
+
+    /// <summary>
+    /// December 2026: the starting DAFA standard. Runs only in the start that applied schema step 12, so
+    /// rules an administrator deletes do not come back. The limits are proposals until Legal confirms them.
+    /// </summary>
+    private async Task SeedStandardRulesAsync(CancellationToken cancellationToken)
+    {
+        if (await _db.StandardRules.AnyAsync(cancellationToken))
+        {
+            return;
+        }
+        void AddRule(string key, string field, StandardOperator op, ContractSide? side, DeviationSeverity severity,
+            double? min = null, double? max = null, string[]? words = null, string? description = null, string? guidance = null) =>
+            _db.StandardRules.Add(new StandardRule
+            {
+                Id = SeedIds.For("standardRule:" + key), Field = field, Operator = op, Side = side, Severity = severity,
+                MinValue = min, MaxValue = max, ValuesJson = words is null ? null : JsonDefaults.Write(words),
+                Description = description, Guidance = guidance, ReasonRequired = true, IsActive = true, UpdatedAt = _clock.UtcNow
+            });
+        AddRule("payment-supplier", StandardFields.PaymentTerms, StandardOperator.AtLeast, ContractSide.Buy, DeviationSeverity.High, min: 60,
+            guidance: "Some countries limit long payment terms by law. Ask Legal if you are in doubt.");
+        AddRule("payment-customer", StandardFields.PaymentTerms, StandardOperator.AtMost, ContractSide.Sell, DeviationSeverity.High, max: 30);
+        AddRule("liability-supplier", StandardFields.LiabilityCap, StandardOperator.AtLeast, ContractSide.Buy, DeviationSeverity.High, min: 12);
+        AddRule("renewal", StandardFields.Renewal, StandardOperator.AtMost, null, DeviationSeverity.Medium, max: 12);
+        // Contracts come in seven languages, and the form keeps the wording of the contract.
+        AddRule("price-supplier", StandardFields.PriceAdjustment, StandardOperator.Contains, ContractSide.Buy, DeviationSeverity.Medium,
+            words: new[] { "index", "indeks", "indice", "indicizza", "wskaźnik", "CPI" }, description: "Follows a published index");
+        AddRule("law", StandardFields.GoverningLaw, StandardOperator.Contains, null, DeviationSeverity.Medium,
+            words: new[] { "Danish", "Denmark", "dansk", "Danmark", "dänisch", "Dänemark", "duńsk", "Dania", "danese", "Danimarca" }, description: "Danish law");
+        await _db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task UpgradeCustomerContractsAsync(bool stepApplied, CancellationToken cancellationToken)

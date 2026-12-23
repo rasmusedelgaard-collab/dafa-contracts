@@ -75,6 +75,8 @@ export interface ContractRec extends Omit<ContractFields, 'changeOfControl'> {
   createdBy: Id;
   approvedAt: string | null;
   deviations: Deviation[];
+  /** December 2026: reasons for being outside the DAFA standard. */
+  deviationReasons?: import('./standard').StoredReason[];
   /** Release 3 */
   tagIds: Id[];
   customFields: Record<string, CustomFieldValue>;
@@ -205,7 +207,6 @@ export interface UploadRec {
   size: number;
   blob: Blob;
   kind: DocumentKind;
-  deviations: Deviation[];
   summary: string | null;
   /** December 2026: the upload batch it belongs to, the analysis returned for it, who uploaded it. */
   batchId?: Id;
@@ -351,6 +352,8 @@ export interface Db {
   tags: TagRec[];
   /** Payment terms master data (December 2026); created on first use by `paymentTermsOf`. */
   paymentTerms?: import('./paymentTerms').PaymentTermRec[];
+  /** December 2026: Settings > DAFA standard; created on first use by `standardRulesOf`. */
+  standardRules?: import('./standard').StandardRuleRec[];
   /** December 2026: Settings > Approver roles (created on first use). */
   approverRoles?: import('./approverRoles').ApproverRoleRec[];
   approverRoleHolders?: import('./approverRoles').RoleHolderRec[];

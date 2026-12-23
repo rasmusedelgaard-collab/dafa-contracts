@@ -15,6 +15,7 @@ import type {
   ContractTypeMoveInput,
   ContractTypeMoveResult,
   ContractTypeUsage,
+  Deviation,
   DevConfig,
   DevUser,
   DocumentKind,
@@ -24,6 +25,9 @@ import type {
   ExtractResult,
   UploadBatch,
   UploadBatchSummary,
+  StandardRule,
+  StandardRuleInput,
+  SubmitInput,
   FileDownload,
   FromTemplateInput,
   FromTemplateResult,
@@ -206,7 +210,9 @@ export interface Api {
   getContract(id: Id, options?: GetContractOptions): Promise<ContractDetail>;
   createContract(input: ContractInput): Promise<ContractDetail>;
   updateContract(id: Id, input: ContractInput): Promise<ContractDetail>;
-  submitContract(id: Id): Promise<ContractDetail>;
+  submitContract(id: Id, input?: SubmitInput): Promise<ContractDetail>;
+  /** December 2026: compares the values of a form with the DAFA standard. Stores nothing. */
+  checkStandard(input: Partial<ContractInput>): Promise<Deviation[]>;
   signContract(id: Id, input: SignInput): Promise<ContractDetail>;
   decideRenewal(id: Id, input: RenewalDecisionInput): Promise<ContractDetail>;
 
@@ -471,6 +477,12 @@ export interface Api {
     getCurrencies(): Promise<Currency[]>;
     /** Replaces the list. DKK must stay, with rate 1. */
     updateCurrencies(input: Currency[]): Promise<Currency[]>;
+
+    /** Settings > DAFA standard (December 2026). */
+    getStandardRules(): Promise<StandardRule[]>;
+    createStandardRule(input: StandardRuleInput): Promise<StandardRule>;
+    updateStandardRule(id: Id, input: StandardRuleInput): Promise<StandardRule>;
+    deleteStandardRule(id: Id): Promise<void>;
 
     getTags(): Promise<Tag[]>;
     createTag(input: TagInput): Promise<Tag>;

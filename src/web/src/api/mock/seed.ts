@@ -2,7 +2,7 @@
 // to "today" so the demo always has contracts close to their notice deadline.
 import { addDays, addMonths } from '../../lib/dates';
 import { extendCustomers } from './seedCustomers';
-import type { ApprovalRule, ContractStatus, Deviation, Id, ReminderRecipient, RenewalDecision } from '../types';
+import type { ApprovalRule, ContractStatus, Id, ReminderRecipient, RenewalDecision } from '../types';
 import { extendSeed, type BaseDb } from './seedR3';
 import {
   seedId,
@@ -192,17 +192,13 @@ interface Spec {
   cap?: string;
   excl?: string;
   price?: string;
-  dev?: Deviation[];
+  /** Liability cap in months of fees. */
+  capM?: number;
+  /** Reasons for being outside the DAFA standard, by field. */
+  why?: Record<string, string>;
   /** Days from today to the end date when there is no notice period to derive it from. */
   endIn?: number;
 }
-
-const ERP_DEVIATIONS: Deviation[] = [
-  { severity: 'High', text: 'Liability cap at 6 months of fees', standard: '12 months' },
-  { severity: 'Medium', text: 'Auto-renewal for 36 months', standard: '12 months' },
-  { severity: 'Medium', text: 'Price increase up to 7% a year', standard: 'Index-linked' },
-  { severity: 'Low', text: 'Governing law: Dutch law', standard: 'Danish law' },
-];
 
 const SPECS: Spec[] = [
   // Purchasing
@@ -229,7 +225,8 @@ const SPECS: Spec[] = [
   { t: 'Forklift lease and service', cp: 11, ty: TYP.equipment, en: ENT.dafa, de: DEP.maintenance, own: 'hen', ni: 88, np: 90, ar: 12, av: 380_000, term: 48, law: 'Danish law' },
   // IT
   { t: 'IT support and hosting', cp: 2, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'sor', resp: 'pet', rem: 'Responsible', ni: 71, np: 90, av: 1_450_000, term: 36, dec: 'Renegotiate', law: 'Danish law', cap: '12 months of fees' },
-  { t: 'ERP software subscription', cp: 4, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'sor', st: 'InApproval', ni: 930, np: 180, ar: 36, av: 2_600_000, tv: 7_800_000, term: 36, coc: true, law: 'Dutch law', cap: '6 months of fees', price: 'Up to 7% a year', dev: ERP_DEVIATIONS,
+  { t: 'ERP software subscription', cp: 4, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'sor', st: 'InApproval', ni: 930, np: 180, ar: 36, av: 2_600_000, tv: 7_800_000, term: 36, coc: true, law: 'Dutch law', cap: '6 months of fees', capM: 6, pay: 'Net 60 days', price: 'Up to 7% a year',
+    why: { liabilityCapMonths: 'The supplier does not go above 6 months for cloud services. Our cyber insurance covers the gap.', renewalMonths: 'Fixed price for 36 months in return for the longer renewal.', governingLaw: 'Standard terms of the supplier for all European customers.', priceAdjustment: 'Capped at 7%, which is below the list price increases of the last two years.' },
     sum: 'Cloud ERP subscription for all entities over 36 months. Renews for 36 months unless notice is given 6 months before expiry. Supplier may terminate on a change of control.' },
   { t: 'Software subscription – CAD', cp: 8, ty: TYP.it, en: ENT.deutschland, de: DEP.rnd, own: 'hen', ni: 266, np: 30, ar: 12, av: 48_000, cur: 'EUR', term: 12, law: 'German law' },
   { t: 'Productivity suite licenses', cp: 26, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'pet', ni: 310, np: 60, ar: 12, av: 1_100_000, term: 36, law: 'Irish law' },
@@ -263,12 +260,9 @@ const SPECS: Spec[] = [
   { t: 'Pallet supply agreement', cp: 23, ty: TYP.direct, en: ENT.dafa, de: DEP.purchasing, own: 'cam', st: 'Draft', ni: 700, np: 60, ar: 12, av: 310_000, term: 24, law: 'Danish law' },
   { t: 'Customs brokerage services', cp: 1, ty: TYP.logistics, en: ENT.dafa, de: DEP.logistics, own: 'tho', st: 'Draft', ni: 680, np: 90, av: 150_000, term: 24, law: 'Danish law' },
   { t: 'Stretch film supply – 2027', cp: 22, ty: TYP.direct, en: ENT.dafa, de: DEP.purchasing, own: 'jon', st: 'InApproval', ni: 330, np: 60, tv: 780_000, term: 12, law: 'Danish law',
-    dev: [{ severity: 'Low', text: 'Payment terms 30 days net', standard: '60 days net' }] },
+    pay: 'Net 30 days', cap: '12 months of fees', capM: 12, price: 'Follows the producer price index', why: { paymentTerms: 'Small supplier. 30 days gives us a 2% lower price.' } },
   { t: 'Raw material supply – silicone', cp: 17, ty: TYP.direct, en: ENT.building, de: DEP.purchasing, own: 'met', st: 'InApproval', ni: 1040, np: 90, ar: 12, av: 3_200_000, tv: 9_500_000, term: 36, law: 'Danish law',
-    dev: [
-      { severity: 'Medium', text: 'Minimum purchase commitment of 80% of forecast', standard: 'No commitment' },
-      { severity: 'Low', text: 'Price review twice a year', standard: 'Annual' },
-    ] },
+    pay: 'Net 60 days', cap: '12 months of fees', capM: 12, price: 'Quarterly, follows a published silicone index' },
   { t: 'Fire protection service agreement', cp: 14, ty: TYP.services, en: ENT.sverige, de: DEP.hse, own: 'ann', st: 'Approved', ni: 700, np: 30, ar: 12, av: 180_000, cur: 'SEK', term: 24, law: 'Swedish law' },
   { t: 'Courier services – Denmark', cp: 1, ty: TYP.logistics, en: ENT.dafa, de: DEP.logistics, own: 'tho', st: 'NoticeGiven', ni: -40, np: 90, ar: 12, av: 210_000, term: 24, dec: 'GiveNotice', law: 'Danish law' },
   // Ended
@@ -400,6 +394,7 @@ function createBaseSeed(today: string): BaseDb {
       priceAdjustmentDate: s.price && endDate ? addMonths(startDate, 12 * Math.max(1, Math.ceil((s.term ?? 12) / 12) - 1)) : null,
       governingLaw: s.law ?? null,
       liabilityCap: s.cap ?? null,
+      liabilityCapMonths: s.capM ?? null,
       exclusivity: s.excl ?? null,
       changeOfControl: s.coc ?? false,
       summary: s.sum ?? null,
@@ -413,7 +408,9 @@ function createBaseSeed(today: string): BaseDb {
       createdAt,
       createdBy: USER[s.own],
       approvedAt,
-      deviations: s.dev ?? [],
+      deviations: [],
+      // The value each reason belongs to is filled in when the mock starts (createMockApi).
+      deviationReasons: Object.entries(s.why ?? {}).map(([field, reason]) => ({ field, value: '', reason })),
       tagIds: [],
       customFields: {},
     });

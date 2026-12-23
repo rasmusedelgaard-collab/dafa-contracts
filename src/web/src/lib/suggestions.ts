@@ -24,6 +24,7 @@ const FIELD_KIND: Partial<Record<DraftField, 'text' | 'bool' | 'type' | 'entity'
   priceAdjustmentDate: 'text',
   governingLaw: 'text',
   liabilityCap: 'text',
+  liabilityCapMonths: 'text',
   exclusivity: 'text',
   changeOfControl: 'bool',
   summary: 'text',

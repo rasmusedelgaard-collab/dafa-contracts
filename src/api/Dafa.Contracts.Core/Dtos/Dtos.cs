@@ -302,6 +302,7 @@ public class ContractDetailDto : ContractListItemDto
     public DateOnly? PriceAdjustmentDate { get; set; }
     public string? GoverningLaw { get; set; }
     public string? LiabilityCap { get; set; }
+    public int? LiabilityCapMonths { get; set; }
     public string? Summary { get; set; }
     public string? SigningMethod { get; set; }
     /// <summary>Release 3.</summary>
@@ -484,7 +485,6 @@ public class ExtractResultDto
     public int Pages { get; set; }
     public List<FieldSuggestion> Suggestions { get; set; } = new();
     public string Summary { get; set; } = "";
-    public List<Deviation> Deviations { get; set; } = new();
     /// <summary>Why there are no suggestions, when the file was too large or too slow to read. Usually null.</summary>
     public string? Note { get; set; }
     /// <summary>December 2026: the suggested role of the file (main contract, appendix, amendment, other).</summary>
@@ -602,9 +602,12 @@ public class ContractInput
     public DateOnly? PriceAdjustmentDate { get; set; }
     public string? GoverningLaw { get; set; }
     public string? LiabilityCap { get; set; }
+    public int? LiabilityCapMonths { get; set; }
     public string? Exclusivity { get; set; }
     public bool? ChangeOfControl { get; set; }
     public string? Summary { get; set; }
+    /// <summary>December 2026: reasons for values outside the DAFA standard, by field. Omitted = unchanged.</summary>
+    public Dictionary<string, string?>? DeviationReasons { get; set; }
     public Guid? UploadId { get; set; }
     /// <summary>December 2026, only on create: more uploaded files (appendices, amendments) stored with the record.</summary>
     public List<AttachedUploadInput>? AttachedUploads { get; set; }
@@ -755,6 +758,8 @@ public class ContractTypeUsageDto
     public List<string> CustomFields { get; set; } = new();
     /// <summary>The type's own rules; they do not follow and are deleted with the type.</summary>
     public List<string> ApprovalRules { get; set; } = new();
+    /// <summary>How many DAFA standard rules are limited to the type.</summary>
+    public int StandardRules { get; set; }
     public bool HasRetentionRule { get; set; }
     public bool HasFieldRules { get; set; }
     public bool HasReminderSchedule { get; set; }

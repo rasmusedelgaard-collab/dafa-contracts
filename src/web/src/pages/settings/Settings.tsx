@@ -15,6 +15,7 @@ import { CustomFields, FieldRulesAdmin } from './Fields';
 import { Imports } from './Imports';
 import { CurrenciesAdmin, LegalEntitiesAdmin, TagsAdmin } from './Reference';
 import { PaymentTermsAdmin } from './PaymentTerms';
+import { DafaStandard } from './DafaStandard';
 import { SyncSources } from './Sync';
 import { GeneralAdmin, JobsAdmin, NotificationsAdmin } from './System';
 import { UsersAdmin } from './Users';
@@ -47,6 +48,7 @@ const SECTIONS: { id: string; label: string; group: string; render: () => ReactN
   { id: 'custom-fields', label: 'Custom fields', group: 'Data', render: () => <CustomFields /> },
   { id: 'field-rules', label: 'Field rules', group: 'Data', render: () => <FieldRulesAdmin /> },
   { id: 'approval-rules', label: 'Approval rules', group: 'Rules', render: () => <ApprovalRules /> },
+  { id: 'dafa-standard', label: 'DAFA standard', group: 'Rules', render: () => <DafaStandard /> },
   { id: 'approver-roles', label: 'Approver roles', group: 'Rules', render: () => <ApproverRolesAdmin /> },
   { id: 'reminders', label: 'Reminders', group: 'Rules', render: () => <Reminders /> },
   { id: 'notifications', label: 'Notifications', group: 'Rules', render: () => <NotificationsAdmin /> },

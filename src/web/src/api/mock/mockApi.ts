@@ -17,7 +17,6 @@ import type {
   ContractInput,
   ContractListItem,
   ContractReminder,
-  Deviation,
   DocumentKind,
   ExtractResult,
   UploadBatch,
@@ -61,6 +60,7 @@ import { filterRows, queryRows, sortRows, toCsv, type RegisterRow } from './quer
 import { createSeed, TYP, typeId } from './seed';
 import { addVersion, documentSets, normalize, toDocument, validAsAt, type AddVersionInput } from './documents';
 import { createR3, type MockCtx } from './r3';
+import { addLaterChanges, applyReasons, checkDraft, checkStandard, listStandardRules, saveStandardRule, standardRulesOf } from './standard';
 import { createR4 } from './r4';
 import { createR5 } from './r5';
 import { fillTemplate, templateValues } from './templateFields';
@@ -97,11 +97,11 @@ const MAX_WRONG_CODES = 10;
 const LOCK_LABELS: Record<string, string> = {
   title: 'title', typeId: 'contract type', supplierId: 'supplier', counterpartyName: 'counterparty', entityId: 'legal entity', departmentId: 'department',
   startDate: 'start date', endDate: 'end date', noticePeriodDays: 'notice period', autoRenew: 'automatic renewal', renewalMonths: 'renewal period',
-  annualValue: 'annual value', totalValue: 'total value', currency: 'currency', liabilityCap: 'liability cap', exclusivity: 'exclusivity',
+  annualValue: 'annual value', totalValue: 'total value', currency: 'currency', paymentTerms: 'payment terms', liabilityCap: 'liability cap', liabilityCapMonths: 'liability cap (months of fees)', exclusivity: 'exclusivity',
   changeOfControl: 'change of control', governingLaw: 'governing law', priceAdjustment: 'price adjustment', priceAdjustmentDate: 'next price adjustment',
 };
 // Same list as the backend's ApprovedTerms.LockedFields (which also reports `openEnded`, the form's checkbox for endDate = null).
-const LOCKABLE = ['title', 'typeId', 'supplierId', 'counterpartyName', 'entityId', 'departmentId', 'startDate', 'endDate', 'noticePeriodDays', 'autoRenew', 'renewalMonths', 'annualValue', 'totalValue', 'currency', 'liabilityCap', 'exclusivity', 'changeOfControl', 'governingLaw', 'priceAdjustment', 'priceAdjustmentDate'] as const;
+const LOCKABLE = ['title', 'typeId', 'supplierId', 'counterpartyName', 'entityId', 'departmentId', 'startDate', 'endDate', 'noticePeriodDays', 'autoRenew', 'renewalMonths', 'annualValue', 'totalValue', 'currency', 'paymentTerms', 'liabilityCap', 'liabilityCapMonths', 'exclusivity', 'changeOfControl', 'governingLaw', 'priceAdjustment', 'priceAdjustmentDate'] as const;
 const LOCKED_MESSAGE = 'Approved terms are locked. Register an amendment as a linked contract, or ask an administrator.';
 const UPLOAD_TYPES = /\.(pdf|docx|doc|xlsx|xls|pptx|msg|eml|txt|png|jpg|jpeg)$/i;
 const READ_LIMIT_BYTES = 20 * 1024 * 1024;
@@ -121,6 +121,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const now = () => (options.today ? `${options.today}T12:00:00Z` : new Date().toISOString());
   const latency = options.latencyMs ?? 0;
   const db = createSeed(today());
+  // The demo documents in approval were checked when they were submitted.
+  for (const c of db.contracts) if (c.status === 'InApproval') c.deviations = applyReasons(db, c, Object.fromEntries((c.deviationReasons ?? []).map((r) => [r.field, r.reason])));
   const approverRoles = createApproverRoles(db);
 
   const stored = options.rememberUser ? remembered() : undefined;
@@ -499,7 +501,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     const approval = latestApproval(c.id);
     const plan = c.renewalDecision === null && c.status === 'Active' ? reminderPlan(c) : [];
     const {
-      id: _id, contractNo: _no, createdAt: _ca, createdBy: _cb, approvedAt: _aa, deviations, renewalDecidedBy, tagIds: _tags, customFields, ...fields
+      id: _id, contractNo: _no, createdAt: _ca, createdBy: _cb, approvedAt: _aa, deviations, deviationReasons: _dr, renewalDecidedBy, tagIds: _tags, customFields, ...fields
     } = c;
     return {
       ...toListItem(c, u),
@@ -526,7 +528,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         .sort((a, b) => b.at.localeCompare(a.at))
         .map((a) => ({ id: a.id, action: a.action, at: a.at, who: userName(a.userId), text: a.text, changes: r5.toChanges(a) })),
       access: accessOf(c),
-      deviations: deviations.map((d) => ({ ...d })),
+      // A draft follows the current rules; after submission the stored result stays.
+      deviations: c.status === 'Draft' ? checkDraft(db, c) : deviations.map((d) => ({ ...d })),
       // An open-ended contract has no end date, but `openEnded` itself is a set value and locks.
       lockedFields: [...lockedFieldsOf(c, u), ...(!isAdmin(u) && c.status !== 'Draft' ? ['openEnded'] : [])],
       submittedById: c.submittedBy ?? null,
@@ -900,17 +903,6 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     return rules.find(([re]) => re.test(n))?.[1] ?? TYP.services;
   }
 
-  function cannedDeviations(typeIndex: number): Deviation[] {
-    const base: Deviation[] = [
-      { severity: 'Medium', text: 'Payment terms 30 days net', standard: '60 days net' },
-      { severity: 'Low', text: 'Notice must be sent by registered mail', standard: 'Written notice, including email' },
-    ];
-    if (typeIndex === TYP.it) return [{ severity: 'High', text: 'Liability cap at 6 months of fees', standard: '12 months' }, { severity: 'Medium', text: 'Auto-renewal for 36 months', standard: '12 months' }, ...base.slice(1)];
-    if (typeIndex === TYP.nda) return [{ severity: 'Low', text: 'Confidentiality survives for 3 years', standard: '5 years' }];
-    if (typeIndex === TYP.property) return [{ severity: 'Medium', text: 'Rent indexation without a cap', standard: 'CPI, capped at 4% a year' }, ...base.slice(1)];
-    return base;
-  }
-
   function myBatch(id: Id) {
     const u = me();
     const b = db.uploadBatches.find((x) => x.id === id);
@@ -935,8 +927,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     // Like the API's reading limits: a very large file is stored, but not read for suggestions.
     if (file.size > READ_LIMIT_BYTES) {
       const id = newId();
-      db.uploads.push({ id, fileName: file.name, size: file.size, blob: file, kind: 'Main', deviations: [], summary: null });
-      return { uploadId: id, fileName: file.name, size: file.size, pages: 0, suggestions: [], summary: '', deviations: [], note: 'The file was too large to read, so there are no suggestions. Fill in the details yourself.' };
+      db.uploads.push({ id, fileName: file.name, size: file.size, blob: file, kind: 'Main', summary: null });
+      return { uploadId: id, fileName: file.name, size: file.size, pages: 0, suggestions: [], summary: '', note: 'The file was too large to read, so there are no suggestions. Fill in the details yourself.' };
     }
 
     const base = file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_]+/g, ' ');
@@ -970,8 +962,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       ...(renews ? [s('renewalMonths', '12', 0.77)] : []),
       s('paymentTerms', '30 days net', 0.71),
       s('governingLaw', 'Danish law', 0.95),
+      ...(typeIndex === TYP.it ? [s('liabilityCap', '6 months of fees', 0.72), s('liabilityCapMonths', '6', 0.72)] : []),
     ];
-    const deviations = cannedDeviations(typeIndex);
     const summary = `${type?.name ?? 'Contract'} with ${supplier?.name ?? 'the counterparty'} from ${formatDate(start)} to ${formatDate(end)}${renews ? ', renewing for 12 months at a time' : ''}. ${notice > 0 ? `Notice period ${notice} days.` : 'No notice period.'}`;
     const uploadId = newId();
     const duplicate = db.documents.find((d) => d.name === file.name && d.size === file.size && sees(u, byId(db.contracts, d.contractId)!));
@@ -983,13 +975,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       pages: Math.max(1, Math.round(file.size / 130_000)),
       suggestions,
       summary,
-      deviations,
       note: null,
       role: mockRole(file.name),
       ocr: false,
       duplicate: duplicate && owner ? { contractId: owner.id, contractNo: owner.contractNo, title: owner.title, documentName: duplicate.name } : null,
     };
-    db.uploads.push({ id: uploadId, fileName: file.name, size: file.size, blob: file, kind: 'Main', deviations, summary, analysis: result, createdById: u.id });
+    db.uploads.push({ id: uploadId, fileName: file.name, size: file.size, blob: file, kind: 'Main', summary, analysis: result, createdById: u.id });
     return result;
   }
 
@@ -1123,6 +1114,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       priceAdjustmentDate: input.priceAdjustmentDate ?? null,
       governingLaw: input.governingLaw ?? null,
       liabilityCap: input.liabilityCap ?? null,
+      liabilityCapMonths: input.liabilityCapMonths ?? null,
       exclusivity: input.exclusivity ?? null,
       changeOfControl: input.changeOfControl,
       summary: input.summary ?? null,
@@ -1158,6 +1150,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       { field: 'priceAdjustmentDate', label: 'Next price adjustment', value: c.priceAdjustmentDate },
       { field: 'governingLaw', label: 'Governing law', value: c.governingLaw },
       { field: 'liabilityCap', label: 'Liability cap', value: c.liabilityCap },
+      { field: 'liabilityCapMonths', label: 'Liability cap (months of fees)', value: num(c.liabilityCapMonths ?? null) },
       { field: 'exclusivity', label: 'Exclusivity', value: c.exclusivity },
       { field: 'changeOfControl', label: 'Change of control', value: yes(c.changeOfControl) },
       { field: 'status', label: 'Status', value: c.status },
@@ -1407,6 +1400,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           customFields: {},
         } as unknown as ContractRec;
         applyInput(c, input);
+        applyReasons(db, c, input.deviationReasons);
         db.contracts.push(c);
         audit('ContractCreated', c.id, 'Draft created');
         // Personal setting: watch the contracts I create or am added to.
@@ -1419,7 +1413,6 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           if (!upload) throw invalid('The uploaded file is no longer available. Upload it again.', { uploadId: ['Unknown upload'] });
           db.uploads.splice(i, 1);
           addDocument(c, upload.fileName, upload.kind, upload.blob, u.id);
-          c.deviations = upload.deviations;
           if (!c.summary && upload.summary) c.summary = upload.summary;
           audit('DocumentUploaded', c.id, `${upload.fileName} uploaded`);
         }
@@ -1432,7 +1425,6 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           const kind: DocumentKind = extra.kind === 'Main' || extra.kind === 'Appendix' || extra.kind === 'Amendment' ? extra.kind : 'Other';
           const number = /^\d+$/.test(extra.number?.trim() ?? '') && (kind === 'Appendix' || kind === 'Amendment') ? Number(extra.number) : undefined;
           addDocument(c, upload.fileName, kind, upload.blob, u.id, number ? { number } : undefined);
-          if (!c.deviations.length && upload.deviations.length) c.deviations = upload.deviations;
           audit('DocumentUploaded', c.id, `${upload.fileName} uploaded`);
         }
         return toDetail(c, u);
@@ -1448,13 +1440,17 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (changed.length > 0) throw conflict(`${LOCKED_MESSAGE} Locked: ${changed.map((f) => LOCK_LABELS[f] ?? f).join(', ')}.`, 'locked-fields');
         const before = keyTerms(c);
         applyInput(c, input);
+        if (c.status === 'Draft') applyReasons(db, c, input.deviationReasons);
         const changes = diffTerms(before, keyTerms(c));
+        addLaterChanges(db, c, changes.map((x) => x.field));
         audit('ContractUpdated', c.id, 'Details updated', currentUserId, now(), changes.length ? changes : undefined);
         r3.watchersChanged(c, u, 'updated the details');
         return toDetail(c, u);
       }),
 
-    submitContract: (id) =>
+    checkStandard: (input) => run(() => (me(), checkStandard(db, input))),
+
+    submitContract: (id, input) =>
       run(() => {
         const u = me();
         const c = editable(id, u);
@@ -1465,9 +1461,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const ruleErrors = validateStandardRules(rulesForType(db.fieldRules, c.typeId), { ...c, openEnded: c.endDate === null });
         const all = [...Object.values(cfErrors), ...Object.values(ruleErrors)];
         if (all.length) throw invalidFields(Object.fromEntries(Object.entries({ ...cfErrors, ...ruleErrors }).map(([k, v]) => [k, [v as string]])));
+        const deviations = applyReasons(db, c, input?.deviationReasons);
+        const unexplained = deviations.filter((d) => d.reasonRequired && !d.reason);
+        if (unexplained.length) throw invalidFields(Object.fromEntries(unexplained.map((d) => [`deviationReasons.${d.field}`, [`Give a reason for the deviation from the DAFA standard. ${d.text}. Standard: ${d.standard}.`]])));
         startApproval(c, u.id);
         c.status = 'InApproval';
-        audit('ApprovalStarted', c.id, 'Submitted for approval');
+        c.deviations = deviations;
+        const outside = deviations.filter((d) => d.result === 'Outside');
+        audit('ApprovalStarted', c.id, `Submitted for approval${outside.length ? `. Outside the DAFA standard: ${outside.map((d) => `${d.text}${d.reason ? ` (reason: ${d.reason})` : ''}`).join('; ')}` : ''}`);
         r3.watchersChanged(c, u, 'submitted the contract for approval');
         return toDetail(c, u);
       }),
@@ -1804,7 +1805,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (file.size > 25 * 1024 * 1024) throw invalid('The file is larger than 25 MB.', { file: ['File too large'] });
         if (!UPLOAD_TYPES.test(file.name)) throw invalid('This file type cannot be uploaded.', { file: ['File type not allowed'] });
         const result = buildExtract(file, u);
-        if (!db.appSettings.features.aiSuggestions) return { ...result, suggestions: [], summary: '', deviations: [], note: 'AI suggestions are turned off.' };
+        if (!db.appSettings.features.aiSuggestions) return { ...result, suggestions: [], summary: '', note: 'AI suggestions are turned off.' };
         return result;
       }),
 
@@ -1839,7 +1840,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (db.uploads.filter((x) => x.batchId === b.id).length >= 20) throw invalid('An upload can hold at most 20 files. Start another upload for the rest.', { file: ['An upload can hold at most 20 files.'] });
         if (!/\.(pdf|docx)$/i.test(file.name)) throw invalid('Upload a PDF or a Word document (.docx).', { file: ['Upload a PDF or a Word document (.docx).'] });
         let result = buildExtract(file, u);
-        if (!db.appSettings.features.aiSuggestions) result = { ...result, suggestions: [], summary: '', deviations: [], note: 'AI suggestions are turned off.' };
+        if (!db.appSettings.features.aiSuggestions) result = { ...result, suggestions: [], summary: '', note: 'AI suggestions are turned off.' };
         const rec = db.uploads.find((x) => x.id === result.uploadId);
         if (rec) {
           rec.batchId = b.id;
@@ -1907,7 +1908,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const party = values['counterparty.name'];
         const fileName = `${t.name}${party ? ` – ${party}` : ''} – draft.rtf`.replace(/[\\/:*?"<>|]/g, '');
         const uploadId = newId();
-        db.uploads.push({ id: uploadId, fileName, size: blob.size, blob, kind: 'Main', deviations: [{ severity: 'None', text: 'Drafted from the DAFA template', standard: 'DAFA standard terms' }], summary: null });
+        db.uploads.push({ id: uploadId, fileName, size: blob.size, blob, kind: 'Main', summary: null });
         return { uploadId, fileName };
       }),
 
@@ -2061,6 +2062,29 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       }),
 
     admin: {
+      getStandardRules: () => run(() => (admin(), listStandardRules(db))),
+      createStandardRule: (input) =>
+        run(() => {
+          admin();
+          const rule = saveStandardRule(db, input);
+          audit('settings.standard-rule', null, `DAFA standard rule for ${rule.fieldLabel.toLowerCase()} added: ${rule.standard}`);
+          return rule;
+        }),
+      updateStandardRule: (id, input) =>
+        run(() => {
+          admin();
+          const rule = saveStandardRule(db, input, id);
+          audit('settings.standard-rule', null, `DAFA standard rule for ${rule.fieldLabel.toLowerCase()} changed: ${rule.standard}`);
+          return rule;
+        }),
+      deleteStandardRule: (id) =>
+        run(() => {
+          admin();
+          const rule = listStandardRules(db).find((r) => r.id === id);
+          if (!rule) throw notFound('Rule');
+          db.standardRules = standardRulesOf(db).filter((r) => r.id !== id);
+          audit('settings.standard-rule', null, `DAFA standard rule for ${rule.fieldLabel.toLowerCase()} deleted: ${rule.standard}`);
+        }),
       getApprovalRules: () => run(() => (admin(), db.approvalRules.map((r) => approverRoles.normalizeRule(structuredClone(r))))),
       createApprovalRule: (input) =>
         run(() => {
@@ -2172,7 +2196,13 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         }),
 
       createDepartment: (input) => run(() => (admin(), departmentsCrud.create(input.name))),
-      deleteDepartment: (id) => run(() => (admin(), departmentsCrud.remove(id))),
+      deleteDepartment: (id) =>
+        run(() => {
+          admin();
+          departmentsCrud.remove(id);
+          // A DAFA standard rule for it alone has nothing left to apply to.
+          db.standardRules = db.standardRules?.filter((r) => r.departmentId !== id);
+        }),
 
       getContractTypes: () => run(() => (admin(), typesCrud.list().map((t) => ({ ...t, documentCount: db.contracts.filter((c) => c.typeId === t.id).length })))),
       // December 2026: a contract type has a side (Buy when not sent on create; kept when not sent on update).
@@ -2195,7 +2225,13 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           if ((input as { isActive?: boolean }).isActive !== undefined) rec.isActive = (input as { isActive?: boolean }).isActive;
           return { ...rec };
         }),
-      deleteContractType: (id) => run(() => (admin(), typesCrud.remove(id))),
+      deleteContractType: (id) =>
+        run(() => {
+          admin();
+          typesCrud.remove(id);
+          // A DAFA standard rule for it alone has nothing left to apply to.
+          db.standardRules = db.standardRules?.filter((r) => r.typeId !== id);
+        }),
 
       getTemplates: () => run(() => (admin(), db.templates.map(toTemplate))),
       createTemplate: (input, file) =>

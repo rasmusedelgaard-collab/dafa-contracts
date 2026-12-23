@@ -604,8 +604,20 @@ a.task__title:hover {
   padding: 10px 0;
   border-top: 1px solid var(--hairline);
 }
+/* December 2026: the text column with the reason field below it. */
+.deviation__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.deviation__reason {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .deviation .pill {
-  min-width: 64px;
+  min-width: 84px;
   justify-content: center;
 }
 .terms-grid {

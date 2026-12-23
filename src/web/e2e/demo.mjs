@@ -166,6 +166,11 @@ async function journey(browser, baseUrl, width, height) {
     // Release 4 (item D): thousand separators while typing, in the General settings format (demo: en-GB).
     check((await annual.inputValue()) === '400,000', `The annual value shows "${await annual.inputValue()}" while typing, expected "400,000".`);
     await page.getByRole('radiogroup', { name: 'Change-of-control clause' }).getByRole('radio', { name: 'No' }).click();
+    // December 2026: payment terms below the DAFA standard are flagged while the form is filled in.
+    await page.getByLabel(/^Payment terms/).selectOption('Net 30 days');
+    const flags = page.getByRole('group', { name: 'DAFA standard' });
+    await flags.getByText('Payment terms: Net 30 days').waitFor();
+    await flags.getByText('Standard: At least 60 days').waitFor();
     check((await counterparty.inputValue()) === pickedCounterparty, 'The counterparty was lost while the rest of the form was filled in.');
     await shot('new-details');
     await visible(page.getByRole('button', { name: 'Continue' })).click();
@@ -176,9 +181,13 @@ async function journey(browser, baseUrl, width, height) {
     check((await submits.count()) === 1, `Step 4 has ${await submits.count()} "Submit for approval" buttons, expected one.`);
     await shot('new-approval');
     await submits.click();
+    await page.getByText('Give a reason for the approver').waitFor();
+    await flags.getByLabel('Reason: payment terms').fill('Small supplier, agreed for a lower price');
+    await submits.click();
     await page.getByText(/C-\d{4}-\d{4} submitted for approval/).waitFor();
     await page.getByRole('heading', { level: 1, name: title }).waitFor();
     check((await page.locator('main').innerText()).includes('In approval'), 'The new contract is not shown as "In approval".');
+    await visible(page.getByText('Reason: Small supplier, agreed for a lower price')).waitFor();
     log(`created "${title}" from the Supply agreement template and submitted it`);
     await shot('record-in-approval');
 

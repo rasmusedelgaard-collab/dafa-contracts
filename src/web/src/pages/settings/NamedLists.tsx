@@ -207,7 +207,7 @@ function NamedList({ resource, title, text, noun, list, create, update, remove, 
           title={`Delete ${deleting.name}?`}
           text={
             withSide
-              ? 'A type that is used by documents cannot be deleted: move them first. The type’s own approval, retention, field and reminder rules are deleted with it. This cannot be undone.'
+              ? 'A type that is used by documents cannot be deleted: move them first. The type’s own approval, DAFA standard, retention, field and reminder rules are deleted with it. This cannot be undone.'
               : `${capital}s that are used by contracts cannot be deleted. This cannot be undone.`
           }
           pending={del.isPending}

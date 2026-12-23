@@ -348,6 +348,7 @@ public class AssistantTools
                 contract.PriceAdjustment,
                 contract.GoverningLaw,
                 contract.LiabilityCap,
+                contract.LiabilityCapMonths,
                 contract.Exclusivity,
                 contract.SignedDate,
                 contract.Summary,

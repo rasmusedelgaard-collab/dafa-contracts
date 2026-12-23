@@ -180,6 +180,8 @@ public class Contract : IVersioned
     public DateOnly? PriceAdjustmentDate { get; set; }
     public string? GoverningLaw { get; set; }
     public string? LiabilityCap { get; set; }
+    /// <summary>December 2026 (schema step 12): the cap in months of fees, so it can be compared with the DAFA standard.</summary>
+    public int? LiabilityCapMonths { get; set; }
     public string? Exclusivity { get; set; }
     public bool? ChangeOfControl { get; set; }
     public string? Summary { get; set; }
@@ -195,8 +197,13 @@ public class Contract : IVersioned
     /// A term can be renewed only once: Renew is refused while the current deadline equals this value.
     /// </summary>
     public DateOnly? LastRenewedDeadline { get; set; }
-    /// <summary>JSON array of deviations found by the analyzer at intake.</summary>
+    /// <summary>
+    /// JSON array of the DAFA standard check as it was when the document was submitted (before December 2026:
+    /// what the analyzer found in the file). Drafts are checked live and do not use it.
+    /// </summary>
     public string? DeviationsJson { get; set; }
+    /// <summary>December 2026 (schema step 12): JSON array of the reasons given for values outside the DAFA standard.</summary>
+    public string? DeviationReasonsJson { get; set; }
     public Guid CreatedById { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -529,7 +536,6 @@ public class PendingUpload
     public long Size { get; set; }
     public byte[] Content { get; set; } = Array.Empty<byte>();
     public string? Summary { get; set; }
-    public string? DeviationsJson { get; set; }
     public Guid CreatedById { get; set; }
     public DateTime CreatedAt { get; set; }
 

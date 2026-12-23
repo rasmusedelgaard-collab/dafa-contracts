@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { apiMode } from '../../api';
 import { ApiError } from '../../api/api';
 import { permissions, qk, useApi, useInvalidateContracts, useMe } from '../../app/context';
-import type { ContractDetail, ContractDocument, ContractReminder, Obligation, RenewalDecision } from '../../api/types';
+import type { ContractDetail, ContractDocument, ContractReminder, Obligation, RenewalDecision, SubmitInput } from '../../api/types';
 import { Avatar, Button, ButtonLink, Card, CardTitle, EmptyState, ErrorState, Icon, Modal, Pill, Segmented, Skeleton, StatusPill, useToast } from '../../components';
 import { ApprovalRoute, DecisionForm, Deviations } from '../../features/Approval';
 import { RenewalDialog } from '../../features/RenewalDialog';
@@ -235,6 +235,14 @@ function shortMethod(method: string): string {
   return `${m.charAt(0).toLowerCase()}${m.slice(1)}`;
 }
 
+/** The cap as text, with the number of months when the text does not already say it. */
+function liabilityCapText(c: ContractDetail): string {
+  const months = c.liabilityCapMonths ?? null;
+  if (months === null) return c.liabilityCap ?? '–';
+  const text = `${months} months of fees`;
+  return !c.liabilityCap || c.liabilityCap.includes(String(months)) ? (c.liabilityCap ?? text) : `${c.liabilityCap} (${text})`;
+}
+
 function Facts({ c }: { c: ContractDetail }) {
   const facts: [string, string][] = [
     ['Term', c.endDate ? `${formatDate(c.startDate)} – ${formatDate(c.endDate)}` : `From ${formatDate(c.startDate)}, open-ended`],
@@ -248,7 +256,7 @@ function Facts({ c }: { c: ContractDetail }) {
     ['Payment terms', c.paymentTerms ?? '–'],
     ['Governing law', c.governingLaw ?? '–'],
     ['Change of control', c.changeOfControl === null ? 'Not set' : c.changeOfControl ? 'Yes, has a clause' : 'No clause'],
-    ['Liability cap', c.liabilityCap ?? '–'],
+    ['Liability cap', liabilityCapText(c)],
     ['Document type', c.typeName],
     ['Document no.', c.contractNo],
     // Always shown, so the grid is 15 cells (five full rows of three) with or without a planned reminder.
@@ -535,7 +543,7 @@ function ApprovalsTab({ c, onSubmit, submitting }: { c: ContractDetail; onSubmit
       <aside className="split__aside">
         <Card pad className="stack" style={{ gap: 12 }}>
           <CardTitle>What differs from the DAFA standard</CardTitle>
-          <Deviations items={c.deviations} />
+          <Deviations items={c.deviations} draft={c.status === 'Draft'} />
         </Card>
       </aside>
     </div>
@@ -853,7 +861,7 @@ export function Record() {
   const contract = useQuery({ queryKey: qk.contract(id), queryFn: () => api.getContract(id), retry: (count, e) => !(e instanceof ApiError && [403, 404].includes(e.status)) && count < 2 });
 
   const submit = useMutation({
-    mutationFn: () => api.submitContract(id),
+    mutationFn: (input: SubmitInput) => api.submitContract(id, input),
     onSuccess: async () => {
       await invalidate();
       toast.show('Submitted for approval');
@@ -959,7 +967,7 @@ export function Record() {
 
       {dialog?.kind === 'renewal' ? <RenewalDialog contractId={c.id} initial={dialog.initial} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'edit' ? <EditDetailsDialog contract={c} onClose={() => setDialog(null)} /> : null}
-      {dialog?.kind === 'submit' ? <SubmitDialog contract={c} submitting={submit.isPending} onSubmit={() => submit.mutate()} onClose={() => setDialog(null)} /> : null}
+      {dialog?.kind === 'submit' ? <SubmitDialog contract={c} submitting={submit.isPending} onSubmit={(input) => submit.mutate(input)} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'sign' ? <SignDialog contract={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'esign' ? <SendForSignatureDialog c={c} onClose={() => setDialog(null)} /> : null}
       {dialog?.kind === 'upload' ? <UploadDialog contract={c} seriesId={dialog.seriesId} onClose={() => setDialog(null)} /> : null}

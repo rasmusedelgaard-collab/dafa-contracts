@@ -40,7 +40,7 @@ const FIELD_LABELS: Record<string, string> = {
   delegateId: 'Delegate', responsibleId: 'Responsible', startDate: 'Start date', endDate: 'End date', noticePeriodDays: 'Notice period (days)',
   autoRenew: 'Automatic renewal', renewalMonths: 'Renewal period (months)', annualValue: 'Annual value', totalValue: 'Total value', currency: 'Currency',
   paymentTerms: 'Payment terms', priceAdjustment: 'Price adjustment', priceAdjustmentDate: 'Next price adjustment', governingLaw: 'Governing law',
-  liabilityCap: 'Liability cap', exclusivity: 'Exclusivity', changeOfControl: 'Change of control', status: 'Status', signedDate: 'Signed date',
+  liabilityCap: 'Liability cap', liabilityCapMonths: 'Liability cap (months of fees)', exclusivity: 'Exclusivity', changeOfControl: 'Change of control', status: 'Status', signedDate: 'Signed date',
   userId: 'Person away', deputyId: 'Deputy', from: 'From', to: 'To', note: 'Note', roles: 'Roles', departmentIds: 'Departments', managedEntityIds: 'Manages entities',
   isActive: 'Active', isGroupManagement: 'Group management', canSendForSignature: 'Can send for signature', signatureEntityIds: 'Signing entities',
   name: 'Name', email: 'E-mail', noticeDays: 'Reminder days', escalationDays: 'Escalation days', obligationDays: 'Task reminder days',
@@ -49,7 +49,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 const DATE_FIELDS = /(^|\.)(startDate|endDate|signedDate|priceAdjustmentDate|from|to|dueDate)$/;
 const MONEY_FIELDS = /(^|\.)(annualValue|totalValue|minValue|maxValue)$/;
-const NUMBER_FIELDS = /(^|\.)(noticePeriodDays|renewalMonths|escalationDays|obligationDays|sessionTimeoutMinutes|expiryDays|rateToDkk|priority|order|frequencyMonths|ddThresholdDkk)$/;
+const NUMBER_FIELDS = /(^|\.)(noticePeriodDays|renewalMonths|liabilityCapMonths|escalationDays|obligationDays|sessionTimeoutMinutes|expiryDays|rateToDkk|priority|order|frequencyMonths|ddThresholdDkk)$/;
 const REF_FIELDS = /(Id|Ids)$|^(owner|delegate|responsible|approver|counterpartyName)$/;
 
 const humanize = (key: string) =>

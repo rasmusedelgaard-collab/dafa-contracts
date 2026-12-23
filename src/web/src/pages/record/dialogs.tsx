@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { qk, useApi, useAppConfig, useInvalidateContracts, useLookups } from '../../app/context';
 import { fieldError, fieldErrors } from '../../lib/errors';
-import type { ContractDetail, DocumentKind, DocumentVersionStatus, LinkKind, Obligation } from '../../api/types';
+import type { ContractDetail, DocumentKind, DocumentVersionStatus, LinkKind, Obligation, SubmitInput } from '../../api/types';
 import { groupDocuments, likelySeries, suggestFromFileName } from '../../lib/documents';
 import { Button, Field, Modal, Segmented, Select, Skeleton, TextInput, useToast } from '../../components';
 import { ContractForm } from '../../features/ContractForm';
 import { formatDateTime, isIsoDate, todayIso } from '../../lib/dates';
 import { RoutePreview } from '../../features/Approval';
+import { reasonErrors, StandardFlags } from '../../features/Standard';
+import { missingReasons, reasonKey } from '../../lib/standard';
 import { formatFileSize, formatMoney, toDkk } from '../../lib/format';
 import { LOCKED_MESSAGE, UPLOAD_ACCEPT, UPLOAD_HINT, uploadError } from '../../lib/uploads';
 import { draftToInput, fieldsToDraft, hasErrors, parseWhole, validateDraft, type ContractDraft, type DraftErrors } from '../../lib/validation';
@@ -92,14 +94,27 @@ export function EditDetailsDialog({ contract, onClose }: DialogProps) {
       }
     >
       {contract.lockedFields.length > 0 ? <p className="banner tone-amber">{LOCKED_MESSAGE}</p> : null}
-      <ContractForm flat showTags={contract.canTag ?? contract.canEdit} draft={draft} errors={errors} onPatch={onPatch} lockedFields={contract.lockedFields} storedCounterparty={contract.supplierId ? null : contract.counterparty} />
+      <ContractForm flat checkStandard={contract.status === 'Draft'} showTags={contract.canTag ?? contract.canEdit} draft={draft} errors={errors} onPatch={onPatch} lockedFields={contract.lockedFields} storedCounterparty={contract.supplierId ? null : contract.counterparty} />
     </Modal>
   );
 }
 
 /** Confirms "Submit for approval" on a draft and shows who will approve, as the New contract flow does. */
-export function SubmitDialog({ contract, submitting, onSubmit, onClose }: DialogProps & { submitting: boolean; onSubmit: () => void }) {
+export function SubmitDialog({ contract, submitting, onSubmit, onClose }: DialogProps & { submitting: boolean; onSubmit: (input: SubmitInput) => void }) {
   const api = useApi();
+  // December 2026: a value outside the DAFA standard may need a reason before the document is submitted.
+  const flags = contract.deviations.filter((d) => d.result === 'Outside');
+  const [reasons, setReasons] = useState<Record<string, string>>(() => Object.fromEntries(flags.filter((d) => d.field).map((d) => [d.field!, d.reason ?? ''])));
+  const [errors, setErrors] = useState<DraftErrors>({});
+  const submit = () => {
+    const missing = missingReasons(flags, reasons);
+    setErrors(reasonErrors(missing));
+    if (missing.length > 0) {
+      window.setTimeout(() => document.querySelector<HTMLElement>('.modal [aria-invalid="true"]')?.focus(), 0);
+      return;
+    }
+    onSubmit({ deviationReasons: reasons });
+  };
   // The approval value is the larger of total and annual value, in DKK.
   const query = { entityId: contract.entityId, typeId: contract.typeId, departmentId: contract.departmentId, value: Math.round(toDkk(Math.max(contract.totalValue ?? 0, contract.annualValue ?? 0), contract.currency)) };
   const preview = useQuery({ queryKey: qk.approvalPreview(query), queryFn: () => api.previewApproval(query) });
@@ -109,7 +124,7 @@ export function SubmitDialog({ contract, submitting, onSubmit, onClose }: Dialog
       title="Submit for approval"
       subtitle={`${contract.title} · ${contract.contractNo}`}
       onClose={onClose}
-      onSubmit={onSubmit}
+      onSubmit={submit}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -123,6 +138,20 @@ export function SubmitDialog({ contract, submitting, onSubmit, onClose }: Dialog
     >
       {missing.length > 0 ? <p className="banner tone-amber">Complete the contract before you submit it. Missing: {missing.join(', ').toLowerCase()}.</p> : null}
       <p className="secondary">From submission on, the key terms are locked. Only an administrator can change them, or the contract comes back to you as a draft if an approver rejects it. A new version of an approved document needs a reason, which is kept in the audit log.</p>
+      {flags.length > 0 ? (
+        <div className="stack" style={{ gap: 10 }}>
+          <h3 className="card-title">Outside the DAFA standard</h3>
+          <StandardFlags
+            items={flags}
+            reasons={reasons}
+            errors={errors}
+            onReason={(field, reason) => {
+              setReasons((r) => ({ ...r, [field]: reason }));
+              setErrors(({ [reasonKey(field)]: _done, ...rest }) => rest);
+            }}
+          />
+        </div>
+      ) : null}
       <div className="stack" style={{ gap: 10 }}>
         <h3 className="card-title">Approval route</h3>
         <RoutePreview preview={preview.data} loading={preview.isLoading} />

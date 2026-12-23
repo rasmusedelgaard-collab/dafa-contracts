@@ -73,6 +73,8 @@ public class DocumentTypeMoveTests
             db.Templates.Add(new ContractTemplate { Id = Guid.NewGuid(), Name = "Old single", TypeId = old });
             db.ApprovalRules.Add(new ApprovalRule { Id = Guid.NewGuid(), Name = "Old type rule", TypeId = old });
             db.RetentionRules.Add(new RetentionRule { Id = Guid.NewGuid(), TypeId = old, Years = 5 });
+            db.StandardRules.Add(new StandardRule { Id = Guid.NewGuid(), Field = "noticePeriodDays", TypeId = old });
+            db.StandardRules.Add(new StandardRule { Id = Guid.NewGuid(), Field = "noticePeriodDays" });
             db.FieldRules.Add(new ContractTypeFieldRule { Id = Guid.NewGuid(), ContractTypeId = old, Field = "endDate", Required = true });
             db.ReminderSchedules.Add(new ReminderSchedule { Id = Guid.NewGuid(), ContractTypeId = old });
             db.SavedViews.Add(new SavedView { Id = Guid.NewGuid(), OwnerId = world.Owner, Name = "Old", QueryJson = "{\"typeId\":[\"" + old + "\"]}" });
@@ -92,6 +94,7 @@ public class DocumentTypeMoveTests
         Assert.Equal(world.TypeNda, template.TypeId);
         Assert.Equal(generalRules, after.ApprovalRules.Count());
         Assert.False(after.ApprovalRules.Any(r => r.TypeId == old));
+        Assert.Null(after.StandardRules.Single().TypeId);
         Assert.False(after.RetentionRules.Any(r => r.TypeId == old));
         Assert.False(after.FieldRules.Any(r => r.ContractTypeId == old));
         Assert.False(after.ReminderSchedules.Any(r => r.ContractTypeId == old));
@@ -134,6 +137,7 @@ public class DocumentTypeMoveTests
             db.Templates.Add(new ContractTemplate { Id = Guid.NewGuid(), Name = "Supply", TypeId = world.TypeSupplier });
             db.ApprovalRules.Add(new ApprovalRule { Id = Guid.NewGuid(), Name = "Old type rule", TypeId = world.TypeSupplier });
             db.RetentionRules.Add(new RetentionRule { Id = Guid.NewGuid(), TypeId = world.TypeSupplier, Years = 5 });
+            db.StandardRules.Add(new StandardRule { Id = Guid.NewGuid(), Field = "noticePeriodDays", TypeId = world.TypeSupplier });
         });
         var admin = world.As(world.Admin).Admin;
         var usage = await admin.GetContractTypeUsageAsync(world.TypeSupplier);
@@ -141,6 +145,7 @@ public class DocumentTypeMoveTests
         Assert.Equal(new[] { "Only old" }, usage.CustomFields);
         Assert.Equal(new[] { "Supply" }, usage.Templates);
         Assert.Contains("Old type rule", usage.ApprovalRules);
+        Assert.Equal(1, usage.StandardRules);
         Assert.True(usage.HasRetentionRule);
         Assert.False(usage.HasFieldRules);
         Assert.False(usage.HasReminderSchedule);

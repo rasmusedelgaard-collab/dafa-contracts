@@ -12,6 +12,7 @@ const COUNTS_AS: Record<ContractSide, string> = { Buy: 'spend', Sell: 'revenue',
 function ownRules(u: ContractTypeUsage): string[] {
   return [
     ...u.approvalRules.map((n) => `approval rule “${n}”`),
+    ...(u.standardRules ? [plural(u.standardRules, 'DAFA standard rule')] : []),
     ...(u.hasRetentionRule ? ['retention rule'] : []),
     ...(u.hasFieldRules ? ['field rules'] : []),
     ...(u.hasReminderSchedule ? ['reminder schedule'] : []),
@@ -95,7 +96,7 @@ export function MoveDocumentsDialog({ source, types, onClose }: { source: NamedR
             </p>
           ) : null}
           <p className="secondary">
-            From then on the documents follow the new type’s approval, retention, field and reminder rules. Approvals already given stay valid.
+            From then on the documents follow the new type’s approval, DAFA standard, retention, field and reminder rules. Approvals already given stay valid.
             {follows.length ? ` These custom fields and templates will also apply to the new type: ${follows.join(', ')}.` : ''}
           </p>
           {u.inApproval > 0 ? (
