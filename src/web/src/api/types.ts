@@ -132,6 +132,8 @@ export interface ContractFields {
   priceAdjustmentDate: string | null;
   governingLaw: string | null;
   liabilityCap: string | null;
+  /** December 2026: the cap in months of fees, so it can be compared with the DAFA standard. Absent on older APIs. */
+  liabilityCapMonths?: number | null;
   exclusivity: string | null;
   changeOfControl: boolean;
   summary: string | null;
@@ -243,10 +245,57 @@ export interface Obligation {
   status: 'Open' | 'Done';
 }
 
+export type DeviationSeverity = 'High' | 'Medium' | 'Low' | 'None';
+
+/** One field compared with the DAFA standard. Results stored before December 2026 have only the first three. */
 export interface Deviation {
-  severity: 'High' | 'Medium' | 'Low' | 'None';
+  severity: DeviationSeverity;
   text: string;
   standard: string;
+  /** A built-in field key, or "cf." + a custom field key. */
+  field?: string | null;
+  /** `Check`: there is a value, but it cannot be compared with the limit. */
+  result?: 'Outside' | 'Within' | 'NotStated' | 'Check' | null;
+  value?: string | null;
+  reasonRequired?: boolean;
+  reason?: string | null;
+  guidance?: string | null;
+  /** Entered after the document was submitted: the approvers did not see this value. */
+  laterChange?: boolean;
+}
+
+export type StandardOperator = 'AtLeast' | 'AtMost' | 'Between' | 'OneOf' | 'Contains' | 'YesNo' | 'Stated';
+
+/** Settings > DAFA standard (December 2026). */
+export interface StandardRuleInput {
+  field: string;
+  operator: StandardOperator;
+  minValue: number | null;
+  maxValue: number | null;
+  /** Words (`Contains`), options (`OneOf`) or one of "yes" and "no" (`YesNo`). */
+  values: string[];
+  side: ContractSide | null;
+  typeId: Id | null;
+  entityId: Id | null;
+  departmentId: Id | null;
+  severity: Exclude<DeviationSeverity, 'None'>;
+  reasonRequired: boolean;
+  /** Shown to users instead of the limit. */
+  description: string | null;
+  guidance: string | null;
+  isActive: boolean;
+}
+
+export interface StandardRule extends StandardRuleInput {
+  id: Id;
+  fieldLabel: string;
+  /** The standard in words, as users see it. */
+  standard: string;
+}
+
+export interface SubmitInput {
+  /** Why the document is outside the DAFA standard, by field. */
+  deviationReasons?: Record<string, string>;
 }
 
 export type ApprovalStepStatus = 'Waiting' | 'Pending' | 'Approved' | 'Rejected' | 'Delegated';
@@ -378,6 +427,8 @@ export interface ContractInput extends ContractFields, ContractInputV3 {
   uploadId?: Id | null;
   /** December 2026, only on create: more uploaded files (appendices, amendments) stored with the record. */
   attachedUploads?: AttachedUploadInput[];
+  /** December 2026: why values are outside the DAFA standard, by field. Omitted fields keep their reason. */
+  deviationReasons?: Record<string, string>;
 }
 
 export interface Supplier {
@@ -437,7 +488,6 @@ export interface ExtractResult {
   pages: number;
   suggestions: Suggestion[];
   summary: string;
-  deviations: Deviation[];
   /** Set when the file was too large or too slow to read; then there are no suggestions. */
   note?: string | null;
   /** December 2026: what the file probably is (main contract, appendix, amendment, other). */

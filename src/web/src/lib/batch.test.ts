@@ -9,7 +9,6 @@ function file(id: string, kind: RoleKind, opts: { party?: string; title?: string
     size: 1000,
     pages: 1,
     summary: '',
-    deviations: [],
     suggestions: [
       ...(opts.party ? [{ field: 'counterpartyName', value: opts.party, confidence: 0.8 }] : []),
       ...(opts.title ? [{ field: 'title', value: opts.title, confidence: 0.6 }] : []),

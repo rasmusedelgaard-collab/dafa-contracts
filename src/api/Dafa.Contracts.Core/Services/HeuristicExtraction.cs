@@ -81,10 +81,9 @@ public static class HeuristicExtraction
             liabilityCap = Regex.Replace(liabilityCap, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim();
         }
         Suggest(analysis, "liabilityCap", liabilityCap, 0.55);
-        int? capMonths = null;
         if (liabilityCap is not null)
         {
-            capMonths = FindPeriodMonths(liabilityCap, ContractLexicon.PeriodPattern);
+            Suggest(analysis, "liabilityCapMonths", FindPeriodMonths(liabilityCap, ContractLexicon.PeriodPattern)?.ToString(CultureInfo.InvariantCulture), 0.5);
         }
 
         var changeOfControl = Matches(text, ContractLexicon.ChangeOfControlPattern);
@@ -128,63 +127,8 @@ public static class HeuristicExtraction
             Suggest(analysis, "exclusivity", "Exclusivity clause found", 0.5);
         }
 
-        analysis.Deviations = FindDeviations(law, liabilityCap, capMonths, autoRenew, renewalMonths, indexLinked, fixedIncrease);
         analysis.Summary = BuildSummary(title, counterparty, startDate, endDate, noticeDays, autoRenew, renewalMonths, law, changeOfControl);
         return analysis;
-    }
-
-
-    /// <summary>Deviations from the DAFA standard position (placeholder standard until Legal confirms it).</summary>
-    public static List<Deviation> FindDeviations(
-        string? governingLaw, string? liabilityCap, int? capMonths, bool autoRenew, int? renewalMonths,
-        bool indexLinked, string? fixedIncreasePercent)
-    {
-        var deviations = new List<Deviation>();
-        const string capStandard = "Liability cap of at least 12 months' fees";
-        if (capMonths is not null && capMonths.Value < 12)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.High, Text = "Liability is capped at " + capMonths.Value + " months, below the standard.", Standard = capStandard });
-        }
-        else if (capMonths is not null)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.None, Text = "Liability cap of " + capMonths.Value + " months.", Standard = capStandard });
-        }
-        else if (liabilityCap is not null)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.Low, Text = "Liability cap found but not expressed in months: " + Shorten(liabilityCap, 90), Standard = capStandard });
-        }
-
-        const string renewalStandard = "Automatic renewal for at most 12 months at a time";
-        if (autoRenew && renewalMonths is not null && renewalMonths.Value > 12)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.Medium, Text = "Renews automatically for " + renewalMonths.Value + " months at a time.", Standard = renewalStandard });
-        }
-        else if (autoRenew && renewalMonths is not null)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.None, Text = "Renews automatically for " + renewalMonths.Value + " months at a time.", Standard = renewalStandard });
-        }
-
-        const string priceStandard = "Price changes only by a published index";
-        if (!indexLinked && fixedIncreasePercent is not null)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.Medium, Text = "Price increase of " + fixedIncreasePercent + "% that is not linked to an index.", Standard = priceStandard });
-        }
-        else if (indexLinked)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.None, Text = "Price adjustment follows an index.", Standard = priceStandard });
-        }
-
-        const string lawStandard = "Governing law stated (Danish law preferred)";
-        if (governingLaw is null)
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.Medium, Text = "No governing law clause was found.", Standard = lawStandard });
-        }
-        else
-        {
-            deviations.Add(new Deviation { Severity = DeviationSeverity.None, Text = "Governing law: " + governingLaw + ".", Standard = lawStandard });
-        }
-
-        return deviations.OrderBy(d => (int)d.Severity).ToList();
     }
 
     // ---------- helpers ----------
@@ -637,9 +581,6 @@ public static class HeuristicExtraction
         var lower = value.ToLowerInvariant();
         return char.ToUpperInvariant(lower[0]) + lower.Substring(1);
     }
-
-    private static string Shorten(string value, int max) =>
-        value.Length <= max ? value : value.Substring(0, max).TrimEnd() + "...";
 
     private static string BuildSummary(
         string? title, string? counterparty, DateOnly? startDate, DateOnly? endDate, int? noticeDays,

@@ -44,6 +44,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<CounterpartyService>();
         services.AddScoped<ImportService>();
         services.AddScoped<PaymentTermService>();
+        services.AddScoped<StandardRuleService>();
         services.AddScoped<ApproverRoleService>();
         services.AddScoped<SyncService>();
         services.AddScoped<DocumentTextIndexer>();

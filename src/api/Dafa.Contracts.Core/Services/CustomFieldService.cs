@@ -234,6 +234,11 @@ public class CustomFieldService
         {
             throw new ConflictException("Contracts have values for this field. Deactivate it instead.", ProblemTypesV3.InUse);
         }
+        var ruleField = StandardFields.CustomPrefix + definition.Key;
+        if (await _db.StandardRules.AnyAsync(r => r.Field == ruleField, cancellationToken))
+        {
+            throw new ConflictException("A DAFA standard rule uses this field. Delete the rule in Settings > DAFA standard first, or deactivate the field.", ProblemTypesV3.InUse);
+        }
         _db.CustomFieldDefinitions.Remove(definition);
         _audit.Record("settings.custom-fields", "Deleted custom field " + definition.Label + " (" + definition.Key + ")");
         await _db.SaveChangesAsync(cancellationToken);

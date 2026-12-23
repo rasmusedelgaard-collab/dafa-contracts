@@ -6,7 +6,9 @@ import { errorMessage, fieldErrors } from '../../lib/errors';
 import { permissions, qk, useApi, useAppConfig, useInvalidateContracts, useLookups, useMe, useReminderSettings, useScope } from '../../app/context';
 import type { ContractDetail, ExtractResult, LinkKind, ObligationInput, Template } from '../../api/types';
 import { Button, ButtonLink, Card, CardTitle, EmptyState, Field, Icon, Pill, Select, Skeleton, TextInput, useToast } from '../../components';
-import { Deviations, RoutePreview } from '../../features/Approval';
+import { RoutePreview } from '../../features/Approval';
+import { reasonErrors, StandardFlags, useStandardCheck } from '../../features/Standard';
+import { missingReasons, reasonKey } from '../../lib/standard';
 import { ContractForm } from '../../features/ContractForm';
 import { INTAKE_ACCEPT, intakeUploadError } from '../../lib/uploads';
 import { formatDate, formatDayMonth, noticeDeadline, reminderSchedule } from '../../lib/dates';
@@ -455,6 +457,23 @@ export function NewContract() {
   // The form already names entity, type and department, but the debounced query has not caught up: still loading.
   const previewPending = !canPreview && !!(draft.entityId && draft.typeId && draft.departmentId);
 
+  // ----- DAFA standard -----
+  const standard = useStandardCheck(draft, step === 3);
+  const submitNow = () => {
+    const missing = missingReasons(standard.items, draft.deviationReasons);
+    if (missing.length > 0) {
+      setErrors((e) => ({ ...e, ...reasonErrors(missing) }));
+      toast.error(null, `Give a reason for ${missing.length === 1 ? 'the value' : `the ${missing.length} values`} outside the DAFA standard, or save as a draft.`);
+      window.setTimeout(() => document.querySelector<HTMLElement>('.flow [aria-invalid="true"]')?.focus(), 0);
+      return;
+    }
+    save.mutate(true);
+  };
+  const giveReason = (field: string, reason: string) => {
+    setDraft((d) => ({ ...d, deviationReasons: { ...d.deviationReasons, [field]: reason } }));
+    setErrors(({ [reasonKey(field)]: _done, ...rest }) => rest);
+  };
+
   // ----- save -----
   const save = useMutation({
     mutationFn: async (submit: boolean): Promise<{ contract: ContractDetail; warnings: string[] }> => {
@@ -512,7 +531,7 @@ export function NewContract() {
     } else if (step === 2) {
       goTo(3);
     } else {
-      save.mutate(true);
+      submitNow();
     }
   };
 
@@ -551,12 +570,6 @@ export function NewContract() {
         <RoutePreview preview={canPreview ? preview.data : undefined} loading={previewPending || (canPreview && preview.isLoading)} />
         <span className="caption">From the approval rules in Settings, for {formatMoney(routeValue(draft), 'DKK')} (the larger of total and annual value). Value bands are placeholders.</span>
       </Card>
-      {source?.kind === 'upload' ? (
-        <Card pad className="stack" style={{ gap: 12 }}>
-          <CardTitle>What differs from the DAFA standard</CardTitle>
-          <Deviations items={source.result.deviations} />
-        </Card>
-      ) : null}
     </aside>
   );
 
@@ -737,6 +750,10 @@ export function NewContract() {
                 </dl>
               </Card>
               <Card pad className="stack" style={{ gap: 10, padding: 18 }}>
+                <CardTitle>DAFA standard</CardTitle>
+                <StandardFlags items={standard.items} loading={standard.loading} reasons={draft.deviationReasons} errors={errors} onReason={giveReason} />
+              </Card>
+              <Card pad className="stack" style={{ gap: 10, padding: 18 }}>
                 <CardTitle>Saved with the document</CardTitle>
                 <div className="row-flex" style={{ gap: 8 }}>
                   <Pill tone="blue">{source?.kind === 'upload' ? source.result.fileName : source?.kind === 'template' ? `Draft from the ${source.template.name} template` : 'No document'}</Pill>
@@ -748,7 +765,7 @@ export function NewContract() {
                 <Button variant="secondary" loading={save.isPending && save.variables === false} disabled={busy} onClick={() => save.mutate(false)}>
                   Save as draft
                 </Button>
-                <Button loading={save.isPending && save.variables === true} disabled={busy} onClick={() => save.mutate(true)}>
+                <Button loading={save.isPending && save.variables === true} disabled={busy || standard.loading || standard.stale} onClick={submitNow}>
                   Submit for approval
                 </Button>
               </div>

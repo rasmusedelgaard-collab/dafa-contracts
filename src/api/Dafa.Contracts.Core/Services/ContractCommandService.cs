@@ -47,6 +47,8 @@ public static class ContractValidator
         if (input.AutoRenew is null) Add(errors, "autoRenew", "State whether the contract renews automatically.");
         if (input.RenewalMonths is not null && (input.RenewalMonths.Value < 1 || input.RenewalMonths.Value > 240))
             Add(errors, "renewalMonths", "Renewal period must be between 1 and 240 months.");
+        if (input.LiabilityCapMonths is < 0 or > 1200)
+            Add(errors, "liabilityCapMonths", "Enter the cap as 0 to 1200 months of fees.");
 
         if (string.IsNullOrWhiteSpace(input.Currency)) Add(errors, "currency", "Currency is required.");
         else if (!(isKnownCurrency ?? CurrencyRates.IsKnown)(input.Currency.Trim().ToUpperInvariant())) Add(errors, "currency", "Unknown currency.");
@@ -116,7 +118,7 @@ public static class ApprovedTerms
     {
         "title", "typeId", "supplierId", "counterpartyName", "entityId", "departmentId",
         "startDate", "endDate", "openEnded", "noticePeriodDays", "autoRenew", "renewalMonths",
-        "annualValue", "totalValue", "currency", "liabilityCap", "exclusivity", "changeOfControl",
+        "annualValue", "totalValue", "currency", "paymentTerms", "liabilityCap", "liabilityCapMonths", "exclusivity", "changeOfControl",
         "governingLaw", "priceAdjustment", "priceAdjustmentDate"
     };
 
@@ -148,7 +150,9 @@ public static class ApprovedTerms
             case "annualValue":
             case "totalValue": return contract.AnnualValue is not null || contract.TotalValue is not null;
             case "currency": return Filled(contract.Currency);
+            case "paymentTerms": return Filled(contract.PaymentTerms);
             case "liabilityCap": return Filled(contract.LiabilityCap);
+            case "liabilityCapMonths": return contract.LiabilityCapMonths is not null;
             case "exclusivity": return Filled(contract.Exclusivity);
             case "governingLaw": return Filled(contract.GoverningLaw);
             case "priceAdjustment": return Filled(contract.PriceAdjustment);
@@ -242,6 +246,7 @@ public static class ContractChanges
         Add(changes, "priceAdjustmentDate", "Price adjustment date", current.PriceAdjustmentDate == proposed.PriceAdjustmentDate, Date(current.PriceAdjustmentDate), Date(proposed.PriceAdjustmentDate));
         Add(changes, "governingLaw", "Governing law", current.GoverningLaw == proposed.GoverningLaw, Text(current.GoverningLaw), Text(proposed.GoverningLaw));
         Add(changes, "liabilityCap", "Liability cap", current.LiabilityCap == proposed.LiabilityCap, Text(current.LiabilityCap), Text(proposed.LiabilityCap));
+        Add(changes, "liabilityCapMonths", "Liability cap (months of fees)", current.LiabilityCapMonths == proposed.LiabilityCapMonths, Whole(current.LiabilityCapMonths), Whole(proposed.LiabilityCapMonths));
         Add(changes, "exclusivity", "Exclusivity", current.Exclusivity == proposed.Exclusivity, Text(current.Exclusivity), Text(proposed.Exclusivity));
         Add(changes, "changeOfControl", "Change of control", current.ChangeOfControl == proposed.ChangeOfControl, YesNo(current.ChangeOfControl), YesNo(proposed.ChangeOfControl));
         Add(changes, "summary", "Summary", current.Summary == proposed.Summary, Text(current.Summary), Text(proposed.Summary));
@@ -291,6 +296,7 @@ public static class ContractChanges
             PriceAdjustmentDate = contract.PriceAdjustmentDate is null ? DateOnly.MinValue : null,
             GoverningLaw = contract.GoverningLaw + "\u0001",
             LiabilityCap = contract.LiabilityCap + "\u0001",
+            LiabilityCapMonths = contract.LiabilityCapMonths is null ? -1 : null,
             Exclusivity = contract.Exclusivity + "\u0001",
             ChangeOfControl = contract.ChangeOfControl is null ? true : null,
             Summary = contract.Summary + "\u0001"
@@ -637,6 +643,7 @@ public class ContractCommandService
         contract.PriceAdjustmentDate = input.PriceAdjustmentDate;
         contract.GoverningLaw = Clean(input.GoverningLaw);
         contract.LiabilityCap = Clean(input.LiabilityCap);
+        contract.LiabilityCapMonths = input.LiabilityCapMonths;
         contract.Exclusivity = Clean(input.Exclusivity);
         contract.ChangeOfControl = input.ChangeOfControl;
         contract.Summary = Clean(input.Summary);
@@ -682,7 +689,6 @@ public class ContractCommandService
             {
                 throw new InputValidationException("uploadId", "The uploaded file was not found. Upload it again.");
             }
-            contract.DeviationsJson = upload.DeviationsJson;
             if (contract.Summary is null)
             {
                 contract.Summary = upload.Summary;
@@ -716,15 +722,14 @@ public class ContractCommandService
         {
             throw new InputValidationException("attachedUploads", "A record can be created with at most " + UploadBatchService.MaxFiles + " files at a time.");
         }
-        if (contract.DeviationsJson is null && attached.Count > 0)
+        if (upload is null && attached.Count > 0)
         {
-            // No main file: the first main or other file of the group gives the deviations and summary.
-            var first = attached.Select(a => a.Upload).First();
-            contract.DeviationsJson = first.DeviationsJson;
-            contract.Summary ??= first.Summary;
+            // No main file: the first file of the group gives the summary.
+            contract.Summary ??= attached[0].Upload.Summary;
         }
 
         await CustomFields().SaveValuesAsync(contract.Id, customValues, true, cancellationToken);
+        await StoreReasonsAsync(contract, input.DeviationReasons, cancellationToken);
         if (input.TagIds is not null)
         {
             await ContractTagWriter.ReplaceAsync(_db, contract.Id, input.TagIds, true, cancellationToken);
@@ -860,6 +865,14 @@ public class ContractCommandService
         var customChanged = input.CustomFields is null
             ? new List<FieldChange>()
             : await CustomFields().SaveValuesAsync(contract.Id, customValues, false, cancellationToken);
+        if (contract.Status == ContractStatus.Draft)
+        {
+            await StoreReasonsAsync(contract, input.DeviationReasons, cancellationToken);
+        }
+        else
+        {
+            await StandardCheck.AddLaterChangesAsync(_db, contract, changes.Concat(customChanged).Select(c => c.Field), cancellationToken);
+        }
         var tagsChanged = false;
         if (input.TagIds is not null)
         {
@@ -931,7 +944,19 @@ public class ContractCommandService
         _audit.Record("reminders.reset", text + ".", contract.Id);
     }
 
-    public async Task SubmitAsync(Guid contractId, CancellationToken cancellationToken = default)
+    /// <summary>Keeps the reasons for values outside the DAFA standard with the draft. Null = none given.</summary>
+    private async Task StoreReasonsAsync(Contract contract, IReadOnlyDictionary<string, string?>? reasons, CancellationToken cancellationToken)
+    {
+        if (reasons is null)
+        {
+            return;
+        }
+        var deviations = await StandardCheck.OfDraftAsync(_db, contract, cancellationToken);
+        contract.DeviationReasonsJson = StandardCheck.ApplyReasons(deviations, reasons);
+    }
+
+    /// <param name="input">December 2026: reasons for values outside the DAFA standard; they add to those saved with the draft.</param>
+    public async Task SubmitAsync(Guid contractId, SubmitInput? input = null, CancellationToken cancellationToken = default)
     {
         var contract = await _access.GetEditableAsync(contractId, cancellationToken);
         if (contract.Status != ContractStatus.Draft)
@@ -945,6 +970,7 @@ public class ContractCommandService
         stored.PriceAdjustment = contract.PriceAdjustment;
         stored.GoverningLaw = contract.GoverningLaw;
         stored.LiabilityCap = contract.LiabilityCap;
+        stored.LiabilityCapMonths = contract.LiabilityCapMonths;
         stored.Exclusivity = contract.Exclusivity;
         stored.Summary = contract.Summary;
         await CustomFields().CheckRequiredRulesAsync(stored, errors, cancellationToken);
@@ -954,15 +980,28 @@ public class ContractCommandService
         {
             ContractValidator.Add(errors, "missingData", "Complete the missing data before submitting: " + string.Join(", ", missing) + ".");
         }
+        // December 2026: a deviation from the DAFA standard never blocks, but it needs a reason where the rule says so.
+        var deviations = await StandardCheck.OfDraftAsync(_db, contract, cancellationToken);
+        var reasons = StandardCheck.ApplyReasons(deviations, input?.DeviationReasons);
+        foreach (var item in deviations.Where(d => d.ReasonRequired && d.Reason is null))
+        {
+            ContractValidator.Add(errors, "deviationReasons." + item.Field, "Give a reason for the deviation from the DAFA standard. " + item.Text + ". Standard: " + item.Standard + ".");
+        }
         if (errors.Count > 0)
         {
             throw new InputValidationException(errors);
         }
+        contract.DeviationReasonsJson = reasons;
+        contract.DeviationsJson = JsonDefaults.Write(deviations);
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
         var instance = await _approvals.StartAsync(contract, profile.UserId, cancellationToken);
         contract.Status = ContractStatus.InApproval;
         contract.UpdatedAt = _clock.UtcNow;
-        _audit.Record("approval.started", "Submitted for approval (rule: " + instance.RuleName + ")", contract.Id);
+        var outside = deviations.Where(d => d.Result == StandardCheck.Outside).ToList();
+        _audit.Record("approval.started", "Submitted for approval (rule: " + instance.RuleName + ")"
+            + (outside.Count == 0 ? "" : ". Outside the DAFA standard: "
+                + string.Join("; ", outside.Select(d => d.Text + " (standard: " + d.Standard + ")" + (d.Reason is null ? "" : ", reason: \"" + d.Reason + "\"")))),
+            contract.Id);
         try
         {
             await _db.SaveChangesAsync(cancellationToken);

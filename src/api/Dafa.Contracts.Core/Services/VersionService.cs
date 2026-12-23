@@ -24,7 +24,7 @@ public class VersionService
         ("noticePeriodDays", "Notice period"), ("autoRenew", "Automatic renewal"), ("renewalMonths", "Renewal period"),
         ("annualValue", "Annual value"), ("totalValue", "Total value"), ("currency", "Currency"), ("paymentTerms", "Payment terms"),
         ("priceAdjustment", "Price adjustment"), ("priceAdjustmentDate", "Next price adjustment"), ("governingLaw", "Governing law"),
-        ("liabilityCap", "Liability cap"), ("exclusivity", "Exclusivity"), ("changeOfControl", "Change of control"), ("status", "Status")
+        ("liabilityCap", "Liability cap"), ("liabilityCapMonths", "Liability cap (months of fees)"), ("exclusivity", "Exclusivity"), ("changeOfControl", "Change of control"), ("status", "Status")
     };
 
     private static readonly Dictionary<string, string> StatusAfter = new(StringComparer.Ordinal)
