@@ -1,11 +1,12 @@
 // "Start from a template" in New contract (owner item E): categories as filter chips, a search
 // box, each template with its description, category, language and contract types, and a preview
-// of the fields it fills in.
+// window that shows the finished document.
 import { useId, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { qk, useApi, useLookups } from '../app/context';
 import type { Template } from '../api/types';
 import { Button, EmptyState, ErrorState, Skeleton, TextInput } from '../components';
+import { TemplatePreviewDialog } from './TemplatePreviewDialog';
 
 const LANGUAGE: Record<string, string> = { da: 'Danish', en: 'English', sv: 'Swedish', de: 'German', pl: 'Polish', it: 'Italian', zh: 'Chinese' };
 
@@ -16,7 +17,7 @@ export function TemplateChooser({ disabled, onPick }: { disabled?: boolean; onPi
   const categories = useQuery({ queryKey: [...qk.templates, 'categories'], queryFn: () => api.getTemplateCategories(), staleTime: 60_000 });
   const [category, setCategory] = useState<string>('all');
   const [q, setQ] = useState('');
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Template | null>(null);
   const searchId = useId();
   const all = useMemo(() => templates.data ?? [], [templates.data]);
   const shown = all.filter((t) => (category === 'all' || (category === 'none' ? !t.categoryId : t.categoryId === category)) && (!q.trim() || `${t.name} ${t.description}`.toLowerCase().includes(q.trim().toLowerCase())));
@@ -71,33 +72,22 @@ export function TemplateChooser({ disabled, onPick }: { disabled?: boolean; onPi
               <span className="kv__k">{[t.categoryName, t.language ? LANGUAGE[t.language] : null, typeNames(t)].filter(Boolean).join(' · ')}</span>
             </span>
           </button>
-          <Button variant="ghost" size="sm" aria-expanded={preview === t.id} aria-describedby={`${searchId}-${t.id}`} onClick={() => setPreview(preview === t.id ? null : t.id)}>
-            {preview === t.id ? 'Hide preview' : 'Preview'}
+          <Button variant="ghost" size="sm" aria-haspopup="dialog" aria-describedby={`${searchId}-${t.id}`} onClick={() => setPreview(t)}>
+            Preview
           </Button>
-          {preview === t.id ? <TemplatePreview id={t.id} /> : null}
         </div>
       ))}
-    </div>
-  );
-}
-
-function TemplatePreview({ id }: { id: string }) {
-  const api = useApi();
-  const p = useQuery({ queryKey: [...qk.templates, 'preview', id], queryFn: () => api.getTemplatePreview(id), staleTime: 60_000 });
-  if (p.isLoading) return <Skeleton height={80} radius={12} />;
-  if (p.isError || !p.data) return <ErrorState text="The preview could not be loaded." onRetry={() => void p.refetch()} />;
-  return (
-    <div className="template-preview">
-      <span className="caption">Fields filled in from the form</span>
-      <ul className="template-preview__fields">
-        {p.data.placeholders.map((f) => (
-          <li key={f.name}>
-            <code>{`{{${f.name}}}`}</code> <span>{f.label}</span>
-            {f.sample ? <span className="caption"> e.g. {f.sample}</span> : null}
-          </li>
-        ))}
-      </ul>
-      {p.data.excerpt ? <pre className="template-preview__text">{p.data.excerpt}</pre> : null}
+      {preview ? (
+        <TemplatePreviewDialog
+          template={preview}
+          disabled={disabled}
+          onClose={() => setPreview(null)}
+          onUse={() => {
+            setPreview(null);
+            onPick(preview);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

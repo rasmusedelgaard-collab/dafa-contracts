@@ -54,7 +54,7 @@ describe('E-signature (owner item H)', () => {
 });
 
 describe('Templates by category (owner item E)', () => {
-  it('New contract shows categories as filters and a preview of the fields', async () => {
+  it('New contract shows categories as filters, and Preview opens the finished document in a window', async () => {
     const user = userEvent.setup();
     renderApp('/contracts/new?start=template', USER.jon);
     const cats = await screen.findByRole('group', { name: 'Template category' });
@@ -62,7 +62,15 @@ describe('Templates by category (owner item E)', () => {
     expect(screen.queryByRole('button', { name: /^DOC Supply agreement/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Mutual NDA/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText('{{counterparty}}')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Mutual NDA' });
+    const frame = await within(dialog).findByTitle<HTMLIFrameElement>('Preview of Mutual NDA');
+    // The document cannot run anything, and holds example values instead of placeholders.
+    expect(frame.getAttribute('sandbox')).toBe('allow-same-origin');
+    expect(frame.srcdoc).toContain('between DAFA A/S and Nordpolymer Compounds ApS');
+    expect(frame.srcdoc).not.toContain('{{');
+    await user.click(within(dialog).getByRole('button', { name: 'Use this template' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText(/Fill in the details. They are written into the template/)).toBeInTheDocument();
   });
 
   it('an admin adds a category and it is listed', async () => {

@@ -328,7 +328,7 @@ public sealed class Actor
         Signatures = new SignatureService(Db, user, Access, clock, audit, writer, world.Store, Dispatcher, Providers);
         Pickers = new PickerService(Db, user, clock, audit);
         Distinct = new DistinctValuesService(Db, user, Access, clock);
-        Templates = new TemplateCatalogService(Db, user, audit, new DocumentTextExtractor());
+        Templates = new TemplateCatalogService(Db, user, audit, new DocumentTextExtractor(), new OpenXmlTemplateEngine());
         Branding = new BrandingService(Db, user, clock, audit);
         OrgLinks = new OrgLinkService(Db, clock, audit, world.Probe, world.Modes);
         Storage = new StorageService(Db, world.Store, clock, audit, user, world.Modes, world.Health);

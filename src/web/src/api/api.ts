@@ -343,6 +343,8 @@ export interface Api {
   getTemplateCategories(): Promise<TemplateCategory[]>;
   /** `GET templates/{id}/preview` */
   getTemplatePreview(id: Id): Promise<TemplatePreviewInfo>;
+  /** `GET templates/{id}/preview/document`: the Word document the template makes, with example values. */
+  getTemplatePreviewDocument(id: Id): Promise<FileDownload>;
   /** `GET branding` (anonymous) */
   getBranding(): Promise<Branding>;
   /** Absolute URL for a relative asset path returned by the API (logo). */

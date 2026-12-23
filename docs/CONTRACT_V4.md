@@ -135,6 +135,10 @@ kept.
 - `GET templates/{id}/preview` (any user) → `TemplatePreviewInfo`
   `{ id, name, description, placeholders: [{ name, label, sample }], excerpt }` where `excerpt` is
   the first ~1 000 characters of the template text with `{{placeholders}}` kept.
+- `GET templates/{id}/preview/document` (any user) → the .docx the template makes, filled by the
+  same engine as `intake/from-template` with the example value of every field; fields a new draft
+  leaves blank (contract no, link, signed date, tags, signatories) are blank. Nothing is stored.
+  The frontend draws it in a preview window (`docx-preview`, in a frame that cannot run scripts).
 
 ## 6. Logo (F)
 
@@ -286,7 +290,7 @@ hashed `assets/*` files for at least one release (or serve `index.html` with
 | `counterparties` | POST | per `counterpartyCreation` |
 | `contracts/distinct` | GET | any (scoped) |
 | `home`, `renewals`, `approvals/mine`, `search`, `overview` + `entityId` | GET | as before |
-| `template-categories`, `templates/{id}/preview` | GET | any |
+| `template-categories`, `templates/{id}/preview`, `templates/{id}/preview/document` | GET | any |
 | `admin/template-categories[/{id}]`, `admin/template-categories/order` | * | Admin |
 | `branding`, `branding/logo` | GET | anonymous |
 | `admin/branding/logo` | POST, DELETE | Admin |

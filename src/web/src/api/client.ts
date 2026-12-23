@@ -240,6 +240,7 @@ export function createHttpApi(): Api {
     createCounterpartyQuick: (input: unknown) => post('counterparties', input),
     getTemplateCategories: () => get('template-categories'),
     getTemplatePreview: (id: Id) => get(`templates/${id}/preview`),
+    getTemplatePreviewDocument: (id: Id) => download(`templates/${id}/preview/document`, 'template.docx'),
     getBranding: () => get('branding'),
     assetUrl: (path: string) => (/^(https?:|data:|blob:|\/)/.test(path) ? path : `${BASE}/${path}`),
     getSignaturePermissions: (contractId: Id) => get(`contracts/${contractId}/signature-permissions`),

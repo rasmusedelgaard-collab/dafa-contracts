@@ -207,37 +207,13 @@
   align-items: center;
   gap: 6px 8px;
 }
-.template-item .template-preview {
-  grid-column: 1 / -1;
-}
-.template-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
+.docx-frame {
+  display: block;
+  width: 100%;
+  height: min(72vh, 1000px);
   border: 1px solid var(--border-soft);
   border-radius: 12px;
   background: var(--tint-2);
-}
-.template-preview__fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-}
-.template-preview__fields code {
-  color: var(--primary);
-}
-.template-preview__text {
-  max-height: 160px;
-  overflow: auto;
-  margin: 0;
-  white-space: pre-wrap;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--text-2);
 }
 .check-grid {
   display: grid;
