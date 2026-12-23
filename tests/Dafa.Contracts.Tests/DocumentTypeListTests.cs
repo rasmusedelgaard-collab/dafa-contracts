@@ -16,9 +16,9 @@ public sealed class DocumentTypeListTests : IDisposable
     private static readonly string[] Expected =
     {
         "Purchase & supply agreement|Buy", "Services & consultancy|Buy", "IT, software & data processing|Buy",
-        "Transport & logistics|Buy", "Equipment lease & maintenance|Buy",
+        "Transport & logistics|Buy", "Equipment lease & maintenance|Buy", "Property lease|Buy", "Insurance|Buy",
         "Sales & supply agreement|Sell", "Distributor & agent agreement|Sell", "Customer bonus & price agreement|Sell",
-        "NDA|Neutral", "Property lease|Neutral", "Loan, bank & guarantee|Neutral", "Insurance|Neutral",
+        "NDA|Neutral", "Loan, bank & guarantee|Neutral",
         "Intercompany agreement|Neutral", "Corporate & M&A|Neutral", "IP & licence|Neutral"
     };
 
@@ -117,6 +117,7 @@ public sealed class DocumentTypeListTests : IDisposable
             db.FieldRules.Add(new ContractTypeFieldRule { Id = Guid.NewGuid(), ContractTypeId = lease, Field = "endDate", Required = true });
             db.ReminderSchedules.Add(new ReminderSchedule { Id = Guid.NewGuid(), ContractTypeId = lease, NoticeDays = "270,180", EscalationDays = 60 });
             db.ApprovalRules.Add(new ApprovalRule { Id = Guid.NewGuid(), Name = "Leases", TypeId = lease, Side = ContractSide.Buy, Priority = 7, StagesJson = "[1]" });
+            db.ApprovalRules.Add(new ApprovalRule { Id = Guid.NewGuid(), Name = "Finance", TypeId = Old("Finance and insurance"), Side = ContractSide.Buy, StagesJson = "[2]" });
             db.CustomFieldDefinitions.Add(new CustomFieldDefinition { Id = Guid.NewGuid(), Key = "deposit", Label = "Deposit", ContractTypeIdsJson = JsonDefaults.Write(new List<Guid> { lease }) });
             db.CustomFieldDefinitions.Add(new CustomFieldDefinition { Id = Guid.NewGuid(), Key = "everywhere", Label = "Everywhere" });
             db.Templates.Add(new ContractTemplate { Id = Guid.NewGuid(), Name = "Lease", TypeId = lease });
@@ -135,10 +136,14 @@ public sealed class DocumentTypeListTests : IDisposable
             var rule = after.ApprovalRules.Single(r => r.TypeId == type.Id);
             Assert.Equal("[1]", rule.StagesJson);
             Assert.Equal(7, rule.Priority);
-            // The rule must match documents of its own type, also where the category changed.
-            Assert.Equal(type.Side, rule.Side);
             Assert.Contains(type.Id, JsonDefaults.ReadList<Guid>(after.CustomFieldDefinitions.Single(d => d.Key == "deposit").ContractTypeIdsJson));
             Assert.Contains(type.Id, JsonDefaults.ReadList<Guid>(after.Templates.Single().ContractTypeIdsJson));
+        }
+        // A copied rule must match documents of its own type, also where the category changed (Supplier to Other).
+        foreach (var name in new[] { "Loan, bank & guarantee", "Insurance" })
+        {
+            var type = after.ContractTypes.Single(t => t.Name == name);
+            Assert.Equal(type.Side, after.ApprovalRules.Single(r => r.TypeId == type.Id).Side);
         }
         // The old type keeps its own, and a field for every type stays one.
         Assert.Equal(1, after.RetentionRules.Count(r => r.TypeId == lease));

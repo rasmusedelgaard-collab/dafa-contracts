@@ -15,7 +15,7 @@ export const SELL_SIDE_TYPES = [
   'Customer bonus & price agreement',
 ];
 
-const NEUTRAL_TYPES = ['NDA', 'Property lease', 'Loan, bank & guarantee', 'Insurance', 'Intercompany agreement', 'Corporate & M&A', 'IP & licence'];
+const NEUTRAL_TYPES = ['NDA', 'Loan, bank & guarantee', 'Intercompany agreement', 'Corporate & M&A', 'IP & licence'];
 
 export const sellTypeId = (i: number) => seedId(G.type, i + 1);
 export const customerId = (i: number) => seedId(G.customer, i + 1);

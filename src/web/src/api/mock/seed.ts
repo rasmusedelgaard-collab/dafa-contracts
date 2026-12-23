@@ -58,10 +58,10 @@ const TYPE_NAMES = [
   'IT, software & data processing',
   'Transport & logistics',
   'Equipment lease & maintenance',
-  'NDA',
   'Property lease',
-  'Loan, bank & guarantee',
   'Insurance',
+  'NDA',
+  'Loan, bank & guarantee',
   'Intercompany agreement',
   'Corporate & M&A',
   'IP & licence',
@@ -69,7 +69,7 @@ const TYPE_NAMES = [
 
 export const ENT = { group: 0, dafa: 1, building: 2, sverige: 3, deutschland: 4, tianjin: 5, us: 6, polska: 7, italia: 8 } as const;
 export const DEP = { management: 0, finance: 1, purchasing: 2, sales: 3, production: 4, logistics: 5, quality: 6, rnd: 7, maintenance: 8, hse: 9, it: 10, hr: 11, marketing: 12 } as const;
-export const TYP = { direct: 0, services: 1, it: 2, logistics: 3, equipment: 4, nda: 5, property: 6, loan: 7, insurance: 8, intercompany: 9, corporate: 10, ip: 11 } as const;
+export const TYP = { direct: 0, services: 1, it: 2, logistics: 3, equipment: 4, property: 5, insurance: 6, nda: 7, loan: 8, intercompany: 9, corporate: 10, ip: 11 } as const;
 
 export const entityId = (i: number): Id => seedId(G.entity, i + 1);
 export const departmentId = (i: number): Id => seedId(G.dept, i + 1);
@@ -541,8 +541,8 @@ function createBaseSeed(today: string): BaseDb {
   }
   addDoc(cid('Fire protection service agreement'), 'Approval log.pdf', 'ApprovalLog', 1, 'hen', addDays(today, -3), 21_000);
 
-  const retentionYears = [5, 5, 5, 5, 10, 5, 10, 10, 10, 10, null, 10];
-  const retentionReviewer = [DEP.purchasing, DEP.purchasing, DEP.it, DEP.logistics, DEP.finance, DEP.management, DEP.finance, DEP.finance, DEP.finance, DEP.finance, DEP.management, DEP.rnd];
+  const retentionYears = [5, 5, 5, 5, 10, 10, 10, 5, 10, 10, null, 10];
+  const retentionReviewer = [DEP.purchasing, DEP.purchasing, DEP.it, DEP.logistics, DEP.finance, DEP.finance, DEP.finance, DEP.management, DEP.finance, DEP.finance, DEP.management, DEP.rnd];
 
   const recentFor = (titles: string[]) => titles.map(cid);
 

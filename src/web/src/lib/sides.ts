@@ -16,7 +16,7 @@ export const SIDE_LABEL: Record<ContractSide, string> = {
 export const SIDE_HINT: Record<ContractSide, string> = {
   Buy: 'Supplier documents: counted as spend',
   Sell: 'Customer documents: counted as revenue',
-  Neutral: 'Neither spend nor revenue (NDA, property lease, bank, insurance, corporate, IP)',
+  Neutral: 'Neither spend nor revenue (NDA, bank, intercompany, corporate, IP)',
 };
 
 export const SIDE_TONE: Record<ContractSide, Tone> = {

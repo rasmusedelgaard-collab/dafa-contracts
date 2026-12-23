@@ -60,9 +60,9 @@ public static class SeedNames
     /// <summary>The 15 document types agreed on 23 December 2026, in order: supplier, customer, other.</summary>
     public static readonly string[] ContractTypes =
     {
-        TypeDirect, TypeServices, TypeIt, TypeLogistics, TypeEquipment,
+        TypeDirect, TypeServices, TypeIt, TypeLogistics, TypeEquipment, TypeProperty, TypeInsurance,
         TypeCustomerSupply, TypeDistributor, TypeCustomerPrice,
-        TypeNda, TypeProperty, TypeLoan, TypeInsurance, TypeIntercompany, TypeCorporate, TypeIp
+        TypeNda, TypeLoan, TypeIntercompany, TypeCorporate, TypeIp
     };
 
     /// <summary>The seeded sell-side (customer) contract types, in order.</summary>
@@ -71,7 +71,7 @@ public static class SeedNames
     /// <summary>The seeded types that are neither buy nor sell side (category Other).</summary>
     public static readonly string[] NeutralTypes =
     {
-        TypeNda, TypeProperty, TypeLoan, TypeInsurance, TypeIntercompany, TypeCorporate, TypeIp
+        TypeNda, TypeLoan, TypeIntercompany, TypeCorporate, TypeIp
     };
 
     public static Dafa.Contracts.Core.Domain.ContractSide SideOf(string typeName) =>

@@ -75,9 +75,9 @@ DAFA Polska sp. z o.o., DAFA Italia S.r.l.
 Departments (seed): Management, Finance, Purchasing, Sales, Production, Supply chain and
 logistics, Quality, R&D and engineering, Maintenance and facilities, HSE, IT, HR, Marketing.
 Contract types (seed, since 2026-12-23): Supplier: Purchase & supply agreement; Services & consultancy;
-IT, software & data processing; Transport & logistics; Equipment lease & maintenance. Customer: Sales & supply
-agreement; Distributor & agent agreement; Customer bonus & price agreement. Other: NDA; Property lease; Loan, bank
-& guarantee; Insurance; Intercompany agreement; Corporate & M&A; IP & licence.
+IT, software & data processing; Transport & logistics; Equipment lease & maintenance; Property lease; Insurance. Customer: Sales & supply
+agreement; Distributor & agent agreement; Customer bonus & price agreement. Other: NDA; Loan, bank
+& guarantee; Intercompany agreement; Corporate & M&A; IP & licence.
 Every type has a contract category: Supplier, Customer or Other (API: Buy, Sell, Neutral). HR contracts stay out of scope.
 Status: Draft, InApproval, Approved, Active, NoticeGiven, Expired, Terminated.
 
