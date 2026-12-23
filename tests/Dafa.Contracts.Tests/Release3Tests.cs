@@ -312,6 +312,41 @@ public class Release3Tests
     }
 
     [Fact]
+    public async Task Users_CannotBeImportedOrSynced_TheyComeFromEntraOnly()
+    {
+        using var world = new TestWorld();
+        var admin = world.As(world.Admin);
+        Assert.Throws<NotFoundException>(() => ImportService.ParseKind("users"));
+        await Assert.ThrowsAsync<InputValidationException>(() => admin.Imports.FieldsAsync(ImportKind.Users));
+        var refused = await Assert.ThrowsAsync<InputValidationException>(() => admin.Sync.CreateAsync(new SyncSourceInput { Name = "HR", Target = "users", Kind = "Sql" }));
+        Assert.Contains("target", refused.Errors.Keys);
+
+        // A users source stored before the change stays listed, has no next run and is never run by the job.
+        int before;
+        using (var db = world.NewDb())
+        {
+            db.SyncSources.Add(new SyncSource
+            {
+                Id = Guid.NewGuid(), Name = "Old HR source", Target = ImportKind.Users, Kind = SyncSourceKind.Sql, ConnectionName = "DemoErp",
+                SqlQuery = "SELECT 1", MappingJson = "{\"email\":\"Email\",\"name\":\"Name\"}", OptionsJson = "{\"mode\":\"CreateAndUpdate\"}",
+                Frequency = ScheduleFrequency.Daily, Time = "05:00", IsActive = true, NextRunAt = new DateTime(2020, 1, 1, 5, 0, 0, DateTimeKind.Utc)
+            });
+            db.SaveChanges();
+            before = db.Users.Count();
+        }
+        var listed = Assert.Single(await admin.Sync.ListAsync());
+        Assert.Null(listed.NextRunAt);
+        Assert.Equal(0, await admin.Sync.RunDueAsync());
+        Assert.Equal("Failed", (await admin.Sync.RunNowAsync(listed.Id)).Status);
+        using (var db = world.NewDb())
+        {
+            Assert.Equal(before, db.Users.Count());
+        }
+        await admin.Sync.DeleteAsync(listed.Id);
+        Assert.Empty(await admin.Sync.ListAsync());
+    }
+
+    [Fact]
     public async Task CounterpartyImport_UpdateAndSkipModes()
     {
         using var world = new TestWorld();

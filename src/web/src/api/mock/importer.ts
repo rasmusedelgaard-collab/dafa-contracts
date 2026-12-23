@@ -1,5 +1,5 @@
 // Import engine for the mock (docs/CONTRACT_V3.md section 11): file parsing, column mapping,
-// value parsing and row validation for counterparties, users and contracts. Pure: the mock
+// value parsing and row validation for counterparties and contracts. Pure: the mock
 // applies the plans it returns.
 import type {
   CounterpartyKind,
@@ -164,7 +164,6 @@ export function splitTable(rows: string[][]): { columns: string[]; data: string[
 // ----- fields -----
 
 const f = (key: string, label: string, type: ImportFieldDef['type'], extra: Partial<ImportFieldDef> = {}): ImportFieldDef => ({ key, label, type, required: false, help: null, isKey: false, example: null, ...extra });
-const ROLES: Role[] = ['Reader', 'ContractOwner', 'Approver', 'Admin'];
 const KINDS: CounterpartyKind[] = ['Supplier', 'Customer', 'CustomerAndSupplier', 'Partner', 'Authority', 'Other'];
 
 export function importFields(kind: ImportKind, customFields: CustomFieldDef[] = []): ImportFieldDef[] {
@@ -187,18 +186,6 @@ export function importFields(kind: ImportKind, customFields: CustomFieldDef[] = 
       f('name', 'Name', 'text', { required: true, isKey: true, help: 'The text shown on contracts; matched when there is no code.', example: 'Net 30 days' }),
       f('code', 'Code', 'text', { isKey: true, help: 'Code in the ERP; matched first.', example: 'N30' }),
       f('days', 'Days', 'number', { help: 'Days until payment.', example: '30' }),
-      f('isActive', 'Active', 'bool', { help: 'Default yes.', example: 'yes' }),
-    ];
-  }
-  if (kind === 'users') {
-    return [
-      f('email', 'E-mail', 'email', { required: true, isKey: true, example: 'anna.berg@dafa.example' }),
-      f('name', 'Name', 'text', { required: true, example: 'Anna Berg' }),
-      f('title', 'Job title', 'text', { example: 'Buyer' }),
-      f('roles', 'Roles', 'role', { options: ROLES, help: 'Separate several with ";". Default Reader.', example: 'ContractOwner; Approver' }),
-      f('departments', 'Departments', 'department', { help: 'Department names, separated by ";".', example: 'Purchasing' }),
-      f('managedEntities', 'Managed entities', 'entity', { help: 'Legal entity names, separated by ";".' }),
-      f('groupManagement', 'Group management', 'bool', { example: 'no' }),
       f('isActive', 'Active', 'bool', { help: 'Default yes.', example: 'yes' }),
     ];
   }
@@ -439,39 +426,6 @@ export function planImport(kind: ImportKind, columns: string[], rows: string[][]
       const active = cell('isActive') ? parseBool(cell('isActive')) : null;
       if (active === undefined) err('isActive', 'Use yes or no');
       Object.assign(data, { name, code: code || null, days: Number.isInteger(days) ? days : null, isActive: active ?? null });
-    } else if (kind === 'users') {
-      const email = cell('email').toLowerCase();
-      const name = cell('name');
-      if (!email) err('email', 'E-mail is required');
-      else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) err('email', 'Not a valid e-mail address');
-      if (!name) err('name', 'Name is required');
-      const existing = refs.users.find((u) => u.email.toLowerCase() === email);
-      if (existing) {
-        matchId = existing.id;
-        matchLabel = `${existing.name} <${existing.email}>`;
-      }
-      key = email;
-      const roles = cell('roles') ? splitList(cell('roles')) : [];
-      const badRoles = roles.filter((r) => !ROLES.some((x) => x.toLowerCase() === r.toLowerCase()));
-      if (badRoles.length) err('roles', `Unknown role: ${badRoles.join(', ')}`);
-      const deps = splitList(cell('departments')).map((n) => ({ n, d: byName(refs.departments, n) }));
-      for (const x of deps) if (!x.d) err('departments', `Unknown department "${x.n}"`);
-      const ents = splitList(cell('managedEntities')).map((n) => ({ n, e: byName(refs.entities, n) }));
-      for (const x of ents) if (!x.e) err('managedEntities', `Unknown legal entity "${x.n}"`);
-      const gm = parseBool(cell('groupManagement'));
-      if (gm === undefined) err('groupManagement', 'Use yes or no');
-      const active = parseBool(cell('isActive'));
-      if (active === undefined) err('isActive', 'Use yes or no');
-      Object.assign(data, {
-        email,
-        name,
-        title: cell('title') || null,
-        roles: roles.length ? roles.map((r) => ROLES.find((x) => x.toLowerCase() === r.toLowerCase())).filter(Boolean) : null,
-        departmentIds: cell('departments') ? deps.map((x) => x.d?.id).filter(Boolean) : null,
-        managedEntityIds: cell('managedEntities') ? ents.map((x) => x.e?.id).filter(Boolean) : null,
-        isGroupManagement: gm ?? null,
-        isActive: active ?? null,
-      });
     } else {
       const no = cell('contractNo');
       key = no.toLowerCase();

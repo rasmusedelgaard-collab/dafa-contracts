@@ -81,11 +81,6 @@ public sealed class DemoSyncSourceReader : ISyncSourceReader
         var data = new TabularData();
         switch (query.Target)
         {
-            case "users":
-                data.Columns = new List<string> { "Email", "Name", "Title", "Roles", "Departments" };
-                data.Rows.Add(new[] { "demo.buyer@dafa-demo.example", "Bo Demo", "Buyer", "Reader;ContractOwner", "Purchasing" });
-                data.Rows.Add(new[] { "demo.controller@dafa-demo.example", "Clara Demo", "Controller", "Reader", "Finance" });
-                break;
             case "contracts":
                 data.Columns = new List<string> { "ContractNo", "Title", "Counterparty", "Type", "Entity", "Department", "Owner", "StartDate", "EndDate", "NoticeDays", "AnnualValue", "Currency" };
                 data.Rows.Add(new[] { "DEMO-0001", "Demo sync: packaging film", "S-10090", "Supplier – direct materials", "DAFA A/S", "Purchasing", "jonas@dafa-demo.example", "2025-01-01", "2027-12-31", "90", "250000", "DKK" });
