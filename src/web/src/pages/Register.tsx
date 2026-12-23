@@ -15,7 +15,7 @@ import { sanitizeColumns } from '../lib/views';
 import { formatDate, noticeTone } from '../lib/dates';
 import { ALL_STATUSES, formatMoneyCompact, plural, saveBlob, statusLabel } from '../lib/format';
 import { useNarrow, usePhone } from '../lib/media';
-import { CATEGORY_NAME, SIDE_OPTIONS, keepTypesInCategories, typesInCategories } from '../lib/sides';
+import { CATEGORY_NAME, SIDE_OPTIONS, keepTypesInCategories, typesInCategories, typeOptions } from '../lib/sides';
 
 const VIEWS: { value: ContractView; label: string }[] = [
   { value: 'all', label: 'All documents' },
@@ -332,7 +332,7 @@ export function Register() {
         <ChipSelect label="Entity" options={refs(lookups.entities)} value={parsed.entityId} onChange={(v) => update({ entity: v, sel: null })} />
         <ChipSelect label="Department" options={refs(lookups.departments)} value={parsed.departmentId} onChange={(v) => update({ department: v, sel: null })} />
         <ChipSelect label={CATEGORY_NAME} options={SIDE_OPTIONS} value={parsed.side} onChange={(v) => changeCategory(v)} />
-        <ChipSelect label="Type" options={refs(typesInCategories(lookups.contractTypes, parsed.side))} value={parsed.typeId} onChange={(v) => update({ type: v, sel: null })} />
+        <ChipSelect label="Type" options={typeOptions(typesInCategories(lookups.contractTypes, parsed.side))} value={parsed.typeId} onChange={(v) => update({ type: v, sel: null })} />
         <ChipSelect label="Status" options={ALL_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} value={parsed.status} onChange={(v) => update({ status: v, sel: null })} />
         {config.tags.length ? <ChipSelect label="Tag" options={config.tags.map((t) => ({ value: t.id, label: t.name }))} value={parsed.tagId} onChange={(v) => update({ tag: v, sel: null })} /> : null}
         {narrow

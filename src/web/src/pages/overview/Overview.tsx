@@ -12,7 +12,7 @@ import { addDays, addMonths, monthShort, todayIso } from '../../lib/dates';
 import { applyDrill, chipsOf, filterToParams, isEmptyFilter, monthRange, parseFilter } from '../../lib/drill';
 import { ALL_STATUSES, formatMoney, plural, saveBlob, statusLabel } from '../../lib/format';
 import { CounterpartyPicker, PersonPicker } from '../../features/Pickers';
-import { CATEGORY_NAME, SIDE_LABEL, SIDE_OPTIONS, keepTypesInCategories, typesInCategories } from '../../lib/sides';
+import { CATEGORY_NAME, SIDE_LABEL, SIDE_OPTIONS, keepTypesInCategories, typesInCategories, typeOptions } from '../../lib/sides';
 
 const PAGE_SIZE = 20;
 const URGENCY = [
@@ -258,7 +258,7 @@ export function Overview() {
             drill({ side: (v || undefined) as ContractSide | undefined, ...(keep.length !== chosen.length ? { typeId: keep.length ? keep : undefined } : {}) }, true);
           }}
         />
-        <ChipSelect label="Type" options={refs(typesInCategories(lookups.contractTypes, filter.side))} value={filter.typeId} onChange={(v) => drill({ typeId: v || undefined }, true)} />
+        <ChipSelect label="Type" options={typeOptions(typesInCategories(lookups.contractTypes, filter.side))} value={filter.typeId} onChange={(v) => drill({ typeId: v || undefined }, true)} />
         <ChipSelect label="Status" options={ALL_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} value={filter.status} onChange={(v) => drill({ status: (v || undefined) as ContractStatus | undefined }, true)} />
         <CounterpartyPicker
           compact

@@ -146,7 +146,7 @@ async function journey(browser, baseUrl, width, height) {
     await page.getByRole('listbox').getByRole('option', { name: /Nordpolymer/ }).first().click();
     const pickedCounterparty = await counterparty.inputValue();
     check(/^Nordpolymer/.test(pickedCounterparty), `The counterparty picker holds "${pickedCounterparty}" after picking.`);
-    await page.getByLabel('Document type', { exact: true }).selectOption({ label: 'Supplier – direct materials' });
+    await page.getByLabel('Document type', { exact: true }).selectOption({ label: 'Purchase & supply agreement' });
     await page.getByLabel('Legal entity', { exact: true }).selectOption({ label: 'DAFA A/S' });
     await page.getByLabel('Department', { exact: true }).selectOption({ label: 'Purchasing' });
     // Owner: type part of the name, then click the match (item C).
@@ -458,7 +458,7 @@ async function journeyR3(browser, baseUrl, width, height) {
       await visible(page.locator('a[href="/contracts/new"]')).click();
       await page.getByRole('heading', { name: 'New document' }).waitFor();
       await page.getByRole('button', { name: 'Continue without a file' }).click();
-      await page.getByLabel('Document type', { exact: true }).selectOption({ label: 'IT and SaaS' });
+      await page.getByLabel('Document type', { exact: true }).selectOption({ label: 'IT, software & data processing' });
       await page.getByRole('heading', { name: 'Additional details' }).waitFor();
       await page.getByLabel(/E2E insurance reference/).fill('POL-2027-001');
       await shot('new-contract-custom-field');

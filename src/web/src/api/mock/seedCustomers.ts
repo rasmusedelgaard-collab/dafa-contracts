@@ -10,16 +10,12 @@ const G = { type: 40, customer: 41, contract: 42, document: 43, rule: 44 };
 
 /** Seeded sell-side contract types, in order (same names as the API seed). */
 export const SELL_SIDE_TYPES = [
-  'Customer – framework and supply agreement',
-  'Customer – sales terms',
-  'Customer – price and tender agreement',
-  'Customer – rebate and bonus agreement',
-  'Distributor and agent agreement',
-  'Customer – quality and SLA agreement',
-  'Customer – consignment and VMI',
+  'Sales & supply agreement',
+  'Distributor & agent agreement',
+  'Customer bonus & price agreement',
 ];
 
-const NEUTRAL_TYPES = ['NDA', 'R&D and partnership', 'Corporate (shareholder, M&A)', 'Other'];
+const NEUTRAL_TYPES = ['NDA', 'Property lease', 'Loan, bank & guarantee', 'Insurance', 'Intercompany agreement', 'Corporate & M&A', 'IP & licence'];
 
 export const sellTypeId = (i: number) => seedId(G.type, i + 1);
 export const customerId = (i: number) => seedId(G.customer, i + 1);
@@ -36,10 +32,10 @@ export function extendCustomers(db: Db, today: string): Db {
   for (const t of db.contractTypes) {
     t.side = (NEUTRAL_TYPES.includes(t.name) ? 'Neutral' : 'Buy') as ContractSide;
   }
-  const other = db.contractTypes.findIndex((t) => t.name === 'Other');
+  const firstNeutral = db.contractTypes.findIndex((t) => t.side === 'Neutral');
   const sellTypes = SELL_SIDE_TYPES.map((name, i) => ({ id: sellTypeId(i), name, isActive: true, side: 'Sell' as ContractSide }));
-  // Keep "Other" last.
-  db.contractTypes.splice(other < 0 ? db.contractTypes.length : other, 0, ...sellTypes);
+  // Order: supplier, customer, other.
+  db.contractTypes.splice(firstNeutral < 0 ? db.contractTypes.length : firstNeutral, 0, ...sellTypes);
 
   CUSTOMERS.forEach(([name, country, no], i) => {
     db.suppliers.push({
@@ -73,8 +69,8 @@ export function extendCustomers(db: Db, today: string): Db {
   const specs: { t: string; cp: string; type: number; en: string; av: number; cur: string; end: number; np: number; coc?: boolean; excl?: string }[] = [
     { t: 'Framework supply agreement – window and door seals', cp: customerId(0), type: 0, en: 'DAFA A/S', av: 8_500_000, cur: 'DKK', end: 300, np: 180, coc: true },
     { t: 'Price agreement 2026 – sealing profiles', cp: customerId(1), type: 2, en: 'DAFA Deutschland GmbH', av: 2_100_000, cur: 'EUR', end: 40, np: 30 },
-    { t: 'Volume rebate agreement – caravan components', cp: customerId(2), type: 3, en: 'DAFA Sverige AB', av: 3_200_000, cur: 'SEK', end: 190, np: 60 },
-    { t: 'Distribution agreement – North America', cp: both?.id ?? customerId(3), type: 4, en: 'DAFA US Inc.', av: 1_200_000, cur: 'USD', end: 420, np: 120, excl: 'Exclusive distributor for the US and Canada' },
+    { t: 'Volume rebate agreement – caravan components', cp: customerId(2), type: 2, en: 'DAFA Sverige AB', av: 3_200_000, cur: 'SEK', end: 190, np: 60 },
+    { t: 'Distribution agreement – North America', cp: both?.id ?? customerId(3), type: 1, en: 'DAFA US Inc.', av: 1_200_000, cur: 'USD', end: 420, np: 120, excl: 'Exclusive distributor for the US and Canada' },
   ];
   if (!template) return db;
   specs.forEach((s, i) => {

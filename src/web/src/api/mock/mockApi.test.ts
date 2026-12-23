@@ -61,14 +61,28 @@ function newContract(overrides: Partial<ContractInput> = {}): ContractInput {
 
 describe('seed data', () => {
   const api = as(USER.ras);
-  it('has the 9 legal entities, 13 departments and 17 contract types (10 from the brief, 7 sell side)', async () => {
+  it('has the 9 legal entities, 13 departments and the 15 agreed document types', async () => {
     const lookups = await api.getLookups();
     expect(lookups.entities).toHaveLength(9);
     expect(lookups.departments).toHaveLength(13);
-    expect(lookups.contractTypes).toHaveLength(17);
-    expect(lookups.contractTypes.filter((t) => t.side === 'Sell')).toHaveLength(7);
-    expect(lookups.contractTypes.find((t) => t.name === 'NDA')?.side).toBe('Neutral');
-    expect(lookups.contractTypes.at(-1)?.name).toBe('Other');
+    // Same names, categories and order as SeedNames.ContractTypes in the API.
+    expect(lookups.contractTypes.map((t) => `${t.name}|${t.side}`)).toEqual([
+      'Purchase & supply agreement|Buy',
+      'Services & consultancy|Buy',
+      'IT, software & data processing|Buy',
+      'Transport & logistics|Buy',
+      'Equipment lease & maintenance|Buy',
+      'Sales & supply agreement|Sell',
+      'Distributor & agent agreement|Sell',
+      'Customer bonus & price agreement|Sell',
+      'NDA|Neutral',
+      'Property lease|Neutral',
+      'Loan, bank & guarantee|Neutral',
+      'Insurance|Neutral',
+      'Intercompany agreement|Neutral',
+      'Corporate & M&A|Neutral',
+      'IP & licence|Neutral',
+    ]);
     expect(lookups.entities.map((e) => e.name)).toContain('DAFA Sealing Technology (Tianjin) Co., Ltd.');
     expect(lookups.users.length).toBeGreaterThanOrEqual(8);
   });
@@ -421,6 +435,14 @@ describe('obligations, links and documents', () => {
 });
 
 describe('intake', () => {
+  it('refuses an inactive type for a new document, and keeps it on a document that has it', async () => {
+    const api = as(USER.ras);
+    const created = await api.createContract(newContract());
+    api.db.contractTypes.find((t) => t.id === typeId(TYP.direct))!.isActive = false;
+    await expect(api.createContract(newContract())).rejects.toMatchObject({ status: 400 });
+    await expect(api.updateContract(created.id, newContract({ title: 'Still valid' }))).resolves.toBeTruthy();
+  });
+
   it('extracts suggestions from an upload and attaches the file to the new draft', async () => {
     const api = as(USER.sor);
     const file = new File([new Uint8Array(260_000)], 'Hosting agreement – draft.pdf', { type: 'application/pdf' });

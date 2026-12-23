@@ -57,7 +57,7 @@ public class AssistantTools
         + "\"counterparty\":{\"type\":\"string\",\"description\":\"Supplier or customer name, or part of it\"},"
         + "\"legalEntity\":{\"type\":\"string\",\"description\":\"DAFA legal entity name, or part of it, e.g. 'Sverige'\"},"
         + "\"department\":{\"type\":\"string\",\"description\":\"Department name, e.g. Purchasing\"},"
-        + "\"contractType\":{\"type\":\"string\",\"description\":\"Contract type name, or part of it, e.g. 'IT and SaaS'\"},"
+        + "\"contractType\":{\"type\":\"string\",\"description\":\"Contract type name, or part of it, e.g. 'Insurance'\"},"
         + "\"category\":{\"type\":\"string\",\"enum\":[\"Supplier\",\"Customer\",\"Other\"]},"
         + "\"status\":{\"type\":\"string\",\"enum\":[\"Draft\",\"InApproval\",\"Approved\",\"Active\",\"NoticeGiven\",\"Expired\",\"Terminated\"]},"
         + "\"owner\":{\"type\":\"string\",\"description\":\"Document owner's name, or 'me'\"},"

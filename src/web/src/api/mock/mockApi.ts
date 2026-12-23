@@ -58,7 +58,7 @@ import { newId, type ApprovalRec, type ContractRec, type Db, type DocumentRec, t
 import { makePdf, makeRtf } from './files';
 import { mockRole } from './batches';
 import { filterRows, queryRows, sortRows, toCsv, type RegisterRow } from './query';
-import { createSeed } from './seed';
+import { createSeed, TYP, typeId } from './seed';
 import { addVersion, documentSets, normalize, toDocument, validAsAt, type AddVersionInput } from './documents';
 import { createR3, type MockCtx } from './r3';
 import { createR4 } from './r4';
@@ -885,16 +885,19 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   function guessType(name: string): number {
     const n = name.toLowerCase();
     const rules: [RegExp, number][] = [
-      [/nda|non-?disclosure|confidential/, 6],
-      [/lease|rent|property|premises/, 4],
-      [/freight|logistic|transport|warehous|courier|shipping/, 2],
-      [/software|saas|subscription|licen[cs]e|hosting|cloud|it[ -]/, 3],
-      [/insurance|bank|loan|credit|facility/, 5],
-      [/development|research|r&d|partnership/, 7],
-      [/sharehold|merger|acquisition|spa\b/, 8],
-      [/raw material|supply|compound|material|component/, 0],
+      [/nda|non-?disclosure|confidential/, TYP.nda],
+      [/(car|truck|forklift|machine|equipment|printer|vehicle).*leas|maintenance/, TYP.equipment],
+      [/lease|rent|property|premises/, TYP.property],
+      [/freight|logistic|transport|warehous|courier|shipping/, TYP.logistics],
+      [/software|saas|subscription|hosting|cloud|it[ -]/, TYP.it],
+      [/insurance/, TYP.insurance],
+      [/bank|loan|credit|facility|guarantee/, TYP.loan],
+      [/intercompany|intra-?group/, TYP.intercompany],
+      [/licen[cs]e|patent|trademark/, TYP.ip],
+      [/sharehold|merger|acquisition|spa\b/, TYP.corporate],
+      [/raw material|supply|compound|material|component/, TYP.direct],
     ];
-    return rules.find(([re]) => re.test(n))?.[1] ?? 1;
+    return rules.find(([re]) => re.test(n))?.[1] ?? TYP.services;
   }
 
   function cannedDeviations(typeIndex: number): Deviation[] {
@@ -902,9 +905,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       { severity: 'Medium', text: 'Payment terms 30 days net', standard: '60 days net' },
       { severity: 'Low', text: 'Notice must be sent by registered mail', standard: 'Written notice, including email' },
     ];
-    if (typeIndex === 3) return [{ severity: 'High', text: 'Liability cap at 6 months of fees', standard: '12 months' }, { severity: 'Medium', text: 'Auto-renewal for 36 months', standard: '12 months' }, ...base.slice(1)];
-    if (typeIndex === 6) return [{ severity: 'Low', text: 'Confidentiality survives for 3 years', standard: '5 years' }];
-    if (typeIndex === 4) return [{ severity: 'Medium', text: 'Rent indexation without a cap', standard: 'CPI, capped at 4% a year' }, ...base.slice(1)];
+    if (typeIndex === TYP.it) return [{ severity: 'High', text: 'Liability cap at 6 months of fees', standard: '12 months' }, { severity: 'Medium', text: 'Auto-renewal for 36 months', standard: '12 months' }, ...base.slice(1)];
+    if (typeIndex === TYP.nda) return [{ severity: 'Low', text: 'Confidentiality survives for 3 years', standard: '5 years' }];
+    if (typeIndex === TYP.property) return [{ severity: 'Medium', text: 'Rent indexation without a cap', standard: 'CPI, capped at 4% a year' }, ...base.slice(1)];
     return base;
   }
 
@@ -945,11 +948,11 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     const entity = byId(db.entities, u.managedEntityIds[0]) ?? db.entities[1] ?? db.entities[0];
     const t = today();
     const start = addMonths(`${t.slice(0, 8)}01`, 1);
-    const termMonths = typeIndex === 3 ? 36 : typeIndex === 4 ? 60 : 24;
+    const termMonths = typeIndex === TYP.it ? 36 : typeIndex === TYP.property ? 60 : 24;
     const end = addDays(addMonths(start, termMonths), -1);
-    const type = db.contractTypes[typeIndex];
-    const notice = typeIndex === 6 ? 0 : typeIndex === 4 ? 180 : 90;
-    const renews = typeIndex !== 6;
+    const type = byId(db.contractTypes, typeId(typeIndex));
+    const notice = typeIndex === TYP.nda ? 0 : typeIndex === TYP.property ? 180 : 90;
+    const renews = typeIndex !== TYP.nda;
 
     const s = (field: string, value: string, confidence: number): Suggestion => ({ field, value, confidence });
     const suggestions: Suggestion[] = [
@@ -1071,7 +1074,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     const ref = (field: string, ok: boolean) => {
       if (!ok && !errors[field]) errors[field] = ['Unknown value'];
     };
-    ref('typeId', !!byId(db.contractTypes, input.typeId));
+    const chosenType = byId(db.contractTypes, input.typeId);
+    ref('typeId', !!chosenType);
+    if (chosenType?.isActive === false && existing?.typeId !== input.typeId) errors.typeId = [`${chosenType.name} is inactive. Choose an active document type.`];
     ref('entityId', !!byId(db.entities, input.entityId));
     ref('departmentId', !!byId(db.departments, input.departmentId));
     ref('ownerId', !!userOf(input.ownerId));

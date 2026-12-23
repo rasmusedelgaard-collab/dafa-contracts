@@ -51,22 +51,25 @@ const DEPARTMENT_NAMES = [
   'Marketing',
 ];
 
+/** Supplier types, then the types in category Other; the customer types are added in seedCustomers. */
 const TYPE_NAMES = [
-  'Supplier – direct materials',
-  'Supplier – indirect and services',
-  'Logistics',
-  'IT and SaaS',
-  'Lease and property',
-  'Finance and insurance',
+  'Purchase & supply agreement',
+  'Services & consultancy',
+  'IT, software & data processing',
+  'Transport & logistics',
+  'Equipment lease & maintenance',
   'NDA',
-  'R&D and partnership',
-  'Corporate (shareholder, M&A)',
-  'Other',
+  'Property lease',
+  'Loan, bank & guarantee',
+  'Insurance',
+  'Intercompany agreement',
+  'Corporate & M&A',
+  'IP & licence',
 ];
 
 export const ENT = { group: 0, dafa: 1, building: 2, sverige: 3, deutschland: 4, tianjin: 5, us: 6, polska: 7, italia: 8 } as const;
 export const DEP = { management: 0, finance: 1, purchasing: 2, sales: 3, production: 4, logistics: 5, quality: 6, rnd: 7, maintenance: 8, hse: 9, it: 10, hr: 11, marketing: 12 } as const;
-export const TYP = { direct: 0, indirect: 1, logistics: 2, it: 3, lease: 4, finance: 5, nda: 6, rnd: 7, corporate: 8, other: 9 } as const;
+export const TYP = { direct: 0, services: 1, it: 2, logistics: 3, equipment: 4, nda: 5, property: 6, loan: 7, insurance: 8, intercompany: 9, corporate: 10, ip: 11 } as const;
 
 export const entityId = (i: number): Id => seedId(G.entity, i + 1);
 export const departmentId = (i: number): Id => seedId(G.dept, i + 1);
@@ -213,17 +216,17 @@ const SPECS: Spec[] = [
   { t: 'Adhesive supply agreement', cp: 10, ty: TYP.direct, en: ENT.dafa, de: DEP.purchasing, own: 'jon', resp: 'cam', rem: 'Responsible', ni: 75, np: 60, ar: 12, av: 260_000, cur: 'EUR', term: 24, pay: '30 days net', law: 'Danish law' },
   { t: 'Foam raw materials – framework', cp: 17, ty: TYP.direct, en: ENT.building, de: DEP.purchasing, own: 'met', resp: 'cam', rem: 'Responsible', ni: 44, np: 90, ar: 24, av: 5_600_000, term: 36, coc: true, pay: '60 days net', law: 'Belgian law', excl: 'Exclusive for PE foam in the Nordics',
     sum: 'Framework for polyethylene foam with exclusivity in the Nordics. Renews for 24 months. Either party may terminate on a change of control.' },
-  { t: 'Packaging supply', cp: 23, ty: TYP.indirect, en: ENT.sverige, de: DEP.purchasing, own: 'cam', ni: -5, np: 30, ar: 12, av: 640_000, cur: 'SEK', term: 12, law: 'Swedish law' },
+  { t: 'Packaging supply', cp: 23, ty: TYP.direct, en: ENT.sverige, de: DEP.purchasing, own: 'cam', ni: -5, np: 30, ar: 12, av: 640_000, cur: 'SEK', term: 12, law: 'Swedish law' },
   { t: 'Film and foil supply', cp: 22, ty: TYP.direct, en: ENT.polska, de: DEP.purchasing, own: 'jon', ni: 260, np: 90, ar: 12, av: 1_150_000, cur: 'PLN', term: 24, law: 'Polish law' },
   // No master counterparty (a name only), like contracts from before release 4 and some imports:
   // Edit details must still save on it (review finding H2).
-  { t: 'Temporary staff – production', cp: 'Jobteam Vikar ApS', ty: TYP.indirect, en: ENT.dafa, de: DEP.production, own: 'hen', ni: 12, np: 30, av: 900_000, term: 12, law: 'Danish law' },
+  { t: 'Temporary staff – production', cp: 'Jobteam Vikar ApS', ty: TYP.services, en: ENT.dafa, de: DEP.production, own: 'hen', ni: 12, np: 30, av: 900_000, term: 12, law: 'Danish law' },
   // Logistics
   { t: 'Freight framework – Nordics', cp: 1, ty: TYP.logistics, en: ENT.dafa, de: DEP.logistics, own: 'tho', del: 'ras', ni: 59, np: 90, ar: 12, av: 4_200_000, term: 24, pay: '30 days net', law: 'Danish law', price: 'Annual, fuel index',
     sum: 'Road freight for Denmark, Sweden and Norway at fixed lane prices with a fuel surcharge. Renews for 12 months.' },
   { t: 'Road freight – Italy and the Alps', cp: 15, ty: TYP.logistics, en: ENT.italia, de: DEP.logistics, own: 'tho', ni: 120, np: 60, ar: 12, av: 310_000, cur: 'EUR', term: 24, law: 'Italian law' },
   { t: 'Warehousing – Midwest', cp: 16, ty: TYP.logistics, en: ENT.us, de: DEP.logistics, own: 'tho', ni: 200, np: 90, ar: 12, av: 420_000, cur: 'USD', term: 36, law: 'Illinois law' },
-  { t: 'Forklift lease and service', cp: 11, ty: TYP.indirect, en: ENT.dafa, de: DEP.maintenance, own: 'hen', ni: 88, np: 90, ar: 12, av: 380_000, term: 48, law: 'Danish law' },
+  { t: 'Forklift lease and service', cp: 11, ty: TYP.equipment, en: ENT.dafa, de: DEP.maintenance, own: 'hen', ni: 88, np: 90, ar: 12, av: 380_000, term: 48, law: 'Danish law' },
   // IT
   { t: 'IT support and hosting', cp: 2, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'sor', resp: 'pet', rem: 'Responsible', ni: 71, np: 90, av: 1_450_000, term: 36, dec: 'Renegotiate', law: 'Danish law', cap: '12 months of fees' },
   { t: 'ERP software subscription', cp: 4, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'sor', st: 'InApproval', ni: 930, np: 180, ar: 36, av: 2_600_000, tv: 7_800_000, term: 36, coc: true, law: 'Dutch law', cap: '6 months of fees', price: 'Up to 7% a year', dev: ERP_DEVIATIONS,
@@ -231,33 +234,33 @@ const SPECS: Spec[] = [
   { t: 'Software subscription – CAD', cp: 8, ty: TYP.it, en: ENT.deutschland, de: DEP.rnd, own: 'hen', ni: 266, np: 30, ar: 12, av: 48_000, cur: 'EUR', term: 12, law: 'German law' },
   { t: 'Productivity suite licenses', cp: 26, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'pet', ni: 310, np: 60, ar: 12, av: 1_100_000, term: 36, law: 'Irish law' },
   { t: 'Mobile and data – group agreement', cp: 25, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'sor', ni: 33, np: 90, ar: 12, av: 520_000, term: 24, law: 'Danish law' },
-  { t: 'Document shredding and archive', cp: 18, ty: TYP.indirect, en: ENT.dafa, de: DEP.finance, own: 'ras', ni: 150, np: 30, ar: 12, av: 85_000, term: 12, law: 'Danish law' },
+  { t: 'Document shredding and archive', cp: 18, ty: TYP.services, en: ENT.dafa, de: DEP.finance, own: 'ras', ni: 150, np: 30, ar: 12, av: 85_000, term: 12, law: 'Danish law' },
   // Lease, property, facilities
-  { t: 'Warehouse lease – Jönköping', cp: 3, ty: TYP.lease, en: ENT.sverige, de: DEP.logistics, own: 'ann', resp: 'tho', rem: 'Owner', ni: 98, np: 180, ar: 36, av: 2_900_000, cur: 'SEK', term: 60, law: 'Swedish law', price: 'Annual, CPI' },
-  { t: 'Office lease – Frankfurt', cp: 24, ty: TYP.lease, en: ENT.deutschland, de: DEP.finance, own: 'ras', ni: 290, np: 180, ar: 60, av: 96_000, cur: 'EUR', term: 60, law: 'German law' },
-  { t: 'Energy supply', cp: 7, ty: TYP.indirect, en: ENT.dafa, de: DEP.maintenance, own: 'hen', ni: 312, np: 90, ar: 12, av: 6_300_000, term: 24, law: 'Danish law', price: 'Spot price plus fixed margin' },
-  { t: 'Machine service agreement', cp: 5, ty: TYP.indirect, en: ENT.polska, de: DEP.maintenance, own: 'hen', ni: 220, np: 60, av: 310_000, cur: 'PLN', term: 36, law: 'Polish law' },
-  { t: 'Cleaning and facility services', cp: 14, ty: TYP.indirect, en: ENT.building, de: DEP.maintenance, own: 'hen', ni: null, np: null, endIn: 210, av: 420_000, term: 24 },
-  { t: 'Waste handling agreement', cp: 14, ty: TYP.indirect, en: ENT.building, de: DEP.hse, own: 'hen', ni: null, np: null, endIn: 320, av: 190_000, term: 36 },
-  { t: 'Scaffolding and site services', cp: 11, ty: TYP.indirect, en: ENT.building, de: DEP.production, own: 'hen', ni: null, np: null, endIn: 400, av: null, tv: null, term: 24 },
+  { t: 'Warehouse lease – Jönköping', cp: 3, ty: TYP.property, en: ENT.sverige, de: DEP.logistics, own: 'ann', resp: 'tho', rem: 'Owner', ni: 98, np: 180, ar: 36, av: 2_900_000, cur: 'SEK', term: 60, law: 'Swedish law', price: 'Annual, CPI' },
+  { t: 'Office lease – Frankfurt', cp: 24, ty: TYP.property, en: ENT.deutschland, de: DEP.finance, own: 'ras', ni: 290, np: 180, ar: 60, av: 96_000, cur: 'EUR', term: 60, law: 'German law' },
+  { t: 'Energy supply', cp: 7, ty: TYP.direct, en: ENT.dafa, de: DEP.maintenance, own: 'hen', ni: 312, np: 90, ar: 12, av: 6_300_000, term: 24, law: 'Danish law', price: 'Spot price plus fixed margin' },
+  { t: 'Machine service agreement', cp: 5, ty: TYP.equipment, en: ENT.polska, de: DEP.maintenance, own: 'hen', ni: 220, np: 60, av: 310_000, cur: 'PLN', term: 36, law: 'Polish law' },
+  { t: 'Cleaning and facility services', cp: 14, ty: TYP.services, en: ENT.building, de: DEP.maintenance, own: 'hen', ni: null, np: null, endIn: 210, av: 420_000, term: 24 },
+  { t: 'Waste handling agreement', cp: 14, ty: TYP.services, en: ENT.building, de: DEP.hse, own: 'hen', ni: null, np: null, endIn: 320, av: 190_000, term: 36 },
+  { t: 'Scaffolding and site services', cp: 11, ty: TYP.services, en: ENT.building, de: DEP.production, own: 'hen', ni: null, np: null, endIn: 400, av: null, tv: null, term: 24 },
   // Finance and insurance
-  { t: 'Group insurance programme', cp: 12, ty: TYP.finance, en: ENT.group, de: DEP.finance, own: 'ras', ni: 27, np: 90, ar: 12, av: 3_400_000, term: 12, law: 'Danish law',
+  { t: 'Group insurance programme', cp: 12, ty: TYP.insurance, en: ENT.group, de: DEP.finance, own: 'ras', ni: 27, np: 90, ar: 12, av: 3_400_000, term: 12, law: 'Danish law',
     sum: 'Property, liability, cargo and D&O cover for all nine entities. Renews for 12 months unless terminated with 90 days’ notice.' },
-  { t: 'Banking and credit facilities', cp: 13, ty: TYP.finance, en: ENT.group, de: DEP.finance, own: 'ras', ni: 205, np: 180, av: 1_200_000, tv: 3_600_000, term: 36, coc: true, law: 'Danish law',
+  { t: 'Banking and credit facilities', cp: 13, ty: TYP.loan, en: ENT.group, de: DEP.finance, own: 'ras', ni: 205, np: 180, av: 1_200_000, tv: 3_600_000, term: 36, coc: true, law: 'Danish law',
     sum: 'Committed credit facilities with financial covenants reported quarterly. The bank may cancel the facilities on a change of control.' },
-  { t: 'Audit engagement – group', cp: 27, ty: TYP.indirect, en: ENT.group, de: DEP.finance, own: 'ras', ni: 64, np: 60, ar: 12, av: 1_850_000, term: 12, law: 'Danish law' },
-  { t: 'Legal services framework', cp: 20, ty: TYP.indirect, en: ENT.group, de: DEP.management, own: 'ras', ni: null, np: 30, av: 600_000, law: 'Danish law' },
-  { t: 'Office lease – Chicago', cp: 28, ty: TYP.lease, en: ENT.us, de: DEP.finance, own: 'ras', ni: 240, np: 120, ar: 12, av: 72_000, cur: 'USD', term: 36, law: 'Illinois law' },
-  { t: 'Company car leasing – Italy', cp: 29, ty: TYP.lease, en: ENT.italia, de: DEP.finance, own: 'ras', ni: 175, np: 60, av: 54_000, cur: 'EUR', term: 36, law: 'Italian law' },
+  { t: 'Audit engagement – group', cp: 27, ty: TYP.services, en: ENT.group, de: DEP.finance, own: 'ras', ni: 64, np: 60, ar: 12, av: 1_850_000, term: 12, law: 'Danish law' },
+  { t: 'Legal services framework', cp: 20, ty: TYP.services, en: ENT.group, de: DEP.management, own: 'ras', ni: null, np: 30, av: 600_000, law: 'Danish law' },
+  { t: 'Office lease – Chicago', cp: 28, ty: TYP.property, en: ENT.us, de: DEP.finance, own: 'ras', ni: 240, np: 120, ar: 12, av: 72_000, cur: 'USD', term: 36, law: 'Illinois law' },
+  { t: 'Company car leasing – Italy', cp: 29, ty: TYP.equipment, en: ENT.italia, de: DEP.finance, own: 'ras', ni: 175, np: 60, av: 54_000, cur: 'EUR', term: 36, law: 'Italian law' },
   // NDA, R&D, quality
   { t: 'Mutual NDA – development project', cp: 6, ty: TYP.nda, en: ENT.deutschland, de: DEP.rnd, own: 'hen', ni: null, np: 0, av: 0, law: 'German law' },
-  { t: 'Joint development – acoustic damping', cp: 6, ty: TYP.rnd, en: ENT.deutschland, de: DEP.rnd, own: 'hen', ni: 340, np: 180, tv: 450_000, cur: 'EUR', term: 36, coc: true, law: 'German law', excl: 'Joint IP, field-of-use split' },
-  { t: 'Testing and certification services', cp: 19, ty: TYP.indirect, en: ENT.dafa, de: DEP.quality, own: 'hen', resp: 'emm', rem: 'Responsible', ni: 110, np: 30, ar: 12, av: 240_000, term: 12, law: 'Danish law' },
+  { t: 'Joint development – acoustic damping', cp: 6, ty: TYP.ip, en: ENT.deutschland, de: DEP.rnd, own: 'hen', ni: 340, np: 180, tv: 450_000, cur: 'EUR', term: 36, coc: true, law: 'German law', excl: 'Joint IP, field-of-use split' },
+  { t: 'Testing and certification services', cp: 19, ty: TYP.services, en: ENT.dafa, de: DEP.quality, own: 'hen', resp: 'emm', rem: 'Responsible', ni: 110, np: 30, ar: 12, av: 240_000, term: 12, law: 'Danish law' },
   // Corporate and other
   { t: "Shareholders' agreement", cp: 'Shareholders of DAFA Group A/S', ty: TYP.corporate, en: ENT.group, de: DEP.management, own: 'kar', del: 'ras', ni: null, np: 0, av: 0, coc: true, law: 'Danish law' },
-  { t: 'Marketing agency retainer', cp: 21, ty: TYP.other, en: ENT.dafa, de: DEP.marketing, own: 'kar', ni: 130, np: 30, ar: 12, av: 360_000, term: 12, law: 'Danish law' },
+  { t: 'Marketing agency retainer', cp: 21, ty: TYP.services, en: ENT.dafa, de: DEP.marketing, own: 'kar', ni: 130, np: 30, ar: 12, av: 360_000, term: 12, law: 'Danish law' },
   // In flight
-  { t: 'Pallet supply agreement', cp: 23, ty: TYP.indirect, en: ENT.dafa, de: DEP.purchasing, own: 'cam', st: 'Draft', ni: 700, np: 60, ar: 12, av: 310_000, term: 24, law: 'Danish law' },
+  { t: 'Pallet supply agreement', cp: 23, ty: TYP.direct, en: ENT.dafa, de: DEP.purchasing, own: 'cam', st: 'Draft', ni: 700, np: 60, ar: 12, av: 310_000, term: 24, law: 'Danish law' },
   { t: 'Customs brokerage services', cp: 1, ty: TYP.logistics, en: ENT.dafa, de: DEP.logistics, own: 'tho', st: 'Draft', ni: 680, np: 90, av: 150_000, term: 24, law: 'Danish law' },
   { t: 'Stretch film supply – 2027', cp: 22, ty: TYP.direct, en: ENT.dafa, de: DEP.purchasing, own: 'jon', st: 'InApproval', ni: 330, np: 60, tv: 780_000, term: 12, law: 'Danish law',
     dev: [{ severity: 'Low', text: 'Payment terms 30 days net', standard: '60 days net' }] },
@@ -266,12 +269,12 @@ const SPECS: Spec[] = [
       { severity: 'Medium', text: 'Minimum purchase commitment of 80% of forecast', standard: 'No commitment' },
       { severity: 'Low', text: 'Price review twice a year', standard: 'Annual' },
     ] },
-  { t: 'Fire protection service agreement', cp: 14, ty: TYP.indirect, en: ENT.sverige, de: DEP.hse, own: 'ann', st: 'Approved', ni: 700, np: 30, ar: 12, av: 180_000, cur: 'SEK', term: 24, law: 'Swedish law' },
+  { t: 'Fire protection service agreement', cp: 14, ty: TYP.services, en: ENT.sverige, de: DEP.hse, own: 'ann', st: 'Approved', ni: 700, np: 30, ar: 12, av: 180_000, cur: 'SEK', term: 24, law: 'Swedish law' },
   { t: 'Courier services – Denmark', cp: 1, ty: TYP.logistics, en: ENT.dafa, de: DEP.logistics, own: 'tho', st: 'NoticeGiven', ni: -40, np: 90, ar: 12, av: 210_000, term: 24, dec: 'GiveNotice', law: 'Danish law' },
   // Ended
   { t: 'Website hosting (legacy)', cp: 2, ty: TYP.it, en: ENT.group, de: DEP.it, own: 'sor', st: 'Expired', ni: -290, np: 90, av: 95_000, term: 36, dec: 'LetExpire', law: 'Danish law' },
-  { t: 'Trade fair stand rental 2025', cp: 21, ty: TYP.other, en: ENT.dafa, de: DEP.marketing, own: 'kar', st: 'Expired', ni: -400, np: 0, tv: 240_000, term: 6, law: 'Danish law' },
-  { t: 'Truck lease – Horsens', cp: 11, ty: TYP.lease, en: ENT.dafa, de: DEP.logistics, own: 'tho', st: 'Terminated', ni: -180, np: 90, av: 330_000, term: 48, dec: 'GiveNotice', law: 'Danish law' },
+  { t: 'Trade fair stand rental 2025', cp: 21, ty: TYP.services, en: ENT.dafa, de: DEP.marketing, own: 'kar', st: 'Expired', ni: -400, np: 0, tv: 240_000, term: 6, law: 'Danish law' },
+  { t: 'Truck lease – Horsens', cp: 11, ty: TYP.equipment, en: ENT.dafa, de: DEP.logistics, own: 'tho', st: 'Terminated', ni: -180, np: 90, av: 330_000, term: 48, dec: 'GiveNotice', law: 'Danish law' },
 ];
 
 /** Live contracts seeded without a signed main document. */
@@ -538,8 +541,8 @@ function createBaseSeed(today: string): BaseDb {
   }
   addDoc(cid('Fire protection service agreement'), 'Approval log.pdf', 'ApprovalLog', 1, 'hen', addDays(today, -3), 21_000);
 
-  const retentionYears = [5, 5, 5, 5, 10, 10, 5, 10, null, 5];
-  const retentionReviewer = [DEP.purchasing, DEP.purchasing, DEP.logistics, DEP.it, DEP.finance, DEP.finance, DEP.management, DEP.rnd, DEP.management, DEP.finance];
+  const retentionYears = [5, 5, 5, 5, 10, 5, 10, 10, 10, 10, null, 10];
+  const retentionReviewer = [DEP.purchasing, DEP.purchasing, DEP.it, DEP.logistics, DEP.finance, DEP.management, DEP.finance, DEP.finance, DEP.finance, DEP.finance, DEP.management, DEP.rnd];
 
   const recentFor = (titles: string[]) => titles.map(cid);
 

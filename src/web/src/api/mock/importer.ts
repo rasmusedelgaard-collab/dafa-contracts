@@ -206,7 +206,7 @@ export function importFields(kind: ImportKind, customFields: CustomFieldDef[] = 
     f('contractNo', 'Contract no.', 'text', { isKey: true, help: 'Empty: a new number is generated.', example: 'C-2021-0042' }),
     f('title', 'Title', 'text', { required: true, example: 'Supply of gaskets' }),
     f('counterparty', 'Counterparty', 'counterparty', { required: true, help: 'Name, VAT number or external id.', example: 'Nordpolymer Compounds ApS' }),
-    f('type', 'Contract type', 'type', { required: true, example: 'Supplier – direct materials' }),
+    f('type', 'Contract type', 'type', { required: true, example: 'Purchase & supply agreement' }),
     f('entity', 'Legal entity', 'entity', { required: true, example: 'DAFA A/S' }),
     f('department', 'Department', 'department', { required: true, example: 'Purchasing' }),
     f('owner', 'Owner', 'person', { required: true, help: 'E-mail or full name.', example: 'mette.kjaer@dafa.example' }),
@@ -314,7 +314,7 @@ const splitList = (text: string) => text.split(/[;|]/).map((x) => x.trim()).filt
 export interface ImportRefs {
   entities: { id: Id; name: string; currency: string; isActive: boolean }[];
   departments: { id: Id; name: string }[];
-  types: { id: Id; name: string }[];
+  types: { id: Id; name: string; isActive?: boolean }[];
   users: { id: Id; name: string; email: string; roles: Role[]; isActive: boolean }[];
   counterparties: { id: Id; name: string; vatNo: string | null; externalId: string | null; erpCustomerNo?: string | null; kind?: string; isActive: boolean }[];
   contracts: { id: Id; contractNo: string; title: string }[];
@@ -490,6 +490,7 @@ export function planImport(kind: ImportKind, columns: string[], rows: string[][]
       const type = byName(refs.types, cell('type'));
       if (!cell('type')) err('type', 'Contract type is required');
       else if (!type) err('type', `Unknown contract type "${cell('type')}"`);
+      else if (type.isActive === false) err('type', `Document type "${type.name}" is inactive. Use an active type.`);
       const entity = byName(refs.entities, cell('entity'));
       if (!cell('entity')) err('entity', 'Legal entity is required');
       else if (!entity) err('entity', `Unknown legal entity "${cell('entity')}"`);

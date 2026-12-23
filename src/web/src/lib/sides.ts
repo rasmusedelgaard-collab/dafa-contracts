@@ -16,7 +16,7 @@ export const SIDE_LABEL: Record<ContractSide, string> = {
 export const SIDE_HINT: Record<ContractSide, string> = {
   Buy: 'Supplier documents: counted as spend',
   Sell: 'Customer documents: counted as revenue',
-  Neutral: 'Neither spend nor revenue (NDA, corporate, R&D, other)',
+  Neutral: 'Neither spend nor revenue (NDA, property lease, bank, insurance, corporate, IP)',
 };
 
 export const SIDE_TONE: Record<ContractSide, Tone> = {
@@ -39,6 +39,11 @@ export function typesInCategories<T extends Pick<NamedRefV3, 'side'>>(types: T[]
   const chosen = (Array.isArray(sides) ? sides : sides ? [sides] : []).filter(Boolean);
   if (!chosen.length) return types;
   return types.filter((t) => chosen.includes(sideOf(t)));
+}
+
+/** Select options for contract types; a type that is no longer offered is marked, because documents can still have it. */
+export function typeOptions(types: readonly Pick<NamedRefV3, 'id' | 'name' | 'isActive'>[]): { value: string; label: string }[] {
+  return types.map((t) => ({ value: t.id, label: t.isActive === false ? `${t.name} (inactive)` : t.name }));
 }
 
 /** Keeps only the chosen types that belong to the chosen categories. */

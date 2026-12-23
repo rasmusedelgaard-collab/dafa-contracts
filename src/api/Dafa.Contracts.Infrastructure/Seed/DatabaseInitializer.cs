@@ -53,8 +53,10 @@ public class DatabaseInitializer
             _logger.LogWarning("Schema upgrade: {Warning}", warning);
         }
         await BackfillRelease5Async(cancellationToken);
+        var typesExisted = await _db.ContractTypes.AnyAsync(cancellationToken);
         await SeedReferenceDataAsync(cancellationToken);
-        await UpgradeCustomerContractsAsync(upgrade.AppliedVersions.Contains(7), cancellationToken);
+        await UpgradeCustomerContractsAsync(typesExisted && upgrade.AppliedVersions.Contains(7), cancellationToken);
+        await UpgradeContractTypeListAsync(typesExisted, cancellationToken);
         // Demo users and contracts are for the test environment only. Off unless Seed:DemoData=true
         // is set explicitly, and only with Dev sign-in: never with Entra, never with an unknown mode.
         var devMode = string.Equals((_configuration["Auth:Mode"] ?? "").Trim(), "Dev", StringComparison.OrdinalIgnoreCase);
@@ -401,19 +403,19 @@ public class DatabaseInitializer
             if (stepApplied && await _db.ContractTypes.AnyAsync(cancellationToken))
             {
                 var types = await _db.ContractTypes.ToListAsync(cancellationToken);
-                foreach (var name in SeedNames.NeutralTypes)
+                foreach (var name in LegacyContractTypes.Neutral)
                 {
                     var row = types.FirstOrDefault(t => t.Id == SeedIds.ContractType(name));
                     if (row is not null) row.Side = ContractSide.Neutral;
                 }
-                var other = types.FirstOrDefault(t => t.Id == SeedIds.ContractType(SeedNames.TypeOther));
+                var other = types.FirstOrDefault(t => t.Id == SeedIds.ContractType(LegacyContractTypes.Other));
                 var order = types.Count == 0 ? 0 : types.Max(t => t.SortOrder);
                 if (other is not null && other.SortOrder == order)
                 {
                     // Keep "Other" last: the new types go in front of it.
                     order--;
                 }
-                foreach (var name in SeedNames.SellSideTypes)
+                foreach (var name in LegacyContractTypes.SellSide)
                 {
                     var id = SeedIds.ContractType(name);
                     if (types.Any(t => t.Id == id || t.Name == name)) continue;
@@ -440,6 +442,26 @@ public class DatabaseInitializer
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Customer contracts upgrade did not complete");
+            _db.DiscardChanges();
+        }
+    }
+
+    /// <summary>
+    /// The document type list of 23 December 2026, once, on a database that already had types. Unlike the
+    /// back-fills a failure is not swallowed silently: nothing is saved and it is tried again at the next start.
+    /// </summary>
+    private async Task UpgradeContractTypeListAsync(bool typesExisted, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await ContractTypeListUpgrade.RunAsync(_db, typesExisted, _clock.UtcNow, cancellationToken))
+            {
+                _logger.LogInformation("Document types: moved to the list of 23 December 2026; replaced types are kept as inactive");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "The new document type list was not applied; it is tried again at the next start");
             _db.DiscardChanges();
         }
     }
@@ -514,15 +536,16 @@ public class DatabaseInitializer
             var finance = SeedIds.Department("Finance");
             var management = SeedIds.Department("Management");
             AddRetention(SeedNames.TypeDirect, 5, RetentionAction.ReviewThenDelete, finance);
-            AddRetention(SeedNames.TypeIndirect, 5, RetentionAction.ReviewThenDelete, finance);
+            AddRetention(SeedNames.TypeServices, 5, RetentionAction.ReviewThenDelete, finance);
             AddRetention(SeedNames.TypeLogistics, 5, RetentionAction.ReviewThenDelete, finance);
             AddRetention(SeedNames.TypeIt, 5, RetentionAction.ReviewThenDelete, SeedIds.Department("IT"));
-            AddRetention(SeedNames.TypeLease, 10, RetentionAction.ReviewThenDelete, finance);
-            AddRetention(SeedNames.TypeFinance, 10, RetentionAction.ReviewThenDelete, finance);
+            AddRetention(SeedNames.TypeEquipment, 10, RetentionAction.ReviewThenDelete, finance);
+            AddRetention(SeedNames.TypeProperty, 10, RetentionAction.ReviewThenDelete, finance);
+            AddRetention(SeedNames.TypeLoan, 10, RetentionAction.ReviewThenDelete, finance);
+            AddRetention(SeedNames.TypeInsurance, 10, RetentionAction.ReviewThenDelete, finance);
             AddRetention(SeedNames.TypeNda, 5, RetentionAction.DeleteAutomatically, null);
-            AddRetention(SeedNames.TypeRd, 10, RetentionAction.ReviewThenDelete, SeedIds.Department("R&D and engineering"));
+            AddRetention(SeedNames.TypeIp, 10, RetentionAction.ReviewThenDelete, SeedIds.Department("R&D and engineering"));
             AddRetention(SeedNames.TypeCorporate, null, RetentionAction.Keep, management);
-            AddRetention(SeedNames.TypeOther, 5, RetentionAction.ReviewThenDelete, finance);
         }
         if (!await _db.Currencies.AnyAsync(cancellationToken))
         {
@@ -795,19 +818,19 @@ public class DatabaseInitializer
             }
         }
         AddContract("sell-framework", "Framework supply agreement, window and door seals", "Skandinavisk Dør & Vindue A/S",
-            SeedNames.TypeCustomerFramework, "DAFA A/S", "Sales", "anders", 20, 300, 180, true, 8_500_000m, "DKK",
+            SeedNames.TypeCustomerSupply, "DAFA A/S", "Sales", "anders", 20, 300, 180, true, 8_500_000m, "DKK",
             supplierNo: "cust:10040", changeOfControl: true, priceAdjustment: "Annual index adjustment (raw material index)");
         AddContract("sell-price-de", "Price agreement 2026, sealing profiles", "Bauprofi Fenster GmbH",
-            "Customer – price and tender agreement", "DAFA Deutschland GmbH", "Sales", "anders", 11, 20, 30, false, 2_100_000m, "EUR",
+            SeedNames.TypeCustomerPrice, "DAFA Deutschland GmbH", "Sales", "anders", 11, 20, 30, false, 2_100_000m, "EUR",
             supplierNo: "cust:20110", governingLaw: "German law");
         AddContract("sell-rebate-se", "Volume rebate agreement", "Nordic Caravan Components AB",
-            "Customer – rebate and bonus agreement", "DAFA Sverige AB", "Sales", "anders", 6, 190, 60, true, 3_200_000m, "SEK",
+            SeedNames.TypeCustomerPrice, "DAFA Sverige AB", "Sales", "anders", 6, 190, 60, true, 3_200_000m, "SEK",
             supplierNo: "cust:30220", governingLaw: "Swedish law");
         AddContract("sell-distributor-us", "Distribution agreement, North America", "Midwest Gasket Supply Inc.",
-            "Distributor and agent agreement", "DAFA US Inc.", "Sales", "anders", 15, 420, 120, true, 1_200_000m, "USD",
+            SeedNames.TypeDistributor, "DAFA US Inc.", "Sales", "anders", 15, 420, 120, true, 1_200_000m, "USD",
             supplierNo: "S-10080", governingLaw: "New York law", exclusivity: "Exclusive distributor for the US and Canada");
         AddContract("sell-terms-draft", "Sales terms acceptance, DIY retail", "Hjem & Have Byggemarked A/S",
-            "Customer – sales terms", "DAFA Building Solutions A/S", "Sales", "anders", -1, 730, 90, true, 650_000m, "DKK",
+            SeedNames.TypeCustomerSupply, "DAFA Building Solutions A/S", "Sales", "anders", -1, 730, 90, true, 650_000m, "DKK",
             status: ContractStatus.Draft, supplierNo: "cust:10560");
         foreach (var contract in _contracts.Values)
         {
@@ -967,19 +990,19 @@ public class DatabaseInitializer
             26, 75, 60, true, 900_000m, "USD", supplierNo: "S-10080", governingLaw: "New York law", liabilityCap: "6 months' fees");
 
         // Indirect and services
-        AddContract("packaging", "Packaging materials", "Vestkyst Emballage A/S", SeedNames.TypeIndirect, dafa, "Purchasing", "jonas",
+        AddContract("packaging", "Packaging materials", "Vestkyst Emballage A/S", SeedNames.TypeDirect, dafa, "Purchasing", "jonas",
             12, 330, 90, true, 1_250_000m, "DKK", supplierNo: "S-10090");
-        AddContract("staffing", "Temporary staffing services", "Østjysk Vikarservice A/S", SeedNames.TypeIndirect, dafa, "Purchasing", "jonas",
+        AddContract("staffing", "Temporary staffing services", "Østjysk Vikarservice A/S", SeedNames.TypeServices, dafa, "Purchasing", "jonas",
             16, 300, 60, true, 3_200_000m, "DKK", supplierNo: "S-20010", responsibleKey: "emma");
-        AddContract("facility", "Facility service, Brabrand site", "Brabrand Ejendomsservice ApS", SeedNames.TypeIndirect, dafa, facilities, "peter",
+        AddContract("facility", "Facility service, Brabrand site", "Brabrand Ejendomsservice ApS", SeedNames.TypeServices, dafa, facilities, "peter",
             20, 110, 90, true, 860_000m, "DKK", supplierNo: "S-20020");
-        AddContract("cleaning", "Cleaning services", "Aarhus Erhvervsrengøring A/S", SeedNames.TypeIndirect, building, facilities, "peter",
+        AddContract("cleaning", "Cleaning services", "Aarhus Erhvervsrengøring A/S", SeedNames.TypeServices, building, facilities, "peter",
             9, 450, 90, true, 540_000m, "DKK", supplierNo: "S-20030");
-        AddContract("canteen", "Canteen services", "Kattegat Kantineservice ApS", SeedNames.TypeIndirect, dafa, "HR", "lars",
+        AddContract("canteen", "Canteen services", "Kattegat Kantineservice ApS", SeedNames.TypeServices, dafa, "HR", "lars",
             6, 560, 90, true, 1_050_000m, "DKK", supplierNo: "S-20050");
-        AddContract("legal", "Legal services framework", "Sønderby & Krag Advokater P/S", SeedNames.TypeIndirect, groupEntity, "Management", "lars",
+        AddContract("legal", "Legal services framework", "Sønderby & Krag Advokater P/S", SeedNames.TypeServices, groupEntity, "Management", "lars",
             18, null, 30, false, 600_000m, "DKK", supplierNo: "S-80010");
-        AddContract("waste", "Waste handling agreement", "Østjysk Miljøservice A/S", SeedNames.TypeIndirect, building, "HSE", "jonas",
+        AddContract("waste", "Waste handling agreement", "Østjysk Miljøservice A/S", SeedNames.TypeServices, building, "HSE", "jonas",
             15, 420, 90, true, 210_000m, "DKK", changeOfControl: null);
 
         // Logistics
@@ -1002,27 +1025,27 @@ public class DatabaseInitializer
             liabilityCap: "6 months' fees", renewalMonths: 24);
 
         // Lease and property
-        AddContract("forklifts", "Forklift leasing", "Skandia Truck Leasing AB", SeedNames.TypeLease, sverige, logistics, "jonas",
+        AddContract("forklifts", "Forklift leasing", "Skandia Truck Leasing AB", SeedNames.TypeEquipment, sverige, logistics, "jonas",
             28, 240, 180, false, 420_000m, "SEK", supplierNo: "S-20040", governingLaw: "Swedish law");
-        AddContract("hq-lease", "Office lease, Brabrand headquarters", "Jyske Erhvervsejendomme P/S", SeedNames.TypeLease, groupEntity, "Management", "henrik",
+        AddContract("hq-lease", "Office lease, Brabrand headquarters", "Jyske Erhvervsejendomme P/S", SeedNames.TypeProperty, groupEntity, "Management", "henrik",
             60, 1200, 365, false, 5_400_000m, "DKK", supplierNo: "S-50010", changeOfControl: true, priceAdjustment: "Index-linked (net price index)");
-        AddContract("tianjin-lease", "Factory lease, Tianjin", "Tianjin Binhai Industrial Park Co., Ltd.", SeedNames.TypeLease, tianjin, "Management", "henrik",
+        AddContract("tianjin-lease", "Factory lease, Tianjin", "Tianjin Binhai Industrial Park Co., Ltd.", SeedNames.TypeProperty, tianjin, "Management", "henrik",
             48, 700, 180, false, 3_100_000m, "CNY", supplierNo: "S-50020", governingLaw: "Chinese law");
-        AddContract("printers", "Printer and copier lease", "Kontorteknik Danmark A/S", SeedNames.TypeLease, dafa, "IT", "peter",
+        AddContract("printers", "Printer and copier lease", "Kontorteknik Danmark A/S", SeedNames.TypeEquipment, dafa, "IT", "peter",
             46, 45, 90, false, 130_000m, "DKK", status: ContractStatus.NoticeGiven, decision: RenewalDecision.GiveNotice);
 
         // Finance and insurance
-        AddContract("insurance", "Property and liability insurance", "Nordlys Forsikring A/S", SeedNames.TypeFinance, groupEntity, "Finance", "lars",
+        AddContract("insurance", "Property and liability insurance", "Nordlys Forsikring A/S", SeedNames.TypeInsurance, groupEntity, "Finance", "lars",
             11, 50, 30, true, 1_900_000m, "DKK", supplierNo: "S-60010");
-        AddContract("credit", "Credit facility", "Limfjord Erhvervsbank A/S", SeedNames.TypeFinance, groupEntity, "Finance", "lars",
+        AddContract("credit", "Credit facility", "Limfjord Erhvervsbank A/S", SeedNames.TypeLoan, groupEntity, "Finance", "lars",
             30, 880, 90, false, null, "DKK", supplierNo: "S-60020", changeOfControl: true, totalValue: 150_000_000m, liabilityCap: null);
-        AddContract("cashpool", "Cash pool agreement", "Limfjord Erhvervsbank A/S", SeedNames.TypeFinance, groupEntity, "Finance", "lars",
+        AddContract("cashpool", "Cash pool agreement", "Limfjord Erhvervsbank A/S", SeedNames.TypeLoan, groupEntity, "Finance", "lars",
             30, null, 90, false, 250_000m, "DKK", supplierNo: "S-60020", liabilityCap: null);
 
         // R&D, NDA, corporate, other
-        AddContract("testing", "Material testing framework", "Institut for Materialeprøvning", SeedNames.TypeRd, dafa, rd, "henrik",
+        AddContract("testing", "Material testing framework", "Institut for Materialeprøvning", SeedNames.TypeServices, dafa, rd, "henrik",
             13, 350, 60, true, 310_000m, "DKK", supplierNo: "S-70010");
-        AddContract("jointdev", "Joint development, low-emission foam", "PolyLab Engineering GmbH", SeedNames.TypeRd, dafa, rd, "henrik",
+        AddContract("jointdev", "Joint development, low-emission foam", "PolyLab Engineering GmbH", SeedNames.TypeIp, dafa, rd, "henrik",
             5, 900, 90, false, 1_200_000m, "EUR", supplierNo: "S-70020", exclusivity: "Exclusive within building insulation");
         AddContract("nda-polylab", "Mutual NDA, PolyLab Engineering", "PolyLab Engineering GmbH", SeedNames.TypeNda, dafa, rd, "henrik",
             6, 1400, 0, false, 0m, "DKK", supplierNo: "S-70020", liabilityCap: null);
@@ -1030,13 +1053,13 @@ public class DatabaseInitializer
             32, 60, 0, false, 0m, "DKK", supplierNo: "S-10010", liabilityCap: null);
         AddContract("shareholders", "Shareholders' agreement", "Majority shareholder and management investors", SeedNames.TypeCorporate, groupEntity, "Management", "henrik",
             50, null, 0, false, 0m, "DKK", changeOfControl: true, liabilityCap: null);
-        AddContract("calibration", "Calibration services", "Midtjysk Kalibrering ApS", SeedNames.TypeOther, dafa, "Quality", "lars",
+        AddContract("calibration", "Calibration services", "Midtjysk Kalibrering ApS", SeedNames.TypeServices, dafa, "Quality", "lars",
             9, 270, null, false, null, "DKK", governingLaw: null, liabilityCap: null);
-        AddContract("marketstudy", "Market study, Nordic building sector", "Nordic Insight Analyse ApS", SeedNames.TypeOther, groupEntity, "Marketing", "henrik",
+        AddContract("marketstudy", "Market study, Nordic building sector", "Nordic Insight Analyse ApS", SeedNames.TypeServices, groupEntity, "Marketing", "henrik",
             20, -120, 30, false, 180_000m, "DKK", status: ContractStatus.Expired);
         AddContract("telephony", "Telephony services", "Telenet Erhverv A/S", SeedNames.TypeIt, dafa, "IT", "peter",
             50, -60, 90, false, 240_000m, "DKK", status: ContractStatus.Terminated, decision: RenewalDecision.GiveNotice);
-        AddContract("uniforms", "Workwear rental", "Dansk Arbejdstøj Service A/S", SeedNames.TypeIndirect, dafa, "Production", "jonas",
+        AddContract("uniforms", "Workwear rental", "Dansk Arbejdstøj Service A/S", SeedNames.TypeServices, dafa, "Production", "jonas",
             25, -20, 60, false, 95_000m, "DKK", status: ContractStatus.Expired);
 
         // Drafts and approvals (future start dates)
@@ -1050,11 +1073,11 @@ public class DatabaseInitializer
             -1, 730, 90, true, 2_300_000m, "SEK", status: ContractStatus.Draft, supplierNo: "S-30010");
         AddContract("tpe", "Supply agreement, TPE compounds", "Nordic Polymer Compounds AB", SeedNames.TypeDirect, dafa, "Purchasing", "jonas",
             -1, 1095, 180, true, 9_500_000m, "DKK", status: ContractStatus.Draft, supplierNo: "S-10010");
-        AddContract("cyber", "Cyber insurance", "Nordlys Forsikring A/S", SeedNames.TypeFinance, groupEntity, "Finance", "peter",
+        AddContract("cyber", "Cyber insurance", "Nordlys Forsikring A/S", SeedNames.TypeInsurance, groupEntity, "Finance", "peter",
             -1, 365, 30, true, 450_000m, "DKK", status: ContractStatus.Draft, supplierNo: "S-60010");
         AddContract("nda-hansa", "Mutual NDA, Hansa Spedition", "Hansa Spedition GmbH", SeedNames.TypeNda, deutschland, logistics, "jonas",
             -1, 1095, 0, false, 0m, "EUR", status: ContractStatus.Draft, supplierNo: "S-30020", liabilityCap: null);
-        AddContract("compressors", "Service agreement, compressed air systems", "Jysk Trykluft Service A/S", SeedNames.TypeIndirect, dafa, facilities, "peter",
+        AddContract("compressors", "Service agreement, compressed air systems", "Jysk Trykluft Service A/S", SeedNames.TypeEquipment, dafa, facilities, "peter",
             -1, 730, 90, true, 320_000m, "DKK", status: ContractStatus.Draft);
 
         // Obligations

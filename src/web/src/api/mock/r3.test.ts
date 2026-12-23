@@ -271,7 +271,7 @@ describe('imports', () => {
     const api = as(USER.pet);
     const csv = [
       'Title;Counterparty;Contract type;Legal entity;Department;Owner;Start date;End date;Notice period (days);Annual value',
-      'Legacy hose supply;Nordpolymer Compounds ApS;Supplier – direct materials;DAFA A/S;Purchasing;jonas.bak@dafa.example;01-01-2024;31-12-2027;;120000',
+      'Legacy hose supply;Nordpolymer Compounds ApS;Purchase & supply agreement;DAFA A/S;Purchasing;jonas.bak@dafa.example;01-01-2024;31-12-2027;;120000',
       'Unknown type row;Nordpolymer Compounds ApS;Gadgets;DAFA A/S;Purchasing;jonas.bak@dafa.example;01-01-2024;;;',
     ].join('\n');
     const s = await api.admin.uploadImport('contracts', new File([csv], 'register.csv'));
@@ -319,7 +319,7 @@ describe('custom fields', () => {
 
   it('per-type field rules make standard fields required', async () => {
     const api = as(USER.pet);
-    const errors = await errorsOf(api.createContract(contract({ typeId: typeId(TYP.lease), endDate: null })));
+    const errors = await errorsOf(api.createContract(contract({ typeId: typeId(TYP.property), endDate: null })));
     expect(errors.endDate?.[0]).toContain('end date');
   });
 });

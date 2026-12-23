@@ -238,7 +238,7 @@ export function FieldRulesAdmin() {
   const refresh = useRefreshReference();
   const q = useQuery({ queryKey: qk.admin('field-rules'), queryFn: () => api.admin.getFieldRules() });
   const [rules, setRules] = useState<FieldRules | null>(null);
-  const [typeId, setTypeId] = useState(lookups.contractTypes[0]?.id ?? '');
+  const [typeId, setTypeId] = useState((lookups.contractTypes.find((t) => t.isActive !== false) ?? lookups.contractTypes[0])?.id ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   useEffect(() => {
     if (q.data && !rules) setRules(q.data);
@@ -270,7 +270,7 @@ export function FieldRulesAdmin() {
             {lookups.contractTypes.map((t) => (
               <li key={t.id}>
                 <button type="button" className={`rules-type${t.id === typeId ? ' rules-type--on' : ''}`} aria-current={t.id === typeId || undefined} onClick={() => setTypeId(t.id)}>
-                  {t.name}
+                  {t.isActive === false ? `${t.name} (inactive)` : t.name}
                   {configured.has(t.id) ? <Pill tone="blue" small>Rules</Pill> : null}
                 </button>
               </li>

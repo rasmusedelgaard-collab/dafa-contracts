@@ -99,7 +99,7 @@ function initialState(today: string): R4State {
       { id: cat(3), name: 'IT and services', description: 'Software, SaaS and consultancy.', order: 2, isActive: true },
     ],
     templateMeta: {
-      [seedId(14, 1)]: { categoryId: cat(1), typeIds: [typeId(TYP.direct), typeId(TYP.indirect)], language: 'en', isActive: true, updatedAt: `${today}T08:00:00Z` },
+      [seedId(14, 1)]: { categoryId: cat(1), typeIds: [typeId(TYP.direct), typeId(TYP.services)], language: 'en', isActive: true, updatedAt: `${today}T08:00:00Z` },
       [seedId(14, 2)]: { categoryId: cat(2), typeIds: [typeId(TYP.nda)], language: 'en', isActive: true, updatedAt: `${today}T08:00:00Z` },
     },
     branding: { full: null, compact: null, version: 0 },

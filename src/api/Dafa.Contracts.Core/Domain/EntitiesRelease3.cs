@@ -29,7 +29,7 @@ public enum CounterpartyKind { Supplier, Customer, Partner, Authority, Other, Cu
 
 /// <summary>
 /// Which side of the business a contract type is on (December 2026, customer contracts). Buy = supplier
-/// side (spend), Sell = customer side (revenue), Neutral = neither (NDA, corporate, R&amp;D, other).
+/// side (spend), Sell = customer side (revenue), Neutral = neither (NDA, property lease, insurance, corporate).
 /// Stored as int on the contract type; a contract takes the side of its type.
 /// </summary>
 public enum ContractSide { Buy, Sell, Neutral }

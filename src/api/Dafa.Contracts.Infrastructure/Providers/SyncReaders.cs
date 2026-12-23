@@ -88,8 +88,8 @@ public sealed class DemoSyncSourceReader : ISyncSourceReader
                 break;
             case "contracts":
                 data.Columns = new List<string> { "ContractNo", "Title", "Counterparty", "Type", "Entity", "Department", "Owner", "StartDate", "EndDate", "NoticeDays", "AnnualValue", "Currency" };
-                data.Rows.Add(new[] { "DEMO-0001", "Demo sync: packaging film", "S-10090", "Supplier – direct materials", "DAFA A/S", "Purchasing", "jonas@dafa-demo.example", "2025-01-01", "2027-12-31", "90", "250000", "DKK" });
-                data.Rows.Add(new[] { "DEMO-0002", "Demo sync: forklift service", "S-20040", "Supplier – indirect and services", "DAFA Sverige AB", "Maintenance and facilities", "jonas@dafa-demo.example", "2025-06-01", "", "60", "120000", "SEK" });
+                data.Rows.Add(new[] { "DEMO-0001", "Demo sync: packaging film", "S-10090", "Purchase & supply agreement", "DAFA A/S", "Purchasing", "jonas@dafa-demo.example", "2025-01-01", "2027-12-31", "90", "250000", "DKK" });
+                data.Rows.Add(new[] { "DEMO-0002", "Demo sync: forklift service", "S-20040", "Equipment lease & maintenance", "DAFA Sverige AB", "Maintenance and facilities", "jonas@dafa-demo.example", "2025-06-01", "", "60", "120000", "SEK" });
                 break;
             default:
                 data.Columns = new List<string> { "VendorNo", "Name", "Country", "VatNo", "City" };

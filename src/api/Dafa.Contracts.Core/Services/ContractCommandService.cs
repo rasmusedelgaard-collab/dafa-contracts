@@ -539,8 +539,12 @@ public class ContractCommandService
         if (input.TypeId is not null)
         {
             var typeId = input.TypeId.Value;
-            if (!await _db.ContractTypes.AnyAsync(t => t.Id == typeId, cancellationToken))
+            var type = await _db.ContractTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == typeId, cancellationToken);
+            if (type is null)
                 ContractValidator.Add(errors, "typeId", "Unknown contract type.");
+            // An inactive type stays valid on a contract that already has it, until it is changed.
+            else if (!type.IsActive && existing?.TypeId != typeId)
+                ContractValidator.Add(errors, "typeId", type.Name + " is inactive. Choose an active document type.");
         }
         if (input.EntityId is not null)
         {

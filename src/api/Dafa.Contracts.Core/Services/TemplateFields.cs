@@ -137,7 +137,7 @@ public static class TemplateFieldRegistry
         // Contract
         F("contract.title", "Title", "Contract", "Text", "Supply agreement, EPDM rubber compounds", "The contract's title.", A("title")),
         F("contract.no", "Contract no", "Contract", "Text", "C-2026-0042", "The contract number. It is assigned when the draft is saved, so it is blank in a document made before that.", A("contractNo")),
-        F("contract.type", "Contract type", "Contract", "Text", "Supplier – direct materials", "The contract type.", A("type", "typeName"), c => c.Type?.Name),
+        F("contract.type", "Contract type", "Contract", "Text", "Purchase & supply agreement", "The contract type.", A("type", "typeName"), c => c.Type?.Name),
         F("contract.status", "Status", "Contract", "Text", "Draft", "The contract's status when the document is made.", A("status"), _ => "Draft"),
         F("contract.summary", "Summary", "Contract", "LongText", "Supply of EPDM compounds for the sealing plants.", "The short summary of the contract.", A("summary")),
         F("contract.governingLaw", "Governing law", "Contract", "Text", "Danish law", "The governing law.", A("governingLaw")),
