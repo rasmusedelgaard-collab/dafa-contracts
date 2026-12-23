@@ -249,7 +249,8 @@ public class Release3ApiTests : IClassFixture<ApiFactory>
 
         var preferences = await newcomer.GetFromJsonAsync<JsonElement>("/api/me/preferences");
         // 13 release 3 events + SignatureRequested, SignatureCompleted, SignatureDeclined (release 4).
-        Assert.Equal(16, preferences.GetProperty("events").GetArrayLength());
+        // 16 events, less the two that only administrators receive (import finished, sync failed).
+        Assert.Equal(14, preferences.GetProperty("events").GetArrayLength());
         var put = await newcomer.PutAsync("/api/me/preferences", Json(new { digest = "Off", events = Array.Empty<object>(), defaultEntityId = (Guid?)null, landingPage = "contracts", autoWatch = true }));
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var after = await newcomer.GetFromJsonAsync<JsonElement>("/api/app-config");

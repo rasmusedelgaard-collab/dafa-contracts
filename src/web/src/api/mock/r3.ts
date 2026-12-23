@@ -201,6 +201,26 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     };
   }
 
+  /** As the API: whether an event's recipients can ever include this user. */
+  function canReceive(u: UserRec, event: NotificationEvent): boolean {
+    const def = EVENT_DEFS.find((d) => d.event === event);
+    const setting = db.notificationSettings.events.find((e) => e.event === event);
+    if (!def || !setting) return false;
+    if (setting.extraRecipientIds.includes(u.id)) return true;
+    const aboutDocument = def.placeholders.includes('contract.title');
+    return setting.recipients.some((r) => {
+      if (r === 'Admins') return isAdmin(u);
+      // Approver and Mentioned only work as the event's own rule; document roles need a document.
+      return r === 'Approver' || r === 'Mentioned' ? def.recipients.includes(r) : aboutDocument;
+    });
+  }
+
+  /** My settings lists only the events the user can receive. */
+  function ownPrefs(u: UserRec): UserPreferences {
+    const p = prefsOf(u.id);
+    return { ...p, events: p.events.filter((e) => canReceive(u, e.event)) };
+  }
+
   function landingFor(u: UserRec): LandingPage {
     const pref = db.preferences[u.id]?.landingPage;
     if (pref) return pref;
@@ -220,6 +240,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
   }
 
   function watchersChanged(c: ContractRec, actor: UserRec, change: string): void {
+    if (!db.notificationSettings.events.find((e) => e.event === 'WatchedContractChanged')?.recipients.includes('Watchers')) return;
     for (const w of db.watchers.filter((x) => x.contractId === c.id && x.userId !== actor.id)) {
       inApp(w.userId, 'WatchedContractChanged', `${c.title} changed`, `${actor.name}: ${change}`, c.id, `/contracts/${c.id}`, actor.id);
     }
@@ -959,7 +980,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         for (const n of db.notifications) if (n.userId === u.id && !n.readAt) n.readAt = ctx.now();
       }),
 
-    getPreferences: () => run(() => prefsOf(ctx.me().id)),
+    getPreferences: () => run(() => ownPrefs(ctx.me())),
     updatePreferences: (input) =>
       run(() => {
         const u = ctx.me();
@@ -975,12 +996,14 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
           autoWatch: !!input.autoWatch,
           theme: input.theme ?? db.preferences[u.id]?.theme ?? 'light',
           events: EVENT_DEFS.map((d) => {
+            // Not on the user's page: keep what was stored.
+            if (!canReceive(u, d.event)) return prefsOf(u.id).events.find((x) => x.event === d.event)!;
             const e = input.events?.find((x) => x.event === d.event);
             const s = settings.find((x) => x.event === d.event);
             return { event: d.event, label: d.label, email: !!e?.email && !!s?.channels.includes('Email'), teams: !!e?.teams && !!s?.channels.includes('Teams'), inApp: (e?.inApp ?? true) && !!s?.channels.includes('InApp') };
           }),
         };
-        return prefsOf(u.id);
+        return ownPrefs(u);
       }),
 
     getContractVersions: (contractId) =>

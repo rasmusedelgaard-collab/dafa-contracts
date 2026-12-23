@@ -931,6 +931,53 @@ public class Release5MailTests
     }
 
     [Fact]
+    public async Task Preferences_ListOnlyTheEventsTheUserCanReceive()
+    {
+        using var world = new TestWorld();
+        async Task<List<string>> EventsOf(Guid userId) =>
+            (await world.As(userId).Personal.GetPreferencesAsync()).Events.Select(e => e.Event).ToList();
+        async Task Configure(string eventName, List<string> recipients, List<Guid>? extra = null)
+        {
+            var settings = await world.As(world.Admin).Settings.GetNotificationSettingsAsync();
+            var item = settings.Events.Single(e => e.Event == eventName);
+            item.Recipients = recipients;
+            item.ExtraRecipientIds = extra ?? new List<Guid>();
+            await world.As(world.Admin).Settings.UpdateNotificationSettingsAsync(settings);
+        }
+
+        // Without stored settings the catalog defaults count: imports and syncs go to administrators.
+        Assert.Equal(NotificationCatalog.All.Count, (await EventsOf(world.Admin)).Count);
+        var owner = await EventsOf(world.Owner);
+        Assert.Equal(NotificationCatalog.All.Count - 2, owner.Count);
+        Assert.DoesNotContain("ImportFinished", owner);
+        Assert.DoesNotContain("SyncFailed", owner);
+
+        // The owner has escalations switched off, then the event becomes administrators only.
+        var preferences = await world.As(world.Owner).Personal.GetPreferencesAsync();
+        preferences.Events.Single(e => e.Event == "Escalation").Email = false;
+        await world.As(world.Owner).Personal.UpdatePreferencesAsync(preferences);
+        await Configure("Escalation", new List<string> { "Admins" });
+        Assert.Contains("Escalation", await EventsOf(world.Admin));
+        Assert.DoesNotContain("Escalation", await EventsOf(world.Owner));
+
+        // Saving My settings meanwhile (even with the hidden event sent along) keeps the stored choice.
+        preferences = await world.As(world.Owner).Personal.GetPreferencesAsync();
+        preferences.Events.Add(new PreferenceEventDto { Event = "Escalation", Email = true, InApp = true });
+        await world.As(world.Owner).Personal.UpdatePreferencesAsync(preferences);
+
+        // A person named as extra recipient does get the event, so sees it, with the earlier choice.
+        await Configure("Escalation", new List<string> { "Admins" }, new List<Guid> { world.Owner });
+        var escalation = (await world.As(world.Owner).Personal.GetPreferencesAsync()).Events.Single(e => e.Event == "Escalation");
+        Assert.False(escalation.Email);
+        Assert.True(escalation.InApp);
+        Assert.DoesNotContain("Escalation", await EventsOf(world.PurchasingMember));
+
+        // Document roles mean nothing for an event without a document: still administrators only.
+        await Configure("SyncFailed", new List<string> { "Admins", "Owner" });
+        Assert.DoesNotContain("SyncFailed", await EventsOf(world.Owner));
+    }
+
+    [Fact]
     public async Task Teams_IsNoLongerAChannel_InSettingsPreferencesOrDelivery()
     {
         using var world = new TestWorld();

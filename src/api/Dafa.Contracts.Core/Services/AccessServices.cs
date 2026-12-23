@@ -240,7 +240,7 @@ public class AuditService
     /// <summary>
     /// In-app WatchedContractChanged notifications to the contract's watchers (not the actor), at
     /// most once per contract and unit of work. Synchronous on purpose: Record is synchronous and is
-    /// called from many places. Respects the event's settings (enabled, InApp channel, templates)
+    /// called from many places. Respects the event's settings (enabled, InApp channel, Watchers as recipients, templates)
     /// and the watcher's preferences. Mail for watched contracts goes through the digest. A failure
     /// here never stops the audited action.
     /// </summary>
@@ -264,7 +264,9 @@ public class AuditService
                 return;
             }
             var setting = _db.NotificationSettings.AsNoTracking().FirstOrDefault(n => n.EventType == NotificationCatalog.WatchedContractChanged);
-            if (setting is not null && (!setting.Enabled || !NotificationRouting.SplitList(setting.Channels).Contains("InApp")))
+            if (setting is not null && (!setting.Enabled
+                || !NotificationRouting.SplitList(setting.Channels).Contains("InApp")
+                || !NotificationRouting.SplitList(setting.Recipients).Contains("Watchers")))
             {
                 return;
             }
