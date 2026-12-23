@@ -71,6 +71,7 @@ public static class AuditCatalog
         ["intake.template"] = "Draft made from a template",
         ["settings.users"] = "User changed",
         ["settings.entities"] = "Legal entity changed",
+        ["settings.entities.deleted"] = "Legal entity deleted",
         ["settings.currencies"] = "Currencies changed",
         ["settings.tags"] = "Tag changed",
         ["settings.payment-terms"] = "Payment term changed",
@@ -148,7 +149,7 @@ public static class AuditCatalog
         if (Starts("import.") || Starts("sync.")) return Import;
         if (key == "settings.users" || Starts("cover.") || Starts("admin.holidayCover.")) return Users;
         if (Starts("directory.")) return Access;
-        if (Starts("counterparty.") || key == "settings.entities" || key == "settings.currencies" || key == "settings.tags" || key == "settings.payment-terms"
+        if (Starts("counterparty.") || key == "settings.entities" || key == "settings.entities.deleted" || key == "settings.currencies" || key == "settings.tags" || key == "settings.payment-terms"
             || Starts("admin.department.") || Starts("admin.contractType.") || key == "entity.link-tested" || key == "department.link-tested")
         {
             return MasterData;

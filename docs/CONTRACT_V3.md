@@ -391,8 +391,9 @@ entity or null; `landingPage` one of `LandingPage` or null. `digest` Off/Daily/W
 ## 9. Admin: reference data, users, notifications, jobs, general
 
 ### 9.1 Legal entities
-`GET admin/entities` → `LegalEntity[]`; `POST`, `PUT admin/entities/{id}` (`LegalEntityInput`). No
-delete (deactivate). `name` 1–200 unique; `country` two uppercase letters; `currency` an active
+`GET admin/entities` → `LegalEntity[]`; `POST`, `PUT admin/entities/{id}` (`LegalEntityInput`).
+`DELETE admin/entities/{id}` → 204, only when no document uses the entity (else 409 `in-use`: deactivate
+it); its own rules, approver assignments, managers and signing rights go with it. `name` 1–200 unique; `country` two uppercase letters; `currency` an active
 currency. Deactivating an entity with Draft/InApproval contracts is allowed; inactive entities
 are not offered for new contracts.
 
