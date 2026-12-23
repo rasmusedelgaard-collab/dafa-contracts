@@ -211,6 +211,7 @@ export function importFields(kind: ImportKind, customFields: CustomFieldDef[] = 
     f('paymentTerms', 'Payment terms', 'text', { example: '30 days net' }),
     f('governingLaw', 'Governing law', 'text', { example: 'Danish law' }),
     f('liabilityCap', 'Liability cap', 'text'),
+    f('liabilityCapMonths', 'Liability cap (months of fees)', 'number', { example: '12' }),
     f('exclusivity', 'Exclusivity', 'text'),
     f('changeOfControl', 'Change of control', 'bool', { help: 'Empty = not known (missing data).' }),
     f('signedDate', 'Signed date', 'date'),
@@ -480,6 +481,7 @@ export function planImport(kind: ImportKind, columns: string[], rows: string[][]
       };
       const noticePeriodDays = num('noticePeriodDays', 'Notice period');
       const renewalMonths = num('renewalMonths', 'Renewal period');
+      const liabilityCapMonths = num('liabilityCapMonths', 'Liability cap (months of fees)');
       const annualValue = num('annualValue', 'Annual value');
       const totalValue = num('totalValue', 'Total value');
       const boolOf = (k: string) => {
@@ -558,6 +560,7 @@ export function planImport(kind: ImportKind, columns: string[], rows: string[][]
         paymentTerms: cell('paymentTerms') || null,
         governingLaw: cell('governingLaw') || null,
         liabilityCap: cell('liabilityCap') || null,
+        liabilityCapMonths,
         exclusivity: cell('exclusivity') || null,
         changeOfControl,
         signedDate,

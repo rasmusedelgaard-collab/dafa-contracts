@@ -83,6 +83,17 @@ public class StandardRuleTests
     }
 
     [Fact]
+    public async Task DeletingAType_RemovesTheRulesForIt_AndKeepsTheOthers()
+    {
+        using var world = new TestWorld();
+        var admin = world.As(world.Admin);
+        await admin.StandardRules.CreateAsync(Payment(60));
+        await admin.StandardRules.CreateAsync(Payment(45, r => r.TypeId = world.TypeNda));
+        await admin.Admin.DeleteContractTypeAsync(world.TypeNda);
+        Assert.Null(Assert.Single(await admin.StandardRules.GetAllAsync()).TypeId);
+    }
+
+    [Fact]
     public async Task CustomerRules_DoNotTouchSupplierContracts_AndNoTypeMeansNoCheck()
     {
         using var world = new TestWorld();

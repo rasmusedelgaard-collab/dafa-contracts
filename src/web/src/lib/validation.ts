@@ -2,7 +2,7 @@
 // Required to save (docs/BUILD_BRIEF.md section 4): title, type, counterparty, entity, department,
 // owner, reminderRecipient, startDate, endDate-or-openEnded, noticePeriodDays, autoRenew, currency,
 // annualValue or totalValue, changeOfControl.
-import type { ContractFields, ContractInput, CustomFieldDef, CustomFieldValue, FieldRules, ReminderRecipient } from '../api/types';
+import type { ContractFields, ContractInput, CustomFieldDef, CustomFieldValue, Deviation, FieldRules, ReminderRecipient } from '../api/types';
 import { rulesForType, validateCustomFields, validateStandardRules } from './customFields';
 import { isIsoDate } from './dates';
 import { toDkk } from './format';
@@ -33,17 +33,20 @@ export interface ContractDraft {
   priceAdjustmentDate: string;
   governingLaw: string;
   liabilityCap: string;
+  liabilityCapMonths: string;
   exclusivity: string;
   changeOfControl: boolean | null;
   summary: string;
   /** Release 3: admin-defined fields (by key) and tags. */
   customFields: Record<string, CustomFieldValue>;
   tagIds: string[];
+  /** December 2026: why values are outside the DAFA standard, by field. */
+  deviationReasons: Record<string, string>;
 }
 
 export type DraftField = keyof ContractDraft;
 /** Custom-field errors are keyed `customFields.<key>`, as the API returns them. */
-export type DraftErrors = Partial<Record<DraftField | `customFields.${string}`, string>>;
+export type DraftErrors = Partial<Record<DraftField | `customFields.${string}` | `deviationReasons.${string}`, string>>;
 
 /** Release 3 rules that depend on admin settings. `enforceRequired` is true on create and while a draft. */
 export interface DraftRules {
@@ -93,11 +96,13 @@ export function emptyDraft(defaults: Partial<ContractDraft> = {}): ContractDraft
     priceAdjustmentDate: '',
     governingLaw: '',
     liabilityCap: '',
+    liabilityCapMonths: '',
     exclusivity: '',
     changeOfControl: null,
     summary: '',
     customFields: {},
     tagIds: [],
+    deviationReasons: {},
     ...defaults,
   };
 }
@@ -161,6 +166,9 @@ export function validateDraft(d: ContractDraft, pendingSuggestions: Iterable<str
     if (months === null || Number.isNaN(months) || months < 1) e.renewalMonths = 'Enter the renewal period in months';
     if (d.openEnded) e.autoRenew = 'An open-ended contract cannot renew automatically';
   }
+
+  const cap = parseWhole(d.liabilityCapMonths ?? '');
+  if (cap !== null && (Number.isNaN(cap) || cap > 1200)) e.liabilityCapMonths = 'Enter a whole number of months, up to 1200';
 
   const annual = parseAmount(d.annualValue);
   const total = parseAmount(d.totalValue);
@@ -240,18 +248,20 @@ export function draftToInput(d: ContractDraft): ContractInput {
     priceAdjustmentDate: orNull(d.priceAdjustmentDate),
     governingLaw: orNull(d.governingLaw),
     liabilityCap: orNull(d.liabilityCap),
+    liabilityCapMonths: parseWhole(d.liabilityCapMonths ?? ''),
     exclusivity: orNull(d.exclusivity),
     changeOfControl: d.changeOfControl === true,
     summary: orNull(d.summary),
     customFields: Object.fromEntries(Object.entries(d.customFields).filter(([, v]) => !(v === null || v === '' || (Array.isArray(v) && v.length === 0)))),
     tagIds: d.tagIds,
+    ...(Object.keys(d.deviationReasons ?? {}).length > 0 ? { deviationReasons: d.deviationReasons } : {}),
   };
 }
 
 const str = (n: number | null): string => (n === null ? '' : String(n));
 
 /** Loads an existing contract into the form (edit details). */
-export function fieldsToDraft(c: Omit<ContractFields, 'changeOfControl'> & { changeOfControl: boolean | null; customFields?: Record<string, CustomFieldValue>; tags?: { id: string }[] }): ContractDraft {
+export function fieldsToDraft(c: Omit<ContractFields, 'changeOfControl'> & { changeOfControl: boolean | null; customFields?: Record<string, CustomFieldValue>; tags?: { id: string }[]; deviations?: Deviation[] }): ContractDraft {
   return {
     title: c.title,
     counterpartyName: c.counterpartyName,
@@ -277,11 +287,13 @@ export function fieldsToDraft(c: Omit<ContractFields, 'changeOfControl'> & { cha
     priceAdjustmentDate: c.priceAdjustmentDate ?? '',
     governingLaw: c.governingLaw ?? '',
     liabilityCap: c.liabilityCap ?? '',
+    liabilityCapMonths: str(c.liabilityCapMonths ?? null),
     exclusivity: c.exclusivity ?? '',
     changeOfControl: c.changeOfControl,
     summary: c.summary ?? '',
     customFields: { ...(c.customFields ?? {}) },
     tagIds: (c.tags ?? []).map((t) => t.id),
+    deviationReasons: Object.fromEntries((c.deviations ?? []).filter((x) => x.field && x.reason).map((x) => [x.field!, x.reason!])),
   };
 }
 

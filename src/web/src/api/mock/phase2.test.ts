@@ -196,12 +196,12 @@ describe('phase 2 contract additions', () => {
     const owner = as(rec.ownerId);
     const detail = await owner.getContract(rec.id);
     expect(detail.lockedFields).toEqual(expect.arrayContaining(['title', 'counterpartyName', 'startDate', 'openEnded', 'currency', 'autoRenew']));
-    expect(detail.lockedFields).not.toContain('paymentTerms');
+    expect(detail.lockedFields).not.toContain('summary');
     expect(detail.lockedFields).not.toContain('ownerId');
     const { lockedFields: _l, ...rest } = detail;
     const body: ContractInput = { ...(rest as unknown as ContractInput), changeOfControl: detail.changeOfControl ?? false };
     // Unlocked fields can still change.
-    expect((await owner.updateContract(rec.id, { ...body, paymentTerms: '45 days net' })).paymentTerms).toBe('45 days net');
+    expect((await owner.updateContract(rec.id, { ...body, summary: 'New summary' })).summary).toBe('New summary');
     const locked = await problem(owner.updateContract(rec.id, { ...body, currency: detail.currency === 'EUR' ? 'DKK' : 'EUR' }));
     expect(locked).toEqual({ status: 409, detail: 'Approved terms are locked. Register an amendment as a linked contract, or ask an administrator. Locked: currency.' });
   });

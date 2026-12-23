@@ -21,7 +21,9 @@ describe('Approvals', () => {
     expect(screen.getByText('Step 2 of 3 · you and Legal in parallel')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: ERP })).toBeInTheDocument();
     expect(screen.getByText('DKK 7.8m')).toBeInTheDocument();
-    expect(screen.getByText('Liability cap at 6 months of fees')).toBeInTheDocument();
+    expect(screen.getByText('Liability cap: 6 months of fees')).toBeInTheDocument();
+    expect(screen.getByText('Standard: At least 12 months of fees')).toBeInTheDocument();
+    expect(screen.getByText(/^Reason: The supplier does not go above 6 months/)).toBeInTheDocument();
     expect(screen.getByText('High')).toBeInTheDocument();
     const route = screen.getByRole('list', { name: 'Approval route' });
     expect(within(route).getByText('Step 2 · in parallel')).toBeInTheDocument();
@@ -367,7 +369,7 @@ describe('phase 1 gaps and backend contract changes', () => {
     expect(within(dialog).getByLabelText('Counterparty')).toBeDisabled();
     expect(within(dialog).getByLabelText('Start date')).toBeDisabled();
     expect(within(dialog).getByLabelText('Title')).toBeDisabled();
-    expect(within(dialog).getByLabelText(/^Payment terms/)).toBeEnabled();
+    expect(within(dialog).getByLabelText(/^Payment terms/)).toBeDisabled();
     expect(within(dialog).getByLabelText('Owner')).toBeEnabled();
   });
 

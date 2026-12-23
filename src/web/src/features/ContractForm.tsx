@@ -11,6 +11,8 @@ import { CATEGORY_NAME, SIDE_HINT, SIDE_OPTIONS, sideOf, typesInCategories } fro
 /** Older drafts and AI suggestions may hold "1,250,000": keep digits and the "." decimal. */
 const toCanonical = (text: string) => (/^-?\d*(\.\d*)?$/.test(text) ? text : canonicalAmount(text.replace(/,/g, ''), 2, 'en-US'));
 import type { ContractDraft, DraftErrors, DraftField } from '../lib/validation';
+import { formFieldOf, isOutside } from '../lib/standard';
+import { StandardFlags, useStandardCheck } from './Standard';
 
 /** Explanations behind the "?" of each field under More terms (December 2026). */
 const MORE_TERMS_HELP = {
@@ -18,6 +20,7 @@ const MORE_TERMS_HELP = {
   governingLaw: 'The law that applies to the contract, for example Danish law. It decides how the contract is read and where disputes are settled.',
   priceAdjustment: 'How and when prices may change during the term, for example once a year by a consumer price index, or fixed prices.',
   priceAdjustmentDate: 'The date of the next agreed price change, so it can be planned for and checked against the invoice.',
+  liabilityCapMonths: 'The liability cap as a number of months of fees, so it can be compared with the DAFA standard. Leave empty if the cap is set in another way, and describe it under Liability cap.',
   liabilityCap: 'The most either party can be made to pay in damages under the contract, for example 12 months of fees. Leave empty if the contract sets no cap.',
   exclusivity: 'Whether DAFA or the counterparty may only deal with each other for the products or area covered. Write None if there is no exclusivity.',
   summary: 'A plain-language overview for colleagues who have not read the contract: what is bought or sold, the main obligations and anything unusual.',
@@ -54,6 +57,8 @@ export interface ContractFormProps {
    * contract keeps until a counterparty is picked from the list.
    */
   storedCounterparty?: string | null;
+  /** Compare with the DAFA standard and ask for reasons (default). Off for a document that has left Draft: its result is stored. */
+  checkStandard?: boolean;
 }
 
 const YES_NO = [
@@ -62,8 +67,16 @@ const YES_NO = [
 ];
 const toYesNo = (v: boolean | null) => (v === null ? null : v ? 'yes' : 'no');
 
+interface FieldMarks {
+  tag?: ReactNode;
+  after?: ReactNode;
+  suggested: boolean;
+  note?: string;
+}
+
 /** The contract details form, shared by New contract (step 2) and Edit details. */
-export function ContractForm({ draft, errors, onPatch, suggestions, flat, lockedFields, applyTypeDefaults, showTags, storedCounterparty }: ContractFormProps) {
+export function ContractForm({ draft, errors, onPatch, suggestions, flat, lockedFields, applyTypeDefaults, showTags, storedCounterparty, checkStandard = true }: ContractFormProps) {
+  const standard = useStandardCheck(draft, checkStandard);
   const onChange = <K extends DraftField>(field: K, value: ContractDraft[K]) => onPatch({ [field]: value } as Partial<ContractDraft>);
   const locked = (field: string) => lockedFields?.includes(field) ?? false;
   const reminderSettings = useReminderSettings();
@@ -82,7 +95,23 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
   const refs = (list: { id: string; name: string }[]) => list.map((x) => ({ value: x.id, label: x.name }));
 
   /** Label tag and accept button for a field that carries an AI suggestion. */
-  const ai = (field: DraftField, label: string): { tag?: ReactNode; after?: ReactNode; suggested: boolean; note?: string } => {
+  const ai = (field: DraftField, label: string): FieldMarks => {
+    const marks = suggestionMarks(field, label);
+    // December 2026: a value outside the DAFA standard is marked beside its field as well.
+    if (!standard.items.some((d) => isOutside(d) && d.field && formFieldOf(d.field) === field)) return marks;
+    return {
+      ...marks,
+      tag: (
+        <>
+          {marks.tag}
+          <Pill tone="amber" small>
+            Outside standard
+          </Pill>
+        </>
+      ),
+    };
+  };
+  const suggestionMarks = (field: DraftField, label: string): FieldMarks => {
     if (locked(field)) {
       return {
         suggested: false,
@@ -131,7 +160,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
     return { suggested: false };
   };
 
-  const text = (field: 'title' | 'noticePeriodDays' | 'renewalMonths' | 'annualValue' | 'totalValue' | 'paymentTerms' | 'priceAdjustment' | 'governingLaw' | 'liabilityCap' | 'exclusivity', label: string, opts: { optional?: boolean; hint?: string; help?: string; numeric?: boolean; amount?: boolean; full?: boolean; placeholder?: string } = {}) => {
+  const text = (field: 'title' | 'noticePeriodDays' | 'renewalMonths' | 'annualValue' | 'totalValue' | 'paymentTerms' | 'priceAdjustment' | 'governingLaw' | 'liabilityCap' | 'liabilityCapMonths' | 'exclusivity', label: string, opts: { optional?: boolean; hint?: string; help?: string; numeric?: boolean; amount?: boolean; full?: boolean; placeholder?: string } = {}) => {
     const s = ai(field, label);
     return (
       <Field label={label} optional={opts.optional && !ruleRequired(field)} error={errors[field]} hint={s.note ?? opts.hint} help={opts.help} tag={s.tag} after={s.after} className={opts.full ? 'form-grid__full' : undefined}>
@@ -139,7 +168,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
           opts.amount ? (
             <NumberInput {...p} suggested={s.suggested} disabled={locked(field)} placeholder={opts.placeholder} value={toCanonical(draft[field])} onValueChange={(v) => onChange(field, v)} />
           ) : (
-            <TextInput {...p} suggested={s.suggested} disabled={locked(field)} inputMode={opts.numeric ? 'decimal' : undefined} placeholder={opts.placeholder} value={draft[field]} onChange={(e) => onChange(field, e.target.value)} />
+            <TextInput {...p} suggested={s.suggested} disabled={locked(field)} inputMode={opts.numeric ? 'decimal' : undefined} placeholder={opts.placeholder} value={draft[field] ?? ''} onChange={(e) => onChange(field, e.target.value)} />
           )
         }
       </Field>
@@ -355,6 +384,7 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
       {text('priceAdjustment', 'Price adjustment', { optional: true, placeholder: 'Annual, index-linked', help: MORE_TERMS_HELP.priceAdjustment })}
       {date('priceAdjustmentDate', 'Next price adjustment', { optional: true, help: MORE_TERMS_HELP.priceAdjustmentDate })}
       {text('liabilityCap', 'Liability cap', { optional: true, placeholder: '12 months of fees', help: MORE_TERMS_HELP.liabilityCap })}
+      {text('liabilityCapMonths', 'Liability cap (months of fees)', { optional: true, numeric: true, placeholder: '12', help: MORE_TERMS_HELP.liabilityCapMonths })}
       {text('exclusivity', 'Exclusivity', { optional: true, placeholder: 'None', help: MORE_TERMS_HELP.exclusivity })}
       <Field label="Summary" optional={!ruleRequired('summary')} error={errors.summary} className="form-grid__full" hint="A few sentences on what the contract is about." help={MORE_TERMS_HELP.summary}>
         {(p) => <Textarea {...p} rows={3} value={draft.summary} onChange={(e) => onChange('summary', e.target.value)} />}
@@ -366,6 +396,14 @@ export function ContractForm({ draft, errors, onPatch, suggestions, flat, locked
           {extraFields.map((def) => (
             <CustomFieldInput key={def.id} def={def} value={draft.customFields[def.key]} error={errors[`customFields.${def.key}`]} currency={draft.currency || 'DKK'} onChange={(v) => onPatch({ customFields: { ...draft.customFields, [def.key]: v } })} />
           ))}
+        </>
+      ) : null}
+      {checkStandard ? (
+        <>
+          <h2 className="form-section">DAFA standard</h2>
+          <div className="form-grid__full">
+            <StandardFlags items={standard.items} loading={standard.loading} hasType={!!draft.typeId} reasons={draft.deviationReasons ?? {}} errors={errors} onReason={(field, reason) => onPatch({ deviationReasons: { ...draft.deviationReasons, [field]: reason } })} />
+          </div>
         </>
       ) : null}
       {showTags && config.tags.length > 0 ? (

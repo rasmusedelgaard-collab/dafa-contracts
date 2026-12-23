@@ -152,7 +152,8 @@ export function createHttpApi(): Api {
     getContract: (id: Id, options?: GetContractOptions) => get(`contracts/${id}${qs({ peek: options?.peek ? true : undefined })}`),
     createContract: (input: unknown) => post('contracts', input),
     updateContract: (id: Id, input: unknown) => put(`contracts/${id}`, input),
-    submitContract: (id: Id) => post(`contracts/${id}/submit`),
+    submitContract: (id: Id, input?: unknown) => post(`contracts/${id}/submit`, input),
+    checkStandard: (input: unknown) => post('contracts/standard-check', input),
     signContract: (id: Id, input: unknown) => post(`contracts/${id}/sign`, input),
     decideRenewal: (id: Id, input: unknown) => post(`contracts/${id}/renewal-decision`, input),
 
@@ -352,6 +353,10 @@ export function createHttpApi(): Api {
       updateTag: (id: Id, input: unknown) => put(`admin/tags/${id}`, input),
       deleteTag: (id: Id) => del(`admin/tags/${id}`),
 
+      getStandardRules: () => get('admin/standard-rules'),
+      createStandardRule: (input: unknown) => post('admin/standard-rules', input),
+      updateStandardRule: (id: Id, input: unknown) => put(`admin/standard-rules/${id}`, input),
+      deleteStandardRule: (id: Id) => del(`admin/standard-rules/${id}`),
       getPaymentTerms: () => get('admin/payment-terms'),
       createPaymentTerm: (input: unknown) => post('admin/payment-terms', input),
       updatePaymentTerm: (id: Id, input: unknown) => put(`admin/payment-terms/${id}`, input),

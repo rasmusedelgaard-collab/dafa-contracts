@@ -8,6 +8,7 @@ import { Avatar, Button, EmptyState, ErrorState, Field, Modal, Pill, Skeleton, T
 import { formatDate, termLength } from '../lib/dates';
 import { formatMoneyCompact, type Tone } from '../lib/format';
 import { PersonPicker } from './Pickers';
+import { DeviationPill, WithinLine } from './Standard';
 
 const STEP_TONE: Record<ApprovalStepStatus, Tone> = { Waiting: 'gray', Pending: 'blue', Approved: 'green', Rejected: 'red', Delegated: 'gray' };
 const STEP_TEXT: Record<ApprovalStepStatus, string> = { Waiting: 'Waiting', Pending: 'Approving now', Approved: 'Approved', Rejected: 'Rejected', Delegated: 'Delegated' };
@@ -73,23 +74,50 @@ export function RoutePreview({ preview, loading }: { preview: ApprovalPreview | 
   );
 }
 
-const SEVERITY_TONE: Record<Deviation['severity'], Tone> = { High: 'red', Medium: 'amber', Low: 'blue', None: 'green' };
-
-export function Deviations({ items, wide }: { items: Deviation[]; wide?: boolean }) {
-  if (items.length === 0) return <EmptyState compact title="No deviations found" text="Nothing in the uploaded file differs from the DAFA standard terms." />;
+/**
+ * How a document compares with the DAFA standard. A draft is checked every time it is read; from
+ * submission on this is the stored result, as the approvers saw it.
+ */
+export function Deviations({ items, wide, draft }: { items: Deviation[]; wide?: boolean; draft?: boolean }) {
+  if (items.length === 0) {
+    return draft ? (
+      <EmptyState compact title="Nothing to compare" text="No DAFA standard is set for this kind of document." />
+    ) : (
+      <EmptyState compact title="Not compared" text="No DAFA standard applied when this document was submitted or registered." />
+    );
+  }
+  // Results stored before December 2026 came from the uploaded file, not from the rules.
+  const fromFile = items.every((d) => !d.result);
+  const within = items.filter((d) => d.result === 'Within');
+  const shown = items.filter((d) => d.result !== 'Within');
   return (
     <div>
-      {items.map((d, i) => (
+      {shown.map((d, i) => (
         <div key={i} className={`deviation${wide ? ' deviation--wide' : ''}`} style={i === 0 && !wide ? { borderTop: 0, paddingTop: 0 } : undefined}>
-          <Pill tone={SEVERITY_TONE[d.severity]}>{d.severity === 'None' ? 'OK' : d.severity}</Pill>
+          <DeviationPill item={d} />
           <span className="kv">
             <span className="kv__v">{d.text}</span>
             {d.standard ? <span className="kv__k">Standard: {d.standard}</span> : null}
+            {d.laterChange ? <span className="kv__k">Entered after submission, not seen by the approvers</span> : null}
+            {d.reason ? (
+              <span className="deviation__reason">Reason: {d.reason}</span>
+            ) : draft && d.reasonRequired ? (
+              <span className="deviation__reason">A reason is needed before you submit</span>
+            ) : null}
           </span>
         </div>
       ))}
+      <WithinLine items={within} wide={wide} />
       <p className="caption" style={{ marginTop: 8 }}>
-        Found by AI<span className="hide-phone"> in the uploaded file</span>. Check <span className="hide-phone">against </span>the document before you decide.
+        {fromFile ? (
+          <>
+            Found by AI<span className="hide-phone"> in the uploaded file</span>. Check <span className="hide-phone">against </span>the document before you decide.
+          </>
+        ) : draft ? (
+          'Compares the details with the current DAFA standard.'
+        ) : (
+          'Compares the details with the DAFA standard at submission. Check them against the document before you decide.'
+        )}
       </p>
     </div>
   );

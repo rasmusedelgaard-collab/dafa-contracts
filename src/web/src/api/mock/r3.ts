@@ -139,6 +139,7 @@ type R4AdminKeys = 'getAuditFacets' | 'exportAudit' | 'getOutboxMessages' | 'get
 // Only a type helper: the release 1–2 admin methods stay in mockApi.ts.
 declare function _legacyAdminKeys(): Pick<
   Api['admin'],
+  | 'getStandardRules' | 'createStandardRule' | 'updateStandardRule' | 'deleteStandardRule'
   | 'getApprovalRules' | 'createApprovalRule' | 'updateApprovalRule' | 'deleteApprovalRule'
   | 'getApproverRoles' | 'createApproverRole' | 'updateApproverRole' | 'deleteApproverRole'
   | 'addApproverRoleHolder' | 'removeApproverRoleHolder' | 'addApproverRoleGroup' | 'removeApproverRoleGroup'
@@ -388,6 +389,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
       priceAdjustmentDate: null,
       governingLaw: (d.governingLaw as string | null) ?? null,
       liabilityCap: (d.liabilityCap as string | null) ?? null,
+      liabilityCapMonths: (d.liabilityCapMonths as number | null) ?? null,
       exclusivity: (d.exclusivity as string | null) ?? null,
       changeOfControl: (d.changeOfControl as boolean | null) ?? null,
       summary: (d.summary as string | null) ?? null,
@@ -1443,6 +1445,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
         if (!def) throw notFound('Custom field');
         const used = valuesOf(def.key).length;
         if (used > 0) throw conflict(`${used} contracts have a value in this field. Make it inactive instead.`, 'in-use');
+        if (db.standardRules?.some((r) => r.field === `cf.${def.key}`)) throw conflict('A DAFA standard rule uses this field. Delete the rule first, or make the field inactive instead.', 'in-use');
         db.customFields = db.customFields.filter((d) => d.id !== id);
         ctx.audit('settings.custom-fields', null, `Custom field "${def.label}" deleted`, u.id);
       }),

@@ -451,11 +451,9 @@ describe('intake', () => {
     expect(result.suggestions.find((s) => s.field === 'title')?.value).toBe('Hosting agreement');
     expect(result.suggestions.find((s) => s.field === 'counterpartyName')?.value).toBe('Hosting Partner Nord A/S');
     expect(result.suggestions.find((s) => s.field === 'typeId')?.value).toBe(typeId(TYP.it));
-    expect(result.deviations.length).toBeGreaterThan(0);
 
     const created = await api.createContract(newContract({ ownerId: USER.sor, departmentId: departmentId(DEP.it), uploadId: result.uploadId }));
     expect(created.documents.map((d) => d.name)).toEqual(['Hosting agreement – draft.pdf']);
-    expect(created.deviations).toEqual(result.deviations);
     expect(created.summary).toBe(result.summary);
   });
 

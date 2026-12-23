@@ -196,6 +196,9 @@ li:first-child > .queue-item {
   flex: 1 1 300px;
   font-weight: 400;
 }
+.deviation--wide .deviation__reason {
+  flex: 1 1 100%;
+}
 .route-cards {
   display: flex;
   flex-wrap: wrap;

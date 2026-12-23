@@ -392,6 +392,7 @@ public class AdminService
         }
         var memberships = await _db.UserDepartments.Where(d => d.DepartmentId == id).ToListAsync(cancellationToken);
         _db.UserDepartments.RemoveRange(memberships);
+        _db.StandardRules.RemoveRange(await _db.StandardRules.Where(r => r.DepartmentId == id).ToListAsync(cancellationToken));
         _db.Departments.Remove(row);
         _audit.Record("admin.department.deleted", "Deleted department " + row.Name);
         await _db.SaveChangesAsync(cancellationToken);
@@ -473,6 +474,8 @@ public class AdminService
         }
         var retention = await _db.RetentionRules.Where(r => r.TypeId == id).ToListAsync(cancellationToken);
         _db.RetentionRules.RemoveRange(retention);
+        // A DAFA standard rule for this type alone has nothing left to apply to.
+        _db.StandardRules.RemoveRange(await _db.StandardRules.Where(r => r.TypeId == id).ToListAsync(cancellationToken));
         _db.ContractTypes.Remove(row);
         _audit.Record("admin.contractType.deleted", "Deleted contract type " + row.Name);
         await _db.SaveChangesAsync(cancellationToken);
