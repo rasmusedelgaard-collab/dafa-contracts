@@ -98,8 +98,9 @@ function fileNameFrom(res: Response, fallback: string): string {
   return plain?.[1]?.trim() ?? fallback;
 }
 
-async function download(path: string, fallbackName: string): Promise<FileDownload> {
-  const res = await send(path, { headers: { Accept: '*/*' } });
+/** With a body the file is asked for with POST. */
+async function download(path: string, fallbackName: string, body?: unknown): Promise<FileDownload> {
+  const res = await send(path, body === undefined ? { headers: { Accept: '*/*' } } : { method: 'POST', headers: { Accept: '*/*', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { blob: await res.blob(), fileName: fileNameFrom(res, fallbackName) };
 }
 
@@ -357,8 +358,9 @@ export function createHttpApi(): Api {
       updateTag: (id: Id, input: unknown) => put(`admin/tags/${id}`, input),
       deleteTag: (id: Id) => del(`admin/tags/${id}`),
 
-      getDataControl: (query?: object) => get(`admin/data-control${qs(query)}`),
-      exportDataControl: (query?: object) => download(`admin/data-control/export${qs(query)}`, 'dafa-data-control.csv'),
+      getDataControl: () => get('admin/data-control'),
+      exportDataControl: (ids: Id[]) => download('admin/data-control/export', 'dafa-data-control.csv', { ids }),
+      askOwnerToFollowUp: (contractId: Id, input: unknown) => post(`admin/data-control/${contractId}/follow-up`, input),
       getStandardRules: () => get('admin/standard-rules'),
       createStandardRule: (input: unknown) => post('admin/standard-rules', input),
       updateStandardRule: (id: Id, input: unknown) => put(`admin/standard-rules/${id}`, input),

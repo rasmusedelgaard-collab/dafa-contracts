@@ -179,6 +179,7 @@ public static class NotificationCatalog
     public const string Mention = "Mention";
     public const string WatchedContractChanged = "WatchedContractChanged";
     public const string DataCompletionRequested = "DataCompletionRequested";
+    public const string FollowUpRequested = "FollowUpRequested";
     public const string ImportFinished = "ImportFinished";
     public const string SyncFailed = "SyncFailed";
     // Release 4 (CONTRACT_V4 section 8)
@@ -248,6 +249,10 @@ public static class NotificationCatalog
             "Please complete the data of {{contract.title}}",
             "{{actor.name}} asks you to complete document {{contract.no}} ({{contract.title}}). Missing: {{missing}}. {{message}} {{contract.url}}",
             With("missing", "message")),
+        new(FollowUpRequested, "Follow-up requested (Data control)", "Owner", EmailInApp, new[] { "Owner" },
+            "Please follow up on {{contract.title}}",
+            "{{actor.name}} asks you to follow up on document {{contract.no}} ({{contract.title}}) by {{deadline}}. {{terms}}. {{message}} {{contract.url}}",
+            With("deadline", "days", "terms", "message")),
         new(ImportFinished, "Import finished", "Admins", new[] { "InApp" }, new[] { "Admins" },
             "Import of {{import.file}} finished",
             "{{import.created}} created, {{import.failed}} failed ({{source.name}}).",
@@ -337,6 +342,7 @@ public static class NotificationCatalog
         ["step.role"] = "Department head",
         ["comment"] = "Looks good to me.",
         ["missing"] = "Notice period, Signed date",
+        ["terms"] = "Payment terms: Net 45 days (standard: At least 60 days)",
         ["message"] = "Please complete before the board meeting.",
         ["import.file"] = "contracts.xlsx",
         ["import.created"] = "812",

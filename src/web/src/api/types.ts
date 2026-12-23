@@ -294,34 +294,70 @@ export interface StandardRule extends StandardRuleInput {
 }
 
 /** Manage > Data control (December 2026). `open` = not stated, or it cannot be compared. */
-export type DataControlCheck = 'all' | 'outside' | 'open' | 'within' | 'missing';
-
-export interface DataControlQuery extends Omit<ContractQuery, 'sort'> {
-  check?: DataControlCheck;
-  /** Only documents where a rule covers this field, judged on this field alone. */
-  field?: string;
-  /** `standard`: most serious deviations first (default). */
-  sort?: string;
-}
-
+/** A field that an active rule of the DAFA standard covers. */
 export interface DataControlField {
   key: string;
   label: string;
-  hasRule: boolean;
+  unit: string;
 }
 
-export interface DataControlItem extends ContractListItem {
-  /** Registered values by field: '' = empty, null = the field does not apply. */
-  values: Record<string, string | null>;
-  /** Compared with the rules as they are now. */
-  deviations: Deviation[];
-  /** The result kept at submission; null for drafts and documents that were not compared then. */
-  atSubmission: Deviation[] | null;
+/** One registered value compared with the rule as it is now. */
+export interface DataControlCheck {
+  field: string;
+  result: NonNullable<Deviation['result']>;
+  severity: DeviationSeverity;
+  value: string;
+  standard: string;
+  reason: string | null;
+  /** The value and the limits of the rule as numbers; null when they are not numbers. */
+  number: number | null;
+  min: number | null;
+  max: number | null;
+  /** The result kept at submission, only when it is not the same as today's. */
+  atSubmission: { result: NonNullable<Deviation['result']>; value: string; standard: string } | null;
 }
 
-export interface DataControlPage extends Paged<DataControlItem> {
+/** The latest follow-up the owner was asked for: a task on the document. */
+export interface DataControlFollowUp {
+  id: Id;
+  responsibleName: string;
+  dueDate: string | null;
+  done: boolean;
+  overdue: boolean;
+  doneAt: string | null;
+  note: string | null;
+}
+
+export interface DataControlItem {
+  id: Id;
+  contractNo: string;
+  title: string;
+  counterparty: string;
+  typeId: Id;
+  typeName: string;
+  side: ContractSide;
+  entityId: Id;
+  entityName: string;
+  departmentId: Id;
+  departmentName: string;
+  ownerId: Id;
+  ownerName: string;
+  status: string;
+  missingData: string[];
+  /** Most serious first; empty when no rule covers the document. */
+  checks: DataControlCheck[];
+  followUp: DataControlFollowUp | null;
+}
+
+/** Every document, the most serious first; the page counts and filters. */
+export interface DataControlData {
   fields: DataControlField[];
-  counts: Record<DataControlCheck, number>;
+  items: DataControlItem[];
+}
+
+export interface DataControlFollowUpInput {
+  dueDate: string;
+  message?: string;
 }
 
 export interface SubmitInput {
@@ -1691,6 +1727,7 @@ export type NotificationEvent =
   | 'Mention'
   | 'WatchedContractChanged'
   | 'DataCompletionRequested'
+  | 'FollowUpRequested'
   | 'ImportFinished'
   | 'SyncFailed';
 export type NotificationChannel = 'Email' | 'Teams' | 'InApp';

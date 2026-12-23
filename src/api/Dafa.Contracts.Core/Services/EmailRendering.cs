@@ -368,6 +368,7 @@ public class EmailRenderer
         NotificationCatalog.ApprovalDecided => "you are on a document whose approval was decided",
         NotificationCatalog.Mention => "you were mentioned in a comment",
         NotificationCatalog.DataCompletionRequested => "you were asked to complete the data of this document",
+        NotificationCatalog.FollowUpRequested => "you are the owner of this document and were asked to follow up on it",
         NotificationCatalog.SignatureRequested => "you were asked to sign this document",
         NotificationCatalog.SignatureCompleted => "you are on a document that has been signed",
         NotificationCatalog.SignatureDeclined => "you are on a document whose signature request was not completed",
@@ -420,7 +421,7 @@ public class EmailRenderer
         }
         if (data is not null && data.TryGetValue("deadline", out var deadline) && !string.IsNullOrWhiteSpace(deadline))
         {
-            model.Facts.Add(new EmailFact(eventName == NotificationCatalog.ObligationDue ? "Due" : "Notice deadline", deadline));
+            model.Facts.Add(new EmailFact(eventName is NotificationCatalog.ObligationDue or NotificationCatalog.FollowUpRequested ? "Due" : "Notice deadline", deadline));
         }
         var logo = await MailLogoAsync(cancellationToken);
         model.HasLogo = logo is not null;
@@ -455,7 +456,7 @@ public class EmailRenderer
         }
         if (info is not null && info.Placeholders.Contains("deadline"))
         {
-            model.Facts.Add(new EmailFact(eventName == NotificationCatalog.ObligationDue ? "Due" : "Notice deadline", Sample("deadline")));
+            model.Facts.Add(new EmailFact(eventName is NotificationCatalog.ObligationDue or NotificationCatalog.FollowUpRequested ? "Due" : "Notice deadline", Sample("deadline")));
         }
         var logo = await MailLogoAsync(cancellationToken);
         model.HasLogo = logo is not null;

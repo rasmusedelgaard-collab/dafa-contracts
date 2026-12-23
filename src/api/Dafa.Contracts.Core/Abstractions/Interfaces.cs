@@ -242,6 +242,13 @@ public sealed class Deviation
     public string? Guidance { get; set; }
     /// <summary>Entered after the document was submitted, so the approvers did not see it.</summary>
     public bool LaterChange { get; set; }
+    // The compared number and the limits of the rule, for Data control. Not stored and not sent with a document.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? Number { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? Min { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? Max { get; set; }
 }
 
 public sealed class ContractAnalysis

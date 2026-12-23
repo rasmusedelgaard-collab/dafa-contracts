@@ -141,7 +141,7 @@ type R4AdminKeys = 'getAuditFacets' | 'exportAudit' | 'getOutboxMessages' | 'get
 // Only a type helper: the release 1–2 admin methods stay in mockApi.ts.
 declare function _legacyAdminKeys(): Pick<
   Api['admin'],
-  | 'getDataControl' | 'exportDataControl'
+  | 'getDataControl' | 'exportDataControl' | 'askOwnerToFollowUp'
   | 'getStandardRules' | 'createStandardRule' | 'updateStandardRule' | 'deleteStandardRule'
   | 'getApprovalRules' | 'createApprovalRule' | 'updateApprovalRule' | 'deleteApprovalRule'
   | 'getApproverRoles' | 'createApproverRole' | 'updateApproverRole' | 'deleteApproverRole'
