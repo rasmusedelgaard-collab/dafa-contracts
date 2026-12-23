@@ -1235,7 +1235,8 @@ export interface CounterpartyQuery {
 
 // ----- Imports (admin) -----
 
-export type ImportKind = 'counterparties' | 'users' | 'contracts' | 'payment-terms';
+/** What a file or a sync source can bring in. Users are not here: they come from Microsoft Entra only. */
+export type ImportKind = 'counterparties' | 'contracts' | 'payment-terms';
 /** CreateOnly: duplicates are errors. CreateAndUpdate: duplicates are updated. SkipDuplicates: duplicates are skipped. */
 export type ImportMode = 'CreateOnly' | 'CreateAndUpdate' | 'SkipDuplicates';
 export type ImportFieldType = 'text' | 'number' | 'money' | 'date' | 'bool' | 'choice' | 'multi' | 'person' | 'entity' | 'department' | 'type' | 'counterparty' | 'email' | 'role';

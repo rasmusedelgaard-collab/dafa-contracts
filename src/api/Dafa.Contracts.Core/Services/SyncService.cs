@@ -101,7 +101,7 @@ public class SyncService
             Schedule = new ScheduleDto { Frequency = source.Frequency.ToString(), Time = source.Time, DayOfWeek = source.DayOfWeek },
             IsActive = source.IsActive,
             LastRun = last is null ? null : ToRunDto(last),
-            NextRunAt = source.NextRunAt
+            NextRunAt = source.Target == ImportKind.Users ? null : source.NextRunAt
         };
     }
 
@@ -131,7 +131,7 @@ public class SyncService
         }
         catch (NotFoundException)
         {
-            ContractValidator.Add(errors, "target", "Use counterparties, users, contracts or payment-terms.");
+            ContractValidator.Add(errors, "target", "Use counterparties, contracts or payment-terms.");
         }
         SyncSourceKind kind = SyncSourceKind.Sql;
         if (input.Kind != "PowerBi" && input.Kind != "Sql") ContractValidator.Add(errors, "kind", "Use PowerBi or Sql.");
@@ -370,7 +370,8 @@ public class SyncService
     {
         var now = _clock.UtcNow;
         var due = await _db.SyncSources.AsNoTracking()
-            .Where(s => s.IsActive && s.Frequency != ScheduleFrequency.Off && s.NextRunAt != null && s.NextRunAt <= now)
+            // A users source from before users became Entra only stays listed (so it can be deleted) but never runs.
+            .Where(s => s.Target != ImportKind.Users && s.IsActive && s.Frequency != ScheduleFrequency.Off && s.NextRunAt != null && s.NextRunAt <= now)
             .ToListAsync(cancellationToken);
         foreach (var source in due)
         {
