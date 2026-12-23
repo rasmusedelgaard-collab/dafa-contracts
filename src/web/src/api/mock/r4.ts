@@ -41,6 +41,8 @@ import { newId, seedId, type ContractRec, type DocumentRec, type UserRec } from 
 import { conflict, forbidden, invalid, invalidFields, notFound, problem } from './problems';
 import { matchesFilter, matchesView } from './query';
 import type { MockCtx } from './r3';
+import { makeDocx } from './docx';
+import { buildTemplateFields, fillTemplate } from './templateFields';
 import { DEP, ENT, TYP, USER, departmentId, entityId, typeId } from './seed';
 
 interface CategoryRec {
@@ -353,6 +355,7 @@ export function createR4(ctx: MockCtx) {
     | 'createCounterpartyQuick'
     | 'getTemplateCategories'
     | 'getTemplatePreview'
+    | 'getTemplatePreviewDocument'
     | 'getBranding'
     | 'assetUrl'
     | 'getSignaturePermissions'
@@ -419,6 +422,17 @@ export function createR4(ctx: MockCtx) {
         const sample: Record<string, string> = { title: 'Supply of rubber compounds', entity: 'DAFA A/S', counterparty: 'Nordpolymer Compounds ApS', startDate: '2027-01-01', endDate: '2029-12-31', noticePeriodDays: '90', currency: 'DKK', paymentTerms: 'Net 30', governingLaw: 'Danish law' };
         const label = (n: string) => n.replace(/([A-Z])/g, ' $1').replace(/^./, (x) => x.toUpperCase());
         return { id: t.id, name: t.name, description: t.description, placeholders: t.placeholders.map((n) => ({ name: n, label: label(n), sample: sample[n] ?? '' })), excerpt: t.body.slice(0, 1000) };
+      }),
+
+    getTemplatePreviewDocument: (id) =>
+      run(() => {
+        ctx.me();
+        const t = byId(db.templates, id);
+        if (!t) throw notFound('Template');
+        // An uploaded template is shown as it is; the mock cannot fill a real Word file.
+        if (t.blob) return { blob: t.blob, fileName: t.fileName };
+        const examples = Object.fromEntries(buildTemplateFields([], [], ctx.now()).fields.map((f) => [f.key, f.example]));
+        return { blob: makeDocx(fillTemplate(t.body, examples)), fileName: t.fileName };
       }),
 
     getBranding: () => run(() => branding()),

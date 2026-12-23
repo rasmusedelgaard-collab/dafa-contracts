@@ -170,9 +170,12 @@ public class TemplateCatalogService
     private readonly ICurrentUser _currentUser;
     private readonly AuditService _audit;
     private readonly IDocumentTextExtractor? _text;
+    private readonly ITemplateEngine? _engine;
 
-    public TemplateCatalogService(IAppDbContext db, ICurrentUser currentUser, AuditService audit, IDocumentTextExtractor? text = null)
+    public TemplateCatalogService(
+        IAppDbContext db, ICurrentUser currentUser, AuditService audit, IDocumentTextExtractor? text = null, ITemplateEngine? engine = null)
     {
+        _engine = engine;
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
@@ -334,8 +337,7 @@ public class TemplateCatalogService
             .ToList();
     }
 
-    /// <summary>GET templates/{id}/preview: the placeholders (with label and sample) and the first part of the text.</summary>
-    public async Task<TemplatePreviewInfoDto> PreviewAsync(Guid id, CancellationToken cancellationToken = default)
+    private async Task<ContractTemplate> VisibleTemplateAsync(Guid id, CancellationToken cancellationToken)
     {
         var profile = await _currentUser.GetProfileAsync(cancellationToken);
         var template = await _db.Templates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
@@ -343,6 +345,25 @@ public class TemplateCatalogService
         {
             throw new NotFoundException("Template not found.");
         }
+        return template;
+    }
+
+    /// <summary>
+    /// GET templates/{id}/preview/document: the Word document the template makes, filled by the same
+    /// engine as a real draft, with the example value of every field. Nothing is stored.
+    /// </summary>
+    public async Task<DocumentContent> PreviewDocumentAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var template = await VisibleTemplateAsync(id, cancellationToken);
+        var engine = _engine ?? throw new InvalidOperationException("No template engine is configured.");
+        var filled = engine.Fill(template.Content, await TemplateFieldService.ExampleValuesAsync(_db, cancellationToken));
+        return new DocumentContent(new MemoryStream(filled, false), template.FileName, DocumentWriter.ContentTypeFor(template.FileName));
+    }
+
+    /// <summary>GET templates/{id}/preview: the placeholders (with label and sample) and the first part of the text.</summary>
+    public async Task<TemplatePreviewInfoDto> PreviewAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var template = await VisibleTemplateAsync(id, cancellationToken);
         var excerpt = "";
         if (_text is not null)
         {

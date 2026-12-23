@@ -379,6 +379,24 @@ public class TemplateFieldService
             null,
             "Custom");
 
+    /// <summary>
+    /// Fields a new draft leaves as a blank line: they are not known when it is made (number, link,
+    /// signing date) or the form does not ask for them (tags, the signatories).
+    /// </summary>
+    private static bool IsBlankInNewDraft(TemplateFieldDefinition field) =>
+        field.Key is "contract.no" or "contract.url" or "contract.signedDate" or "contract.tags"
+        || (field.Group == "Signature" && field.Key != "signature.block");
+
+    /// <summary>The example value of every field a new draft fills, including the active custom fields (template preview).</summary>
+    public static async Task<Dictionary<string, string>> ExampleValuesAsync(IAppDbContext db, CancellationToken cancellationToken = default)
+    {
+        var custom = await db.CustomFieldDefinitions.AsNoTracking().Where(d => d.IsActive).ToListAsync(cancellationToken);
+        return TemplateFieldRegistry.Standard.Where(f => !IsBlankInNewDraft(f))
+            .Concat(custom.Select(CustomDefinition))
+            .GroupBy(f => f.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Example, StringComparer.OrdinalIgnoreCase);
+    }
+
     private static TemplateFieldDto ToDto(TemplateFieldDefinition field) => new()
     {
         Key = field.Key,

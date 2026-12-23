@@ -6,6 +6,7 @@ using Dafa.Contracts.Core.Domain;
 using Dafa.Contracts.Core.Dtos;
 using Dafa.Contracts.Core.Services;
 using Dafa.Contracts.Infrastructure.Data;
+using Dafa.Contracts.Infrastructure.Providers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -423,6 +424,32 @@ public class Release4TemplateTests
         Assert.Equal("Counterparty name", TemplateCatalog.LabelFor("counterpartyName"));
         Assert.Equal("Start date", TemplateCatalog.LabelFor("start_date"));
         await Assert.ThrowsAsync<NotFoundException>(() => world.As(world.Outsider).Templates.PreviewAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task PreviewDocument_IsTheFilledWordDocument_WithExampleValues_AndStoresNothing()
+    {
+        using var world = new TestWorld();
+        var admin = world.As(world.Admin);
+        var file = DocxBuilder.Create(new[] { "# {{title}}", "Between {{entityName}} and {{counterparty.name}}, no {{contract.no}}, signed by {{signature.dafa.name}}." });
+        var template = await admin.Admin.CreateTemplateAsync(new TemplateInput { Name = "Letter" }, "Letter.docx", file);
+
+        var reader = world.As(world.Outsider);
+        var content = await reader.Templates.PreviewDocumentAsync(template.Id);
+
+        Assert.Equal("Letter.docx", content.FileName);
+        var text = (await new DocumentTextExtractor().ExtractAsync(content.FileName, ((MemoryStream)content.Stream).ToArray())).Text;
+        Assert.Contains("Supply agreement, EPDM rubber compounds", text);
+        // What a real draft leaves blank (the number, the signatory) is blank here too.
+        Assert.Contains("Between DAFA A/S and Nordic Polymer Compounds AB, no ________, signed by ________.", text);
+        Assert.DoesNotContain("{{", text);
+        using var db = world.NewDb();
+        Assert.Empty(db.PendingUploads);
+
+        // Same rule as the list: an inactive template is for administrators only.
+        await admin.Admin.UpdateTemplateAsync(template.Id, new TemplateInput { Name = "Letter", IsActive = false });
+        await Assert.ThrowsAsync<NotFoundException>(() => world.As(world.Outsider).Templates.PreviewDocumentAsync(template.Id));
+        Assert.NotNull(await world.As(world.Admin).Templates.PreviewDocumentAsync(template.Id));
     }
 }
 

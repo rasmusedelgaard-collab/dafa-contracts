@@ -98,6 +98,14 @@ public class Release4Controller : ApiControllerBase
     public async Task<ActionResult<TemplatePreviewInfoDto>> TemplatePreview(Guid id, CancellationToken cancellationToken) =>
         await _templates.PreviewAsync(id, cancellationToken);
 
+    /// <summary>The Word document the template makes, with example values (shown in the preview window).</summary>
+    [HttpGet("templates/{id:guid}/preview/document")]
+    public async Task<IActionResult> TemplatePreviewDocument(Guid id, CancellationToken cancellationToken)
+    {
+        var content = await _templates.PreviewDocumentAsync(id, cancellationToken);
+        return File(content.Stream, content.ContentType, content.FileName);
+    }
+
     // ---------- e-signature ----------
 
     [HttpGet("contracts/{id:guid}/signature-permissions")]
