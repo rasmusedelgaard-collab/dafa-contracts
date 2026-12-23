@@ -1418,3 +1418,13 @@ a.kpi .kpi__sub {
     transition: width 300ms ease;
   }
 }
+
+/* Settings > Document types: on a narrow screen the name takes its own line above the actions. */
+@media (max-width: 760px) {
+  .list-row--type {
+    flex-wrap: wrap;
+  }
+  .list-row--type > .spacer {
+    flex: 1 0 100%;
+  }
+}

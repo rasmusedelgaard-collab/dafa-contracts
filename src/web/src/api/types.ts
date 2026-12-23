@@ -1520,6 +1520,34 @@ export interface NamedRefV3 extends NamedRef {
   isActive?: boolean;
   /** December 2026, contract types only: Buy, Sell or Neutral (missing = Buy). */
   side?: ContractSide;
+  /** Settings list of contract types only: how many documents have the type. */
+  documentCount?: number;
+}
+/** What is tied to a contract type, shown before its documents are moved. */
+export interface ContractTypeUsage {
+  documents: number;
+  /** Cannot move until the approval is finished. */
+  inApproval: number;
+  /** Limited to the type; they follow the documents. */
+  templates: string[];
+  customFields: string[];
+  /** The type's own rules; they do not follow and are deleted with the type. */
+  approvalRules: string[];
+  /** How many DAFA standard rules are limited to the type. */
+  standardRules: number;
+  hasRetentionRule: boolean;
+  hasFieldRules: boolean;
+  hasReminderSchedule: boolean;
+}
+export interface ContractTypeMoveInput {
+  targetId: Id;
+  /** Skipped when documents in approval stay behind. */
+  deleteAfter: boolean;
+}
+export interface ContractTypeMoveResult {
+  moved: number;
+  inApproval: number;
+  deleted: boolean;
 }
 export interface NameInputV3 extends NameInput {
   isActive?: boolean;

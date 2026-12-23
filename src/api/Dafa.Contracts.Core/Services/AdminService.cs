@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Dafa.Contracts.Core.Services;
 
 /// <summary>Settings maintained by administrators. The API host restricts these to role Admin.</summary>
-public class AdminService
+public partial class AdminService
 {
     private readonly IAppDbContext _db;
     private readonly IClock _clock;
@@ -411,8 +411,10 @@ public class AdminService
     public async Task<List<NamedItemDto>> GetContractTypesAsync(CancellationToken cancellationToken = default)
     {
         var rows = await _db.ContractTypes.AsNoTracking().ToListAsync(cancellationToken);
+        var counts = await _db.Contracts.AsNoTracking().GroupBy(c => c.TypeId)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
         return rows.OrderBy(t => t.SortOrder).ThenBy(t => t.Name, StringComparer.Ordinal)
-            .Select(t => new NamedItemDto { Id = t.Id, Name = t.Name, IsActive = t.IsActive, SortOrder = t.SortOrder, Side = t.Side.ToString() })
+            .Select(t => new NamedItemDto { Id = t.Id, Name = t.Name, IsActive = t.IsActive, SortOrder = t.SortOrder, Side = t.Side.ToString(), DocumentCount = counts.GetValueOrDefault(t.Id) })
             .ToList();
     }
 
@@ -459,26 +461,6 @@ public class AdminService
         _audit.Record("admin.contractType.updated", "Updated contract type " + name);
         await _db.SaveChangesAsync(cancellationToken);
         return new NamedItemDto { Id = row.Id, Name = row.Name, IsActive = row.IsActive, SortOrder = row.SortOrder, Side = row.Side.ToString() };
-    }
-
-    public async Task DeleteContractTypeAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        var row = await _db.ContractTypes.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
-        if (row is null)
-        {
-            throw new NotFoundException("Contract type not found.");
-        }
-        if (await _db.Contracts.AnyAsync(c => c.TypeId == id, cancellationToken))
-        {
-            throw new ConflictException("The contract type is used by contracts. Deactivate it instead of deleting it.", ProblemTypesV3.InUse);
-        }
-        var retention = await _db.RetentionRules.Where(r => r.TypeId == id).ToListAsync(cancellationToken);
-        _db.RetentionRules.RemoveRange(retention);
-        // A DAFA standard rule for this type alone has nothing left to apply to.
-        _db.StandardRules.RemoveRange(await _db.StandardRules.Where(r => r.TypeId == id).ToListAsync(cancellationToken));
-        _db.ContractTypes.Remove(row);
-        _audit.Record("admin.contractType.deleted", "Deleted contract type " + row.Name);
-        await _db.SaveChangesAsync(cancellationToken);
     }
 
     // ---------- templates ----------

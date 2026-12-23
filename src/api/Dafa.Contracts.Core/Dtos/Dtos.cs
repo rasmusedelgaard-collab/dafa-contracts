@@ -743,6 +743,40 @@ public class NamedItemDto
     public LinkStatusDto? Link { get; set; }
     /// <summary>December 2026, contract types only: Buy, Sell or Neutral. Optional in requests (new type: Buy).</summary>
     public string? Side { get; set; }
+    /// <summary>Output only, list of contract types: how many documents have the type.</summary>
+    public int? DocumentCount { get; set; }
+}
+
+/// <summary>What is tied to a contract type (Settings > Document types, before a move or a delete).</summary>
+public class ContractTypeUsageDto
+{
+    public int Documents { get; set; }
+    /// <summary>Documents that cannot move now: they cannot change while an approval runs.</summary>
+    public int InApproval { get; set; }
+    /// <summary>Limited to this type (alone or with others); they follow the documents to the new type.</summary>
+    public List<string> Templates { get; set; } = new();
+    public List<string> CustomFields { get; set; } = new();
+    /// <summary>The type's own rules; they do not follow and are deleted with the type.</summary>
+    public List<string> ApprovalRules { get; set; } = new();
+    /// <summary>How many DAFA standard rules are limited to the type.</summary>
+    public int StandardRules { get; set; }
+    public bool HasRetentionRule { get; set; }
+    public bool HasFieldRules { get; set; }
+    public bool HasReminderSchedule { get; set; }
+}
+
+public class ContractTypeMoveInput
+{
+    public Guid? TargetId { get; set; }
+    /// <summary>Delete the emptied type; skipped when documents in approval stay behind.</summary>
+    public bool DeleteAfter { get; set; }
+}
+
+public class ContractTypeMoveResultDto
+{
+    public int Moved { get; set; }
+    public int InApproval { get; set; }
+    public bool Deleted { get; set; }
 }
 
 /// <summary>JSON body of POST/PUT admin/templates.</summary>
