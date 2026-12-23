@@ -180,7 +180,7 @@ public class AnalyticsKpisDto
     public decimal SpendAnnualDkk { get; set; }
     /// <summary>December 2026: annual value of sell-side contracts (revenue under contract, contract value not ERP revenue), DKK.</summary>
     public decimal RevenueAnnualDkk { get; set; }
-    /// <summary>December 2026: annual value of neutral contracts (NDA, corporate, R&amp;D, other), DKK.</summary>
+    /// <summary>December 2026: annual value of neutral contracts (NDA, bank, intercompany, corporate), DKK.</summary>
     public decimal NeutralAnnualDkk { get; set; }
     public int BuyCount { get; set; }
     public int SellCount { get; set; }

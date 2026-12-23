@@ -22,7 +22,7 @@ import {
   refs,
 } from '../../lib/settingsForms';
 import { parseAmount } from '../../lib/validation';
-import { CATEGORY_NAME, SIDE_OPTIONS, typesInCategories } from '../../lib/sides';
+import { CATEGORY_NAME, SIDE_OPTIONS, typesInCategories, typeOptions } from '../../lib/sides';
 import { ConfirmDelete, SectionHead } from './common';
 import { PersonPicker } from '../../features/Pickers';
 
@@ -189,7 +189,7 @@ function RuleDialog({ rule, onClose }: { rule: ApprovalRule | null; onClose: () 
             />
           )}
         </Field>
-        {any('Document type', 'typeId', typesInCategories(lookups.contractTypes, draft.side), 'Any type')}
+        {any('Document type', 'typeId', typesInCategories(lookups.contractTypes, draft.side).filter((t) => t.isActive !== false || t.id === draft.typeId), 'Any type')}
         {any('Department', 'departmentId', lookups.departments, 'Any department')}
         <Field label="Priority" error={errors.priority} hint="Breaks a tie between rules with the same number of criteria. Higher wins.">
           {(p) => <TextInput {...p} inputMode="numeric" value={draft.priority} onChange={(e) => set('priority', e.target.value)} />}
@@ -228,7 +228,7 @@ function RuleTester() {
           {(p) => <Select {...p} value={entityId} placeholder="Any entity" onChange={(e) => setEntityId(e.target.value)} options={refs(lookups.entities)} />}
         </Field>
         <Field label="Document type" optional>
-          {(p) => <Select {...p} value={typeId} placeholder="Any type" onChange={(e) => setTypeId(e.target.value)} options={refs(lookups.contractTypes)} />}
+          {(p) => <Select {...p} value={typeId} placeholder="Any type" onChange={(e) => setTypeId(e.target.value)} options={typeOptions(lookups.contractTypes)} />}
         </Field>
         <Field label="Department" optional>
           {(p) => <Select {...p} value={departmentId} placeholder="Any department" onChange={(e) => setDepartmentId(e.target.value)} options={refs(lookups.departments)} />}

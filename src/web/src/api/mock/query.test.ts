@@ -124,7 +124,7 @@ describe('register against the seeded mock', () => {
 
     const purchasing = await api.getContracts({ departmentId: departmentId(DEP.purchasing), entityId: entityId(ENT.dafa), typeId: typeId(TYP.direct), pageSize: 100 });
     expect(purchasing.items.length).toBeGreaterThan(2);
-    expect(purchasing.items.every((i) => i.departmentName === 'Purchasing' && i.entityName === 'DAFA A/S' && i.typeName === 'Supplier – direct materials')).toBe(true);
+    expect(purchasing.items.every((i) => i.departmentName === 'Purchasing' && i.entityName === 'DAFA A/S' && i.typeName === 'Purchase & supply agreement')).toBe(true);
 
     const search = await api.getContracts({ q: 'nordpolymer' });
     expect(search.items.map((i) => i.title).sort()).toEqual(['Amendment 1 – volume commitment', 'NDA – Nordpolymer', 'Quality agreement – Nordpolymer', 'Raw material supply – rubber compounds']);

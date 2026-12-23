@@ -9,7 +9,7 @@ import { formatDate } from '../../lib/dates';
 import { formatFileSize, plural, saveBlob } from '../../lib/format';
 import { highlightRanges, segments, terms } from '../../lib/search';
 import { PersonPicker } from '../../features/Pickers';
-import { CATEGORY_NAME, SIDE_OPTIONS, typesInCategories } from '../../lib/sides';
+import { CATEGORY_NAME, SIDE_OPTIONS, typesInCategories, typeOptions } from '../../lib/sides';
 
 const GROUPS: { value: SearchGroup | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -201,7 +201,7 @@ export function Search() {
             set({ side: v, ...(keep ? {} : { type: null }) });
           }}
         />
-        <ChipSelect label="Type" options={refs(typesInCategories(lookups.contractTypes, params.get('side')))} value={params.get('type') ?? ''} onChange={(v) => set({ type: v })} />
+        <ChipSelect label="Type" options={typeOptions(typesInCategories(lookups.contractTypes, params.get('side')))} value={params.get('type') ?? ''} onChange={(v) => set({ type: v })} />
         <ChipSelect label="Document" options={DOC_KINDS} value={params.get('kind') ?? ''} onChange={(v) => set({ kind: v })} />
         <span className="daterange daterange--inline">
           <Field label="Uploaded from">{(p) => <TextInput {...p} type="date" value={params.get('from') ?? ''} onChange={(e) => set({ from: e.target.value })} />}</Field>

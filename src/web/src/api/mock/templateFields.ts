@@ -9,7 +9,7 @@ const STANDARD: Record<Exclude<TemplateFieldGroup, 'Custom'>, Row[]> = {
   Contract: [
     ['contract.title', 'Title', 'Text', 'Raw material supply – rubber compounds', 'The title of the contract.', ['title']],
     ['contract.no', 'Contract number', 'Text', 'C-2026-0187', 'Assigned by the app when the draft is saved.', ['contractNo']],
-    ['contract.type', 'Contract type', 'Choice', 'Supplier – direct materials', 'The contract type chosen on the form.', ['type']],
+    ['contract.type', 'Contract type', 'Choice', 'Purchase & supply agreement', 'The contract type chosen on the form.', ['type']],
     ['contract.status', 'Status', 'Choice', 'Draft', 'Draft, In approval, Approved, Active, Notice given, Expired or Terminated.'],
     ['contract.summary', 'Summary', 'LongText', 'Three-year supply of EPDM compounds with annual price review.', 'The short summary on the contract.', ['summary']],
     ['contract.governingLaw', 'Governing law', 'Text', 'Danish law', 'Governing law and venue.', ['governingLaw']],

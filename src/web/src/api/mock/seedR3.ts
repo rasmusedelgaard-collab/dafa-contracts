@@ -154,16 +154,16 @@ export function extendSeed(base: BaseDb, today: string): Db {
   tag('Packaging supply', 3);
   tag('Raw material supply – EPDM granulate', 1, 4);
 
-  const direct = typeOf('Supplier – direct materials');
-  const indirect = typeOf('Supplier – indirect and services');
-  const it = typeOf('IT and SaaS');
+  const direct = typeOf('Purchase & supply agreement');
+  const services = typeOf('Services & consultancy');
+  const it = typeOf('IT, software & data processing');
   const customFields: CustomFieldDef[] = [
     field(1, { key: 'erpVendorNo', label: 'ERP vendor no.', type: 'Text', contractTypeIds: [], required: false, helpText: 'The supplier number in the ERP system.', options: [], showInRegister: true, showInFilters: false }),
     field(2, { key: 'riskLevel', label: 'Risk level', type: 'Choice', contractTypeIds: [], required: false, helpText: 'Supply or compliance risk if the contract ends.', options: ['Low', 'Medium', 'High'], showInRegister: true, showInFilters: true }),
-    field(3, { key: 'soleSupplier', label: 'Sole supplier', type: 'YesNo', contractTypeIds: [direct, indirect], required: false, helpText: 'No qualified alternative supplier.', options: [], showInRegister: false, showInFilters: true }),
+    field(3, { key: 'soleSupplier', label: 'Sole supplier', type: 'YesNo', contractTypeIds: [direct, services], required: false, helpText: 'No qualified alternative supplier.', options: [], showInRegister: false, showInFilters: true }),
     field(4, { key: 'dpaSigned', label: 'Data processing agreement', type: 'YesNo', contractTypeIds: [it], required: false, helpText: 'A GDPR data processing agreement is signed.', options: [], showInRegister: false, showInFilters: true }),
     field(5, { key: 'nextAudit', label: 'Next supplier audit', type: 'Date', contractTypeIds: [direct], required: false, helpText: null, options: [], showInRegister: false, showInFilters: false }),
-    field(6, { key: 'certifications', label: 'Certifications', type: 'MultiChoice', contractTypeIds: [direct, indirect], required: false, helpText: null, options: ['ISO 9001', 'ISO 14001', 'IATF 16949', 'REACH'], showInRegister: false, showInFilters: true }),
+    field(6, { key: 'certifications', label: 'Certifications', type: 'MultiChoice', contractTypeIds: [direct, services], required: false, helpText: null, options: ['ISO 9001', 'ISO 14001', 'IATF 16949', 'REACH'], showInRegister: false, showInFilters: true }),
   ];
   const cf = (title: string, values: ContractRec['customFields']) => {
     const c = byTitle(title);
@@ -267,7 +267,7 @@ export function extendSeed(base: BaseDb, today: string): Db {
       types: [
         { typeId: it, required: ['responsibleId' as const], defaults: { currency: 'DKK', noticePeriodDays: 90, reminderRecipient: 'Responsible' as const, autoRenew: true, renewalMonths: 12 } },
         { typeId: typeOf('NDA'), required: [], defaults: { currency: 'DKK', noticePeriodDays: 0, reminderRecipient: 'Owner' as const, autoRenew: false, renewalMonths: null } },
-        { typeId: typeOf('Lease and property'), required: ['endDate' as const, 'annualValue' as const], defaults: { currency: null, noticePeriodDays: 180, reminderRecipient: 'Owner' as const, autoRenew: true, renewalMonths: 36 } },
+        { typeId: typeOf('Property lease'), required: ['endDate' as const, 'annualValue' as const], defaults: { currency: null, noticePeriodDays: 180, reminderRecipient: 'Owner' as const, autoRenew: true, renewalMonths: 36 } },
       ],
     },
     importSessions: [],
@@ -278,7 +278,7 @@ export function extendSeed(base: BaseDb, today: string): Db {
     notificationSettings: {
       events,
       digestDefault: 'Weekly',
-      reminderSchedules: [{ typeId: typeOf('Lease and property'), noticeDays: [270, 180, 120], escalationDays: 60 }],
+      reminderSchedules: [{ typeId: typeOf('Property lease'), noticeDays: [270, 180, 120], escalationDays: 60 }],
     },
     jobs: [
       job('Reminders', 'Notice reminders and escalation', 'Sends notice reminders and escalates undecided renewals.', 'Hourly'),

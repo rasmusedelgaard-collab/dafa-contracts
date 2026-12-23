@@ -340,3 +340,10 @@
 - Counterparty type = the kind of the counterparty record. A record that is both customer and supplier counts as either. Contracts without a counterparty record have no kind and are left out when a kind is chosen.
 - BE: shared filter gets `counterpartyKind`; `POST data-room/estimate` returns contracts, files and size without building the zip. No schema change.
 - FE: the dialog shows that estimate as filters change and blocks an export that is empty or over the limits.
+
+## Document type list (2026-12-23)
+- Owner decision: 15 document types in three categories (list in BUILD_BRIEF section 4). Appendices, amendments and price lists are not types; country, entity and department are fields. Employment contracts stay out.
+- BE: an existing database is moved once at start-up (`ContractTypeListUpgrade`, marker `contractTypeList2026` in `AppSettings`, no schema step). No document changes type. Renamed in place, same id: direct materials, Logistics, IT and SaaS, Corporate, customer framework, Distributor and agent, customer rebate and bonus.
+- BE: made inactive, still on the documents that have them, with their rules: Supplier - indirect and services, Lease and property, Finance and insurance, R&D and partnership, Customer - sales terms / price and tender / quality and SLA / consignment and VMI, Other. New types split from one of these (Services, Equipment lease, Property lease, Loan, Insurance) start with a copy of its approval, retention, field and reminder rules, and join the custom fields and templates limited to it. Types an administrator added or renamed are left alone.
+- BE+FE: an inactive type cannot be chosen for a new document, a type change or a new import row; a document that has it can still be saved. Filters show it as "(inactive)".
+- Owner decision: Property lease and Insurance are in category Supplier, so they keep counting as spend on the Overview. Loan, bank & guarantee is in category Other (neither spend nor revenue); the old Finance and insurance type was in category Supplier.

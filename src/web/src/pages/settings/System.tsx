@@ -165,7 +165,7 @@ export function NotificationsAdmin() {
   if (q.isError) return <ErrorState onRetry={() => void q.refetch()} />;
   if (!s) return <SkeletonRows rows={8} />;
   const typeName = (id: string) => lookups.contractTypes.find((t) => t.id === id)?.name ?? id;
-  const unused = lookups.contractTypes.filter((t) => !s.reminderSchedules.some((r) => r.typeId === t.id));
+  const unused = lookups.contractTypes.filter((t) => t.isActive !== false && !s.reminderSchedules.some((r) => r.typeId === t.id));
   return (
     <>
       <SectionHead title="Notifications" text="Which events send a message, on which channel, to whom, and the text. People can turn channels off for themselves in My settings." action={<Button loading={save.isPending} onClick={() => save.mutate(s)}>Save changes</Button>} />

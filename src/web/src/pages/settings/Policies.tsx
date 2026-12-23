@@ -223,7 +223,7 @@ function RetentionTable({ rules }: { rules: RetentionRule[] }) {
             return (
               <li key={t.id} className="retention-row" style={i === 0 ? { borderTop: 0 } : undefined}>
                 <span className="retention-row__type">
-                  <span className="kv__v">{t.name}</span>
+                  <span className="kv__v">{t.isActive === false ? `${t.name} (inactive)` : t.name}</span>
                   {noRule ? <span className="caption">No rule yet</span> : null}
                 </span>
                 <Field label="Keep after end, years" error={e.years} className="retention-row__years">

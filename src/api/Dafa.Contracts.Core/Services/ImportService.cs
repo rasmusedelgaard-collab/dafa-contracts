@@ -110,7 +110,7 @@ public class ImportService
             Field("contractNo", "Contract no.", false, "text", true, "C-2024-0001", "Empty = a new number is generated."),
             Field("title", "Title", true, "text", false, "Supply agreement, EPDM"),
             Field("counterparty", "Counterparty", true, "counterparty", false, "Nordic Polymer Compounds AB", "External id, VAT no. or name of a counterparty."),
-            Field("type", "Contract type", true, "type", false, "Supplier – direct materials"),
+            Field("type", "Contract type", true, "type", false, "Purchase & supply agreement"),
             Field("entity", "Legal entity", true, "entity", false, "DAFA A/S"),
             Field("department", "Department", true, "department", false, "Purchasing"),
             Field("owner", "Owner", true, "person", false, "jonas@dafa.dk", "E-mail or exact name; needs the contract owner role."),
@@ -785,6 +785,7 @@ public class ImportService
             var typeText = reader.Get("type");
             var type = typeText is null ? null : types.FirstOrDefault(t => string.Equals(t.Name, typeText, StringComparison.OrdinalIgnoreCase));
             if (typeText is not null && type is null) Error(row, "type", "Unknown contract type '" + typeText + "'.");
+            if (type is { IsActive: false } && type.Id != existing?.TypeId) Error(row, "type", "Document type '" + type.Name + "' is inactive. Use an active type.");
             if (typeText is null && !isUpdate) Error(row, "type", "Contract type is required.");
 
             var entityText = reader.Get("entity");
