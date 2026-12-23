@@ -100,6 +100,8 @@ export interface ObligationRec {
   lastCompletedAt: string | null;
   /** December 2026: completion history, newest last. */
   history?: { id: Id; dueDate: string | null; at: string; by: Id; note: string | null }[];
+  /** Asked for on Manage > Data control. */
+  fromDataControl?: boolean;
 }
 
 export interface DocumentRec {

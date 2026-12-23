@@ -115,6 +115,12 @@ function compare(rule: StandardRuleRec, v: Value): NonNullable<Deviation['result
   return ok ? 'Within' : 'Outside';
 }
 
+export interface Limits {
+  number: number | null;
+  min: number | null;
+  max: number | null;
+}
+
 function evaluate(rule: StandardRuleRec, field: StandardField, v: Value): Deviation {
   const result = compare(rule, v);
   const value = v.display?.trim() ?? '';
@@ -159,7 +165,10 @@ export function shownValues(db: Db, c: ContractRec, keys: string[]): Record<stri
   return Object.fromEntries(keys.map((k) => [k, values[k] ? (values[k].display?.trim() ?? '') : null]));
 }
 
-export function checkStandard(db: Db, d: Checked): Deviation[] {
+export const checkStandard = (db: Db, d: Checked): Deviation[] => checkWithLimits(db, d).map((c) => c.deviation);
+
+/** The same with the compared number and the limits of the rule. */
+export function checkWithLimits(db: Db, d: Checked): { deviation: Deviation; limits: Limits }[] {
   if (!d.typeId) return [];
   const fields = standardFields(db.customFields.filter((f) => f.isActive));
   const values = allValues(db, d);
@@ -167,9 +176,12 @@ export function checkStandard(db: Db, d: Checked): Deviation[] {
     .flatMap((rule) => {
       const field = fields.find((f) => f.key === rule.field);
       const value = values[rule.field];
-      return field && value ? [evaluate(rule, field, value)] : [];
+      if (!field || !value) return [];
+      const min = rule.operator === 'AtLeast' || rule.operator === 'Between' ? rule.minValue : null;
+      const max = rule.operator === 'AtMost' || rule.operator === 'Between' ? rule.maxValue : null;
+      return [{ deviation: evaluate(rule, field, value), limits: { number: value.number ?? null, min, max } }];
     })
-    .sort((a, b) => rank(a) - rank(b) || a.text.localeCompare(b.text));
+    .sort((a, b) => rank(a.deviation) - rank(b.deviation) || a.deviation.text.localeCompare(b.deviation.text));
 }
 
 /** The live result of a draft with its reasons. A reason only counts for the value it was given for. */

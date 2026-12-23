@@ -194,7 +194,10 @@ public static class StandardCheck
             Result = result,
             Value = value.IsEmpty ? "" : value.Display!.Trim(),
             ReasonRequired = result == Outside && rule.ReasonRequired,
-            Guidance = result == Within ? null : rule.Guidance
+            Guidance = result == Within ? null : rule.Guidance,
+            Number = value.Number,
+            Min = rule.Operator is StandardOperator.AtLeast or StandardOperator.Between ? rule.MinValue : null,
+            Max = rule.Operator is StandardOperator.AtMost or StandardOperator.Between ? rule.MaxValue : null
         };
     }
 

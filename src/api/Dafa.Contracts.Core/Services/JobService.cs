@@ -380,7 +380,10 @@ public class JobService
             {
                 continue;
             }
-            if (today < due.AddDays(-settingsFor(contract.TypeId).ObligationDays))
+            var lead = settingsFor(contract.TypeId).ObligationDays;
+            // The owner was notified when the follow-up was asked for: no second message right after it.
+            if (obligation.Source == Obligation.FromDataControl) lead = Math.Min(lead, DataControlService.FollowUpReminderDays);
+            if (today < due.AddDays(-lead))
             {
                 continue;
             }

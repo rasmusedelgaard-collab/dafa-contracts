@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Dafa.Contracts.Core.Abstractions;
 using Dafa.Contracts.Core.Common;
@@ -11,51 +12,40 @@ namespace Dafa.Contracts.Core.Services;
 /// Manage > Data control (December 2026): every document with the values the DAFA standard covers and
 /// how they compare with the current rules. Administrators only. Unlike the record, which keeps the
 /// result from submission, this page always applies today's rules, so a changed rule shows at once
-/// and documents from before the rules existed are included. Reads only; nothing is stored on a document.
+/// and documents from before the rules existed are included. The comparison is not stored; asking the
+/// owner to follow up adds a task to the document.
 /// </summary>
 public class DataControlService
 {
-    /// <summary>Sort key: most serious deviations first.</summary>
-    public const string StandardSort = "standard";
-    public static readonly string[] Checks = { "all", "outside", "open", "within", "missing" };
+    /// <summary>Days until a follow-up is due when the administrator does not choose a date.</summary>
+    public const int FollowUpDays = 14;
+    /// <summary>A follow-up is reminded at most this many days before it is due: its owner was notified when it was asked for.</summary>
+    public const int FollowUpReminderDays = 3;
+    public const int MaxMessageLength = 500;
 
     private readonly IAppDbContext _db;
     private readonly ICurrentUser _currentUser;
     private readonly IContractAccessService _access;
     private readonly IClock _clock;
     private readonly AuditService _audit;
+    private readonly INotifier _notifier;
 
-    public DataControlService(IAppDbContext db, ICurrentUser currentUser, IContractAccessService access, IClock clock, AuditService audit)
+    public DataControlService(IAppDbContext db, ICurrentUser currentUser, IContractAccessService access, IClock clock, AuditService audit, INotifier notifier)
     {
         _db = db;
         _currentUser = currentUser;
         _access = access;
         _clock = clock;
         _audit = audit;
+        _notifier = notifier;
     }
 
-    private sealed record Row(Contract Contract, Dictionary<string, StandardCheck.Value?> Values, List<Deviation> Deviations, bool Missing);
+    private sealed record Row(Contract Contract, Dictionary<string, StandardCheck.Value?> Values, List<Deviation> Deviations);
 
-    private sealed record Result(List<Row> Rows, ReferenceData Reference, AccessProfile Profile, List<DataControlFieldDto> Fields, DataControlCountsDto Counts);
+    /// <param name="Fields">Every built-in field and the custom fields that a rule covers; fields with a rule first.</param>
+    private sealed record Result(List<Row> Rows, ReferenceData Reference, List<StandardField> Fields, HashSet<string> Covered);
 
     private static bool IsOpen(Deviation d) => d.Result is StandardCheck.NotStated or StandardCheck.Unclear;
-
-    /// <param name="check">
-    /// outside = a value is outside the standard; open = a value is not stated or cannot be compared;
-    /// within = compared, and every value is within; missing = the register's own missing data.
-    /// </param>
-    private static bool Matches(Row row, string check, string? field)
-    {
-        var items = field is null ? row.Deviations : row.Deviations.Where(d => d.Field == field).ToList();
-        return check switch
-        {
-            "outside" => items.Any(d => d.Result == StandardCheck.Outside),
-            "open" => items.Any(IsOpen),
-            "within" => items.Count > 0 && items.All(d => d.Result == StandardCheck.Within),
-            "missing" => row.Missing,
-            _ => true
-        };
-    }
 
     /// <summary>High counts before any number of Medium, Medium before any number of Low.</summary>
     private static (int High, int Medium, int Low, int Open) Weight(Row row)
@@ -64,35 +54,23 @@ public class DataControlService
         return (Count(DeviationSeverity.High), Count(DeviationSeverity.Medium), Count(DeviationSeverity.Low), row.Deviations.Count(IsOpen));
     }
 
-    private async Task<Result> RunAsync(ContractFilter filter, string? check, string? field, CancellationToken cancellationToken)
+    private async Task<AccessProfile> RequireAdminAsync(CancellationToken cancellationToken)
     {
-        if (!(await _currentUser.GetProfileAsync(cancellationToken)).IsAdmin)
-        {
-            throw new ForbiddenException("Only administrators can open Data control.");
-        }
-        check = string.IsNullOrWhiteSpace(check) ? "all" : check.Trim().ToLowerInvariant();
-        if (!Checks.Contains(check))
-        {
-            throw new InputValidationException("check", "Use " + string.Join(", ", Checks) + ".");
-        }
+        var profile = await _currentUser.GetProfileAsync(cancellationToken);
+        return profile.IsAdmin ? profile : throw new ForbiddenException("Only administrators can use Data control.");
+    }
+
+    /// <summary>Every document, the most serious first.</summary>
+    private async Task<Result> RunAsync(CancellationToken cancellationToken)
+    {
+        await RequireAdminAsync(cancellationToken);
         var rules = await StandardCheck.RuleSet.LoadAsync(_db, cancellationToken);
         var covered = rules.Rules.Select(r => r.Field).ToHashSet(StringComparer.Ordinal);
-        // Every built-in field, and the custom fields that a rule covers; fields with a rule first.
         var fields = StandardFields.BuiltIn
             .Concat(rules.Definitions.OrderBy(d => d.Label, StringComparer.OrdinalIgnoreCase).Select(StandardFields.Of).OfType<StandardField>().Where(f => covered.Contains(f.Key)))
-            .Select(f => new DataControlFieldDto { Key = f.Key, Label = f.Label, HasRule = covered.Contains(f.Key) })
-            .OrderByDescending(f => f.HasRule)
+            .OrderByDescending(f => covered.Contains(f.Key))
             .ToList();
-        field = string.IsNullOrWhiteSpace(field) ? null : field.Trim();
-        if (field is not null && fields.All(f => f.Key != field))
-        {
-            throw new InputValidationException("field", "Unknown field '" + field + "'.");
-        }
-
-        var key = ContractFilterEngine.NormalizeSortKey(filter.Sort, out var descending);
-        var byStandard = key.Length == 0 || key.Equals(StandardSort, StringComparison.OrdinalIgnoreCase);
-        if (byStandard) filter.Sort = "title";
-        var found = await new ContractFilterEngine(_db, _access, _currentUser, _clock).RunAsync(filter, true, cancellationToken);
+        var found = await new ContractFilterEngine(_db, _access, _currentUser, _clock).RunAsync(new ContractFilter { Sort = "title" }, true, cancellationToken);
 
         var customIds = rules.Definitions.Where(d => covered.Contains(StandardFields.CustomPrefix + d.Key)).Select(d => d.Id).ToList();
         var custom = customIds.Count == 0
@@ -108,25 +86,10 @@ public class DataControlService
             var deviations = rules.Compare(input, values);
             // The reasons given at submission stay with their value; an edited value has no reason yet.
             StandardCheck.AttachReasons(deviations, contract.DeviationReasonsJson);
-            rows.Add(new Row(contract, values, deviations, found.Reference.Missing(contract).Count > 0));
+            rows.Add(new Row(contract, values, deviations));
         }
-        // Choosing a field leaves out the documents where no rule covers it.
-        if (field is not null) rows = rows.Where(r => r.Deviations.Any(d => d.Field == field)).ToList();
-        var counts = new DataControlCountsDto
-        {
-            All = rows.Count,
-            Outside = rows.Count(r => Matches(r, "outside", field)),
-            Open = rows.Count(r => Matches(r, "open", field)),
-            Within = rows.Count(r => Matches(r, "within", field)),
-            Missing = rows.Count(r => Matches(r, "missing", field))
-        };
-        rows = rows.Where(r => Matches(r, check, field)).ToList();
-        if (byStandard)
-        {
-            // Both are stable, so equal documents stay in title order.
-            rows = (descending ? rows.OrderBy(Weight) : rows.OrderByDescending(Weight)).ToList();
-        }
-        return new Result(rows, found.Reference, found.Profile, fields, counts);
+        // Stable, so equal documents stay in title order.
+        return new Result(rows.OrderByDescending(Weight).ToList(), found.Reference, fields, covered);
     }
 
     /// <summary>The result kept at submission; null when there is none (a draft, or from before the rules).</summary>
@@ -137,34 +100,155 @@ public class DataControlService
         return kept.Count == 0 ? null : kept;
     }
 
-    public async Task<DataControlDto> ListAsync(ContractFilter filter, string? check, string? field, CancellationToken cancellationToken = default)
+    private static DataControlCheckDto Check(Deviation d, List<Deviation>? kept)
     {
-        var result = await RunAsync(filter, check, field, cancellationToken);
-        var page = Math.Max(1, filter.Page ?? 1);
-        var pageSize = Math.Clamp(filter.PageSize ?? 25, 1, 200);
-        var rows = result.Rows.Skip((page - 1) * pageSize).Take(pageSize).ToList();
-        await result.Reference.LoadExtrasAsync(_db, rows.Select(r => r.Contract.Id).ToList(), result.Profile.UserId, cancellationToken);
-        var today = _clock.Today;
+        var then = kept?.FirstOrDefault(x => x.Field == d.Field);
+        var same = then is null || (then.Result == d.Result && then.Standard == d.Standard && (then.Value ?? "") == (d.Value ?? ""));
+        return new DataControlCheckDto
+        {
+            Field = d.Field ?? "",
+            Result = d.Result ?? "",
+            Severity = d.Severity.ToString(),
+            Value = d.Value ?? "",
+            Standard = d.Standard,
+            Reason = d.Reason,
+            Number = d.Number,
+            Min = d.Min,
+            Max = d.Max,
+            AtSubmission = same ? null : new DataControlThenDto { Result = then!.Result ?? "", Value = then.Value ?? "", Standard = then.Standard }
+        };
+    }
+
+    private DataControlFollowUpDto FollowUp(Obligation task, string? note, ReferenceData reference) => new()
+    {
+        Id = task.Id,
+        ResponsibleName = reference.UserName(task.ResponsibleId),
+        DueDate = task.DueDate,
+        Done = task.Status == ObligationStatus.Done,
+        Overdue = task.Status == ObligationStatus.Open && task.DueDate < _clock.Today,
+        DoneAt = task.Status == ObligationStatus.Done ? task.LastCompletedAt : null,
+        Note = note
+    };
+
+    public async Task<DataControlDto> ListAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await RunAsync(cancellationToken);
+        var reference = result.Reference;
+        // Per document the open follow-up, otherwise the one that was done last.
+        var tasks = (await _db.Obligations.AsNoTracking().Where(o => o.Source == Obligation.FromDataControl).ToListAsync(cancellationToken))
+            .GroupBy(o => o.ContractId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(o => o.Status == ObligationStatus.Open ? 0 : 1).ThenByDescending(o => o.LastCompletedAt).First());
+        var doneIds = tasks.Values.Where(o => o.Status == ObligationStatus.Done).Select(o => o.Id).ToList();
+        var notes = (await _db.ObligationCompletions.AsNoTracking().Where(h => doneIds.Contains(h.ObligationId)).ToListAsync(cancellationToken))
+            .GroupBy(h => h.ObligationId).ToDictionary(g => g.Key, g => g.OrderByDescending(h => h.CompletedAt).First().Note);
         return new DataControlDto
         {
-            Fields = result.Fields,
-            Counts = result.Counts,
-            Total = result.Rows.Count,
-            Page = page,
-            PageSize = pageSize,
-            Items = rows.Select(row =>
+            Fields = result.Fields.Where(f => result.Covered.Contains(f.Key)).Select(f => new DataControlFieldDto { Key = f.Key, Label = f.Label, Unit = f.Unit }).ToList(),
+            Items = result.Rows.Select(row =>
             {
-                var item = new DataControlItemDto
+                var c = row.Contract;
+                var kept = KeptResult(c);
+                return new DataControlItemDto
                 {
-                    Values = result.Fields.ToDictionary(f => f.Key, f => Shown(row, f.Key)),
-                    Deviations = row.Deviations,
-                    AtSubmission = KeptResult(row.Contract)
+                    Id = c.Id,
+                    ContractNo = c.ContractNo,
+                    Title = c.Title,
+                    Counterparty = c.CounterpartyName,
+                    TypeId = c.TypeId,
+                    TypeName = reference.Type(c.TypeId),
+                    Side = reference.Side(c.TypeId).ToString(),
+                    EntityId = c.EntityId,
+                    EntityName = reference.Entity(c.EntityId),
+                    DepartmentId = c.DepartmentId,
+                    DepartmentName = reference.Department(c.DepartmentId),
+                    OwnerId = c.OwnerId,
+                    OwnerName = reference.UserName(c.OwnerId),
+                    Status = c.Status.ToString(),
+                    MissingData = reference.Missing(c),
+                    Checks = row.Deviations.Select(d => Check(d, kept)).ToList(),
+                    FollowUp = tasks.TryGetValue(c.Id, out var task) ? FollowUp(task, notes.GetValueOrDefault(task.Id), reference) : null
                 };
-                ContractQueryService.FillListItem(item, row.Contract, result.Reference, today);
-                return item;
             }).ToList()
         };
     }
+
+    // ---------- asking the owner ----------
+
+    private static string Gap(Deviation d) => d.Result switch
+    {
+        StandardCheck.NotStated => d.Text,
+        StandardCheck.Unclear => d.Text,
+        _ => d.Text + " (standard: " + d.Standard + ")"
+    };
+
+    /// <summary>
+    /// Adds a task to the document for its owner, naming every value that differs or is missing, and
+    /// notifies the owner. One open follow-up per document at a time.
+    /// </summary>
+    public async Task<DataControlFollowUpDto> AskOwnerAsync(Guid contractId, DataControlFollowUpInput input, CancellationToken cancellationToken = default)
+    {
+        var profile = await RequireAdminAsync(cancellationToken);
+        var contract = await _access.GetReadableAsync(contractId, false, cancellationToken);
+        var due = input.DueDate ?? _clock.Today.AddDays(FollowUpDays);
+        var message = (input.Message ?? "").Trim();
+        if (due < _clock.Today)
+        {
+            throw new InputValidationException("dueDate", "The due date cannot be in the past.");
+        }
+        if (message.Length > MaxMessageLength)
+        {
+            throw new InputValidationException("message", "The message can be at most " + MaxMessageLength + " characters.");
+        }
+        if (contract.Status is ContractStatus.Expired or ContractStatus.Terminated)
+        {
+            throw new ConflictException("This document has ended, so there is nothing to follow up.");
+        }
+        if (await AccessProfileLoader.LoadAsync(_db, contract.OwnerId, cancellationToken) is null)
+        {
+            throw new ConflictException("The owner is no longer active. Choose another owner on the document first.");
+        }
+        if (await _db.Obligations.AnyAsync(o => o.ContractId == contractId && o.Source == Obligation.FromDataControl && o.Status == ObligationStatus.Open, cancellationToken))
+        {
+            throw new ConflictException("The owner has already been asked to follow up on this document.");
+        }
+        var gaps = (await StandardCheck.CheckAsync(_db, contract, cancellationToken)).Where(d => d.Result != StandardCheck.Within).ToList();
+        if (gaps.Count == 0)
+        {
+            throw new ConflictException("Every value is within the DAFA standard now.");
+        }
+
+        var terms = string.Join("; ", gaps.Select(Gap));
+        var task = new Obligation
+        {
+            Id = Guid.NewGuid(),
+            ContractId = contract.Id,
+            Description = "Follow up on the DAFA standard: " + terms + (message.Length > 0 ? ". " + message : ""),
+            DueDate = due,
+            ResponsibleId = contract.OwnerId,
+            Status = ObligationStatus.Open,
+            Source = Obligation.FromDataControl
+        };
+        _db.Obligations.Add(task);
+        _audit.Record("obligation.created", "Asked the owner to follow up: " + terms, contract.Id);
+        var deadline = due.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+        await _notifier.SendAsync(new Notification(
+            contract.OwnerId, NotificationCatalog.FollowUpRequested,
+            "Please follow up on " + contract.Title,
+            profile.Name + " asks you to follow up on document " + contract.ContractNo + " (" + contract.Title + ") by " + deadline + ". " + terms + "."
+                + (message.Length > 0 ? " " + message : "") + " Correct the values, or mark the task as done with a note.",
+            contract.Id,
+            new Dictionary<string, string>
+            {
+                ["deadline"] = deadline,
+                ["days"] = (due.DayNumber - _clock.Today.DayNumber).ToString(CultureInfo.InvariantCulture),
+                ["terms"] = terms,
+                ["message"] = message
+            }), cancellationToken);
+        await _db.SaveChangesAsync(cancellationToken);
+        return FollowUp(task, null, await ReferenceData.LoadAsync(_db, cancellationToken));
+    }
+
+    // ---------- export ----------
 
     /// <summary>The value as text; "" when it is empty, null when the field does not apply.</summary>
     private static string? Shown(Row row, string field) =>
@@ -179,10 +263,17 @@ public class DataControlService
         _ => ""
     };
 
-    /// <summary>The same documents as a CSV: per field the value, the result and the standard.</summary>
-    public async Task<byte[]> ExportCsvAsync(ContractFilter filter, string? check, string? field, CancellationToken cancellationToken = default)
+    /// <summary>The documents as a CSV: per field the value, the result and the standard.</summary>
+    /// <param name="ids">Which documents, in this order; null = all, the most serious first.</param>
+    public async Task<byte[]> ExportCsvAsync(IReadOnlyCollection<Guid>? ids, CancellationToken cancellationToken = default)
     {
-        var result = await RunAsync(filter, check, field, cancellationToken);
+        var result = await RunAsync(cancellationToken);
+        var rows = result.Rows;
+        if (ids is not null)
+        {
+            var byId = rows.ToDictionary(r => r.Contract.Id);
+            rows = ids.Distinct().Where(byId.ContainsKey).Select(id => byId[id]).ToList();
+        }
         var reference = result.Reference;
         var csv = new StringBuilder();
         void Line(IEnumerable<string?> cells) => csv.AppendLine(string.Join(",", cells.Select(ContractQueryService.CsvCell)));
@@ -190,23 +281,23 @@ public class DataControlService
         foreach (var f in result.Fields)
         {
             header.Add(f.Label);
-            if (f.HasRule) header.AddRange(new[] { f.Label + ": result", f.Label + ": standard" });
+            if (result.Covered.Contains(f.Key)) header.AddRange(new[] { f.Label + ": result", f.Label + ": standard" });
         }
         header.AddRange(new[] { "Reasons", "Missing data" });
         Line(header);
-        foreach (var row in result.Rows)
+        foreach (var row in rows)
         {
             var c = row.Contract;
             var cells = new List<string?>
             {
                 c.ContractNo, c.Title, c.CounterpartyName, reference.Type(c.TypeId), ContractSides.Label(reference.Side(c.TypeId)), reference.Entity(c.EntityId),
                 reference.Department(c.DepartmentId), reference.UserName(c.OwnerId), c.Status.ToString(),
-                row.Deviations.Count(d => d.Result == StandardCheck.Outside).ToString(System.Globalization.CultureInfo.InvariantCulture)
+                row.Deviations.Count(d => d.Result == StandardCheck.Outside).ToString(CultureInfo.InvariantCulture)
             };
             foreach (var f in result.Fields)
             {
                 cells.Add(Shown(row, f.Key));
-                if (!f.HasRule) continue;
+                if (!result.Covered.Contains(f.Key)) continue;
                 var d = row.Deviations.FirstOrDefault(x => x.Field == f.Key);
                 cells.Add(ResultText(d));
                 cells.Add(d?.Standard);
@@ -215,7 +306,7 @@ public class DataControlService
             cells.Add(string.Join("; ", reference.Missing(c)));
             Line(cells);
         }
-        _audit.Record("contracts.exported", "Exported " + result.Rows.Count + " contracts from Data control to CSV");
+        _audit.Record("contracts.exported", "Exported " + rows.Count + " contracts from Data control to CSV");
         await _db.SaveChangesAsync(cancellationToken);
         return ContractQueryService.WithBom(csv.ToString());
     }

@@ -39,6 +39,7 @@ public sealed class SchemaUpgradeResult
 ///   step 10 = task and obligation completion history.
 ///   step 11 = multi-document upload (upload batches).
 ///   step 12 = DAFA standard rules.
+///   step 13 = source of a task or obligation (follow-ups from Data control).
 /// - A failed table or column statement stops startup (better than running on a half schema); a
 ///   failed index (for example duplicates already in the data) is logged as a warning and tried
 ///   again on the next start.
@@ -267,7 +268,12 @@ public sealed class SchemaUpgrader
                 new ColumnRef("Contracts", "LiabilityCapMonths"),
                 new ColumnRef("Contracts", "DeviationReasonsJson")
             },
-            new[] { "StandardRules" })
+            new[] { "StandardRules" }),
+        new Step(13,
+            "December 2026: where a task or obligation came from (follow-ups asked for in Data control)",
+            Array.Empty<string>(),
+            new[] { new ColumnRef("Obligations", "Source") },
+            Array.Empty<string>())
     };
 
     /// <summary>Defaults for NOT NULL columns added to tables that already have rows, where 0/''/empty is wrong.</summary>

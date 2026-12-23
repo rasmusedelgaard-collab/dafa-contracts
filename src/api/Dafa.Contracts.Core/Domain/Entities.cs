@@ -233,6 +233,11 @@ public class Obligation
     public Guid ResponsibleId { get; set; }
     public ObligationStatus Status { get; set; } = ObligationStatus.Open;
     public DateTime? LastCompletedAt { get; set; }
+    /// <summary>December 2026 (schema step 13): <see cref="FromDataControl"/>, or null when someone added it on the document.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>An administrator asked the owner to follow up from Data control.</summary>
+    public const string FromDataControl = "DataControl";
 }
 
 public class ContractDocument

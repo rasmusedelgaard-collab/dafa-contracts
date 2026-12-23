@@ -15,8 +15,9 @@ import type {
   ContractTypeMoveInput,
   ContractTypeMoveResult,
   ContractTypeUsage,
-  DataControlPage,
-  DataControlQuery,
+  DataControlData,
+  DataControlFollowUp,
+  DataControlFollowUpInput,
   Deviation,
   DevConfig,
   DevUser,
@@ -491,8 +492,11 @@ export interface Api {
     deleteStandardRule(id: Id): Promise<void>;
 
     /** Manage > Data control (December 2026): every document against the current DAFA standard. */
-    getDataControl(query?: DataControlQuery): Promise<DataControlPage>;
-    exportDataControl(query?: DataControlQuery): Promise<FileDownload>;
+    getDataControl(): Promise<DataControlData>;
+    /** The table as CSV, for these documents in this order. */
+    exportDataControl(ids: Id[]): Promise<FileDownload>;
+    /** A task for the owner on the document, and a notification. */
+    askOwnerToFollowUp(contractId: Id, input: DataControlFollowUpInput): Promise<DataControlFollowUp>;
 
     getTags(): Promise<Tag[]>;
     createTag(input: TagInput): Promise<Tag>;

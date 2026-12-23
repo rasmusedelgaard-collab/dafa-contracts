@@ -141,6 +141,16 @@
   --band-eyebrow: #00456c;
   --code-bg: #eef2f6;
   --code-fg: #233242;
+  /* Data control: fills of the bars and tiles, and the text on them. */
+  --dc-high: #b3261e;
+  --dc-medium: #e0982f;
+  --dc-within: #3f86b5;
+  --dc-on-high: #ffffff;
+  --dc-on-medium: #2f2300;
+  --dc-within-plate: #23658f;
+  --dc-on-plate: #ffffff;
+  --dc-gap-a: #c3ccd6;
+  --dc-gap-b: #eef1f5;
 }
 
 
@@ -272,6 +282,16 @@
   --band-eyebrow: #7dbde2;
   --code-bg: #232f3d;
   --code-fg: #d5dee8;
+  /* Data control: fills of the bars and tiles, and the text on them. */
+  --dc-high: #d9534a;
+  --dc-medium: #d99a3a;
+  --dc-within: #3f86b5;
+  --dc-on-high: #1b0503;
+  --dc-on-medium: #2f2300;
+  --dc-within-plate: #1d567b;
+  --dc-on-plate: #ffffff;
+  --dc-gap-a: #4a5a6b;
+  --dc-gap-b: #232f3d;
 }
 
 html {

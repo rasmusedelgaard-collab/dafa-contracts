@@ -18,6 +18,7 @@ const EVENT_ICON: Record<string, 'chat' | 'eye' | 'calendar' | 'check' | 'alert'
   ApprovalDelegated: 'check',
   RenewalDecision: 'calendar',
   DataCompletionRequested: 'alert',
+  FollowUpRequested: 'alert',
   ImportFinished: 'upload',
   SyncFailed: 'alert',
 };

@@ -61,7 +61,7 @@ import { createSeed, TYP, typeId } from './seed';
 import { addVersion, documentSets, normalize, toDocument, validAsAt, type AddVersionInput } from './documents';
 import { createR3, type MockCtx } from './r3';
 import { addLaterChanges, applyReasons, checkDraft, checkStandard, listStandardRules, saveStandardRule, standardRulesOf } from './standard';
-import { dataControl, dataControlCsv } from './dataControl';
+import { dataControl, dataControlCsv, followUpOf, newFollowUp } from './dataControl';
 import { createR4 } from './r4';
 import { createR5 } from './r5';
 import { fillTemplate, templateValues } from './templateFields';
@@ -771,8 +771,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     for (const o of db.obligations) {
       if (o.status !== 'Open' || !o.dueDate) continue;
       const kind = `Obligation:${o.id}`;
-      if (addDays(o.dueDate, -db.reminderSettings.obligationDays) > t || has(o.contractId, kind, o.dueDate)) continue;
-      const sentAt = historical ? `${addDays(o.dueDate, -db.reminderSettings.obligationDays)}T07:00:00Z` : now();
+      // The owner was notified when a follow-up was asked for: no second message right after it.
+      const lead = o.fromDataControl ? Math.min(3, db.reminderSettings.obligationDays) : db.reminderSettings.obligationDays;
+      if (addDays(o.dueDate, -lead) > t || has(o.contractId, kind, o.dueDate)) continue;
+      const sentAt = historical ? `${addDays(o.dueDate, -lead)}T07:00:00Z` : now();
       db.reminders.push({ id: newId(), contractId: o.contractId, kind, dueDate: o.dueDate, sentAt, recipientId: o.responsibleId });
       if (!historical) notify(o.responsibleId, `Task or obligation due ${formatDate(o.dueDate)}`, o.description, o.contractId, 'Mail', 'ObligationDue');
       result.obligationReminders += 1;
@@ -2063,17 +2065,28 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       }),
 
     admin: {
-      getDataControl: (query = {}) =>
+      getDataControl: () =>
         run(() => {
           const u = admin();
-          return dataControl(db, visible(u).map((c) => ({ record: c, row: toRow(c, u) })), query, u.id, today()).page;
+          return dataControl(db, visible(u).map((c) => toRow(c, u).item), today());
         }),
-      exportDataControl: (query = {}) =>
+      exportDataControl: (ids) =>
         run(() => {
           const u = admin();
-          const { rows, page } = dataControl(db, visible(u).map((c) => ({ record: c, row: toRow(c, u) })), query, u.id, today());
+          const { items } = dataControl(db, visible(u).map((c) => toRow(c, u).item), today());
+          const rows = ids.flatMap((id) => items.find((i) => i.id === id) ?? []);
           audit('RegisterExported', null, `Exported ${rows.length} documents from Data control to CSV`);
-          return { blob: dataControlCsv(rows, page.fields), fileName: `dafa-data-control-${today()}.csv` };
+          return { blob: dataControlCsv(db, rows), fileName: `dafa-data-control-${today()}.csv` };
+        }),
+      askOwnerToFollowUp: (contractId, input) =>
+        run(() => {
+          const u = admin();
+          const c = contractFor(contractId, u);
+          const { task, terms } = newFollowUp(db, c, input, today());
+          db.obligations.push(task);
+          audit('ObligationAdded', c.id, `Asked the owner to follow up: ${terms}`);
+          notify(c.ownerId, `Please follow up on ${c.title}`, `${u.name} asks you to follow up on document ${c.contractNo} (${c.title}) by ${formatDate(task.dueDate)}. ${terms}.${input.message?.trim() ? ` ${input.message.trim()}` : ''} Correct the values, or mark the task as done with a note.`, c.id, 'Mail', 'FollowUpRequested');
+          return followUpOf(db, c.id, today())!;
         }),
       getStandardRules: () => run(() => (admin(), listStandardRules(db))),
       createStandardRule: (input) =>

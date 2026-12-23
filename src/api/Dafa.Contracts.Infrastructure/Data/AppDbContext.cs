@@ -240,6 +240,7 @@ public class AppDbContext : DbContext, IAppDbContext
         modelBuilder.Entity<Obligation>(e =>
         {
             e.ToTable("Obligations");
+            e.Property(x => x.Source).HasMaxLength(40);
             e.HasIndex(x => x.ContractId);
             e.HasIndex(x => x.ResponsibleId);
         });

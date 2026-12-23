@@ -371,3 +371,10 @@
 - The page always compares the values as they are registered now with the current rules, also for active and ended documents. The result kept at submission does not change; it is shown beside today's result in the opened row. Documents without a kept result (drafts, imports, submitted before the rules) say so.
 - Columns: the eight built-in standard fields and the custom fields that have an active rule; fields with a rule first. "Not stated or unclear" is kept apart from "Outside standard". "Missing data" is the register's own data-quality check.
 - FE: `/data-control`. It opens the record to correct a value; there is no editing on the page itself.
+
+## Data control: visual page and follow-ups (2026-12-23)
+- Owner feedback: a table alone does not work for controlling the data, but is fine as an export. He approved a clickable mockup, including "Ask the owner to follow up" and a "Clear filter" button. This replaces the table page above.
+- The page counts and filters in the browser: `GET admin/data-control` returns every document with its compared values, without paging or filter parameters, so each picture filters the others at once. `POST admin/data-control/export` takes the ids on the page and returns the same CSV as before.
+- A document takes the level of its most serious value: Act first (High), Review (Medium or Low), Complete (values missing or unclear), In order. Documents that no rule covers are shown as "Not covered", only when there are any.
+- `POST admin/data-control/{id}/follow-up` adds a normal task to the document for its owner (default due in 14 days) and sends the new notification event `FollowUpRequested`, which administrators can configure like the others. One open follow-up per document; not on ended documents or when the owner is inactive. The task closes when the owner marks it done, not when a value changes; the owner's note is then shown on the page.
+- Schema step 13: `Obligations.Source` marks tasks from Data control. Their reminder is sent at most 3 days before the due date, because the owner was notified when asked.
