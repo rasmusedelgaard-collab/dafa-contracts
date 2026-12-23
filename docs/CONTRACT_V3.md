@@ -391,8 +391,9 @@ entity or null; `landingPage` one of `LandingPage` or null. `digest` Off/Daily/W
 ## 9. Admin: reference data, users, notifications, jobs, general
 
 ### 9.1 Legal entities
-`GET admin/entities` → `LegalEntity[]`; `POST`, `PUT admin/entities/{id}` (`LegalEntityInput`). No
-delete (deactivate). `name` 1–200 unique; `country` two uppercase letters; `currency` an active
+`GET admin/entities` → `LegalEntity[]`; `POST`, `PUT admin/entities/{id}` (`LegalEntityInput`).
+`DELETE admin/entities/{id}` → 204, only when no document uses the entity (else 409 `in-use`: deactivate
+it); its own rules, approver assignments, managers and signing rights go with it. `name` 1–200 unique; `country` two uppercase letters; `currency` an active
 currency. Deactivating an entity with Draft/InApproval contracts is allowed; inactive entities
 are not offered for new contracts.
 
@@ -403,7 +404,8 @@ Existing CRUD unchanged; `PUT` also accepts `isActive` (release 2 backend alread
 ### 9.3 Tags
 `GET admin/tags` → `Tag[]` (with `usageCount`, `description`); `POST`, `PUT admin/tags/{id}`
 (`TagInput`), `DELETE admin/tags/{id}` (204; removes the tag from contracts, audited). `name`
-1–40 unique (case-insensitive, 409 `duplicate`), `color` one of `TagColor`.
+1–40 unique (case-insensitive, 409 `duplicate`), `color` one of `TagColor` (24: twelve soft colours and the same
+twelve with `-strong`).
 
 ### 9.4 Currencies
 `GET admin/currencies` → `Currency[]`; `PUT admin/currencies` replaces the list. Codes 3 uppercase

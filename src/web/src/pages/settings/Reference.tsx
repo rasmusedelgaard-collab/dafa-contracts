@@ -1,8 +1,9 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { qk, useApi, useAppConfig } from '../../app/context';
+import { qk, useApi, useAppConfig, useScope } from '../../app/context';
 import type { Currency, LegalEntity, LegalEntityInput, LinkStatus, LinkTestResult, Tag, TagColor, TagInput } from '../../api/types';
+import { TAG_COLORS } from '../../api/types';
 import { Button, Card, EmptyState, ErrorState, Field, Modal, Pill, Select, SkeletonRows, Table, TextInput, useToast } from '../../components';
 import { plural } from '../../lib/format';
 import { formatDateTime } from '../../lib/dates';
@@ -101,10 +102,29 @@ export function LegalEntitiesAdmin() {
   const list = useQuery({ queryKey: qk.admin('entities'), queryFn: () => api.admin.getEntities() });
   const currencies = useQuery({ queryKey: qk.admin('currencies'), queryFn: () => api.admin.getCurrencies() });
   const [editing, setEditing] = useState<LegalEntity | null | 'new'>(null);
+  const [deleting, setDeleting] = useState<LegalEntity | null>(null);
+  const toast = useToast();
+  const refresh = useRefreshReference();
+  const scope = useScope();
   const test = useLinkTest((id) => api.admin.testEntityLink(id), qk.admin('entities'));
+  const remove = useMutation({
+    mutationFn: (r: LegalEntity) => api.admin.deleteEntity(r.id),
+    onSuccess: async (_d, r) => {
+      // The app would otherwise stay filtered on an entity that is gone, and look empty.
+      if (scope.entityIds.includes(r.id)) scope.setEntityId('');
+      await refresh();
+      toast.show(`Deleted ${r.name}`);
+      setDeleting(null);
+    },
+    onError: async (e) => {
+      toast.error(e);
+      setDeleting(null);
+      await refresh();
+    },
+  });
   return (
     <>
-      <SectionHead title="Legal entities" text="The DAFA companies a contract can belong to, with their country and functional currency. Each one gets its own SharePoint site in production. Deactivate instead of deleting." action={<Button icon="plus" onClick={() => setEditing('new')}>Add legal entity</Button>} />
+      <SectionHead title="Legal entities" text="The DAFA companies a contract can belong to, with their country and functional currency. Each one gets its own SharePoint site in production. An entity without documents can be deleted; deactivate the others." action={<Button icon="plus" onClick={() => setEditing('new')}>Add legal entity</Button>} />
       <Card clip>
         {list.isLoading ? (
           <SkeletonRows rows={6} />
@@ -123,12 +143,40 @@ export function LegalEntitiesAdmin() {
               { key: 'k', header: 'Documents', className: 'num', render: (r) => r.contractCount },
               { key: 'a', header: 'Status', render: (r) => (r.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="gray">Inactive</Pill>) },
               { key: 'l', header: 'SharePoint link', render: (r) => <LinkCell link={r.link} onTest={() => test.mutate(r.id)} testing={test.isPending && test.variables === r.id} name={r.name} /> },
-              { key: 'e', header: '', className: 'num', render: (r) => <Button variant="ghost" size="sm" iconOnly icon="edit" aria-label={`Edit ${r.name}`} onClick={(e) => { e.stopPropagation(); setEditing(r); }} /> },
+              {
+                key: 'e',
+                header: '',
+                className: 'num',
+                render: (r) => (
+                  <span className="row-flex" style={{ gap: 4, justifyContent: 'flex-end', flexWrap: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                    <Button variant="ghost" size="sm" iconOnly icon="edit" aria-label={`Edit ${r.name}`} onClick={() => setEditing(r)} />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon="trash"
+                      aria-label={`Delete ${r.name}`}
+                      disabled={r.contractCount > 0}
+                      title={r.contractCount > 0 ? `Has ${plural(r.contractCount, 'document')}. Deactivate it instead.` : undefined}
+                      onClick={() => setDeleting(r)}
+                    />
+                  </span>
+                ),
+              },
             ]}
           />
         )}
       </Card>
       {editing ? <EntityDialog item={editing === 'new' ? null : editing} currencies={currencies.data ?? []} onClose={() => setEditing(null)} /> : null}
+      {deleting ? (
+        <ConfirmDelete
+          title={`Delete ${deleting.name}?`}
+          text="It has no documents. Its own approval rules, DAFA standard rules, approver assignments and access rights are deleted with it. This cannot be undone."
+          pending={remove.isPending}
+          onConfirm={() => remove.mutate(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      ) : null}
     </>
   );
 }
@@ -209,14 +257,28 @@ export function CurrenciesAdmin() {
   );
 }
 
-const COLORS: { value: TagColor; label: string }[] = [
-  { value: 'gray', label: 'Gray' },
-  { value: 'blue', label: 'Blue' },
-  { value: 'green', label: 'Green' },
-  { value: 'amber', label: 'Amber' },
-  { value: 'red', label: 'Red' },
-  { value: 'purple', label: 'Purple' },
-];
+/** "blue" → "Blue", "blue-strong" → "Strong blue". */
+function colorLabel(c: TagColor): string {
+  const [name = '', strong] = c.split('-');
+  return strong ? `Strong ${name}` : name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function TagColorPicker({ value, onChange }: { value: TagColor; onChange: (c: TagColor) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="tag-colors">
+      <legend className="field__label">Colour</legend>
+      <div className="tag-colors__grid">
+        {TAG_COLORS.map((c) => (
+          <label key={c} className="tag-colors__option">
+            <input type="radio" className="sr-only" name={name} checked={value === c} onChange={() => onChange(c)} />
+            <span className={`tag tag--${c}`}>{colorLabel(c)}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 export function TagsAdmin() {
   const api = useApi();
@@ -307,7 +369,7 @@ export function TagsAdmin() {
             <Field label="Name" error={error}>
               {(p) => <TextInput {...p} maxLength={40} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} />}
             </Field>
-            <Field label="Colour">{(p) => <Select {...p} value={d.color} options={COLORS} onChange={(e) => setD({ ...d, color: e.target.value as TagColor })} />}</Field>
+            <TagColorPicker value={d.color} onChange={(color) => setD({ ...d, color })} />
             <Field label="Description" optional>
               {(p) => <TextInput {...p} value={d.description ?? ''} onChange={(e) => setD({ ...d, description: e.target.value || null })} />}
             </Field>

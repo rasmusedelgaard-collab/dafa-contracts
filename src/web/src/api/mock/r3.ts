@@ -2,6 +2,7 @@
 // data goes through the same access filter as the rest of the mock (`ctx.sees`).
 import type { Api } from '../api';
 import type { ContractTypeMoveResult, ContractTypeUsage } from '../types';
+import { TAG_COLORS } from '../types';
 import {
   DATA_QUALITY_FIELDS,
   OPTIONAL_STANDARD_FIELDS,
@@ -1562,6 +1563,21 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     getEntities: () => run(() => (ctx.admin(), db.entities.map((e) => ({ ...e, contractCount: db.contracts.filter((c) => c.entityId === e.id).length })))),
     createEntity: (input) => run(() => saveEntity(input)),
     updateEntity: (id, input) => run(() => saveEntity(input, id)),
+    deleteEntity: (id) =>
+      run(() => {
+        const u = ctx.admin();
+        const rec = byId(db.entities, id);
+        if (!rec) throw notFound('Legal entity');
+        if (db.contracts.some((c) => c.entityId === id)) throw conflict('The legal entity is used by documents. Deactivate it instead of deleting it.', 'in-use');
+        db.entities = db.entities.filter((e) => e.id !== id);
+        db.approvalRules = db.approvalRules.filter((r) => r.entityId !== id);
+        db.standardRules = db.standardRules?.filter((r) => r.entityId !== id);
+        db.approverRoleHolders = db.approverRoleHolders?.filter((h) => h.scopeId !== id);
+        db.approverRoleGroups = db.approverRoleGroups?.filter((g) => g.scopeId !== id);
+        for (const x of db.users) x.managedEntityIds = x.managedEntityIds.filter((e) => e !== id);
+        for (const p of Object.values(db.preferences)) if (p.defaultEntityId === id) p.defaultEntityId = null;
+        ctx.audit('settings.entities.deleted', null, `Legal entity ${rec.name} deleted`, u.id);
+      }),
 
     getCurrencies: () => run(() => (ctx.admin(), structuredClone(db.currencyTable))),
     updateCurrencies: (input) =>
@@ -1908,7 +1924,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     const u = ctx.admin();
     const name = input.name?.trim() ?? '';
     if (!name || name.length > 40) throw invalid('Enter a name of at most 40 characters.', { name: ['Required'] });
-    if (!['gray', 'blue', 'green', 'amber', 'red', 'purple'].includes(input.color)) throw invalid('Choose a colour.', { color: ['Required'] });
+    if (!TAG_COLORS.includes(input.color)) throw invalid('Choose a colour.', { color: ['Required'] });
     if (db.tags.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw conflict('A tag with that name already exists.', 'duplicate');
     let rec = id ? byId(db.tags, id) : undefined;
     if (id && !rec) throw notFound('Tag');

@@ -749,6 +749,8 @@ public class Release3Tests
         var admin = world.As(world.Admin);
         var tag = await admin.Collaboration.CreateTagAsync(new TagInput { Name = "Strategic", Color = "blue" });
         await Assert.ThrowsAsync<ConflictException>(() => admin.Collaboration.CreateTagAsync(new TagInput { Name = "strategic", Color = "red" }));
+        Assert.Equal("teal-strong", (await admin.Collaboration.CreateTagAsync(new TagInput { Name = "Audit", Color = "teal-strong" })).Color);
+        await Assert.ThrowsAsync<InputValidationException>(() => admin.Collaboration.CreateTagAsync(new TagInput { Name = "Other", Color = "neon" }));
 
         var detail = await world.As(world.Owner).Collaboration.SetContractTagsAsync(contract.Id, new ContractTagsInput { TagIds = new List<Guid> { tag.Id } });
         Assert.Equal("Strategic", Assert.Single(detail.Tags).Name);

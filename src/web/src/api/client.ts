@@ -347,6 +347,7 @@ export function createHttpApi(): Api {
       getEntities: () => get('admin/entities'),
       createEntity: (input: unknown) => post('admin/entities', input),
       updateEntity: (id: Id, input: unknown) => put(`admin/entities/${id}`, input),
+      deleteEntity: (id: Id) => del(`admin/entities/${id}`),
 
       getCurrencies: () => get('admin/currencies'),
       updateCurrencies: (input: unknown) => put('admin/currencies', input),

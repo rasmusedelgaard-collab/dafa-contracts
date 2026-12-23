@@ -566,6 +566,120 @@ button.blist__row:hover,
   background: var(--purple-bg);
   color: var(--purple-fg);
 }
+.tag--cyan {
+  background: var(--cyan-bg);
+  color: var(--cyan-fg);
+}
+.tag--teal {
+  background: var(--teal-bg);
+  color: var(--teal-fg);
+}
+.tag--lime {
+  background: var(--lime-bg);
+  color: var(--lime-fg);
+}
+.tag--orange {
+  background: var(--orange-bg);
+  color: var(--orange-fg);
+}
+.tag--pink {
+  background: var(--pink-bg);
+  color: var(--pink-fg);
+}
+.tag--brown {
+  background: var(--brown-bg);
+  color: var(--brown-fg);
+}
+.tag--gray-strong {
+  background: var(--gray-strong-bg);
+  color: var(--gray-strong-fg);
+}
+.tag--blue-strong {
+  background: var(--blue-strong-bg);
+  color: var(--blue-strong-fg);
+}
+.tag--cyan-strong {
+  background: var(--cyan-strong-bg);
+  color: var(--cyan-strong-fg);
+}
+.tag--teal-strong {
+  background: var(--teal-strong-bg);
+  color: var(--teal-strong-fg);
+}
+.tag--green-strong {
+  background: var(--green-strong-bg);
+  color: var(--green-strong-fg);
+}
+.tag--lime-strong {
+  background: var(--lime-strong-bg);
+  color: var(--lime-strong-fg);
+}
+.tag--amber-strong {
+  background: var(--amber-strong-bg);
+  color: var(--amber-strong-fg);
+}
+.tag--orange-strong {
+  background: var(--orange-strong-bg);
+  color: var(--orange-strong-fg);
+}
+.tag--red-strong {
+  background: var(--red-strong-bg);
+  color: var(--red-strong-fg);
+}
+.tag--pink-strong {
+  background: var(--pink-strong-bg);
+  color: var(--pink-strong-fg);
+}
+.tag--purple-strong {
+  background: var(--purple-strong-bg);
+  color: var(--purple-strong-fg);
+}
+.tag--brown-strong {
+  background: var(--brown-strong-bg);
+  color: var(--brown-strong-fg);
+}
+/* Colour choice in Settings > Tags: every colour is shown as the tag it gives. */
+.tag-colors {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.tag-colors legend {
+  padding: 0;
+}
+.tag-colors__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.tag-colors__option {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+.tag-colors__option .tag {
+  flex: 1 1 auto;
+  justify-content: center;
+  height: 28px;
+}
+.tag-colors__option input:checked + .tag {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.tag-colors__option input:checked + .tag::before {
+  content: '✓';
+}
+.tag-colors__option input:focus-visible + .tag {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .tag-colors__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .tag button {
   border: 0;
   background: transparent;
@@ -945,11 +1059,12 @@ mark {
   padding: 0 12px;
   border: 1px solid transparent;
   cursor: pointer;
-  opacity: 0.65;
 }
 .tag--toggle.tag--on {
-  opacity: 1;
   border-color: currentColor;
+}
+.tag--toggle.tag--on[class*='-strong'] {
+  border-color: var(--text);
 }
 .tag--toggle.tag--on::before {
   content: '✓';

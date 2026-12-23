@@ -477,6 +477,8 @@ export interface Api {
     getEntities(): Promise<LegalEntity[]>;
     createEntity(input: LegalEntityInput): Promise<LegalEntity>;
     updateEntity(id: Id, input: LegalEntityInput): Promise<LegalEntity>;
+    /** Only an entity no document uses; 409 `in-use` otherwise. */
+    deleteEntity(id: Id): Promise<void>;
 
     getCurrencies(): Promise<Currency[]>;
     /** Replaces the list. DKK must stay, with rate 1. */

@@ -121,6 +121,51 @@ public class AdminDirectoryService
         return ToDto(entity, await _db.Contracts.CountAsync(c => c.EntityId == id, cancellationToken));
     }
 
+    /// <summary>
+    /// Deletes an entity no document uses (e.g. a test entry or a typing mistake), with its own rules and access.
+    /// An entity with documents is deactivated instead, so the register stays intact.
+    /// </summary>
+    public async Task DeleteEntityAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var entity = await _db.LegalEntities.FirstOrDefaultAsync(e => e.Id == id, cancellationToken) ?? throw new NotFoundException("Legal entity not found.");
+        if (await _db.Contracts.AnyAsync(c => c.EntityId == id, cancellationToken))
+        {
+            throw new ConflictException("The legal entity is used by documents. Deactivate it instead of deleting it.", ProblemTypesV3.InUse);
+        }
+        // Rules for this entity alone are removed, not cleared: without the entity they would apply to every entity.
+        _db.ApprovalRules.RemoveRange(await _db.ApprovalRules.Where(r => r.EntityId == id).ToListAsync(cancellationToken));
+        _db.StandardRules.RemoveRange(await _db.StandardRules.Where(r => r.EntityId == id).ToListAsync(cancellationToken));
+        _db.ApproverRoleHolders.RemoveRange(await _db.ApproverRoleHolders.Where(h => h.ScopeId == id).ToListAsync(cancellationToken));
+        _db.ApproverRoleGroups.RemoveRange(await _db.ApproverRoleGroups.Where(g => g.ScopeId == id).ToListAsync(cancellationToken));
+        _db.UserEntityManagements.RemoveRange(await _db.UserEntityManagements.Where(m => m.EntityId == id).ToListAsync(cancellationToken));
+        foreach (var user in await _db.Users.Where(u => u.HomeEntityId == id || u.SignatureEntityIdsJson != null).ToListAsync(cancellationToken))
+        {
+            if (user.HomeEntityId == id) user.HomeEntityId = null;
+            var limit = JsonDefaults.ReadList<Guid>(user.SignatureEntityIdsJson);
+            if (!limit.Remove(id)) continue;
+            // An empty limit means every entity: a right for this entity alone ends with it.
+            if (limit.Count == 0) user.CanSendForSignature = false;
+            user.SignatureEntityIdsJson = limit.Count == 0 ? null : JsonDefaults.Write(limit);
+        }
+        foreach (var preference in await _db.UserPreferences.Where(p => p.DefaultEntityId == id).ToListAsync(cancellationToken))
+        {
+            preference.DefaultEntityId = null;
+        }
+        await RemoveAuthorisedSignatoriesAsync(id, cancellationToken);
+        _db.LegalEntities.Remove(entity);
+        _audit.Record("settings.entities.deleted", "Deleted legal entity " + entity.Name);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task RemoveAuthorisedSignatoriesAsync(Guid entityId, CancellationToken cancellationToken)
+    {
+        var settings = await ESignSettingsStore.LoadAsync(_db, cancellationToken);
+        if (settings.AuthorisedSignatories.RemoveAll(a => a.EntityId == entityId) == 0) return;
+        var row = await _db.AppSettings.FirstAsync(s => s.Key == ESignSettingsStore.Key, cancellationToken);
+        row.Value = JsonDefaults.Write(settings);
+        row.UpdatedAt = _clock.UtcNow;
+    }
+
     // ---------- currencies ----------
 
     public async Task<List<CurrencyDto>> GetCurrenciesAsync(CancellationToken cancellationToken = default)
