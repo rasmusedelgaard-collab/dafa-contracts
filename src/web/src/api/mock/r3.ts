@@ -2,6 +2,7 @@
 // data goes through the same access filter as the rest of the mock (`ctx.sees`).
 import type { Api } from '../api';
 import type { ContractTypeMoveResult, ContractTypeUsage } from '../types';
+import { TAG_COLORS } from '../types';
 import {
   DATA_QUALITY_FIELDS,
   OPTIONAL_STANDARD_FIELDS,
@@ -1907,7 +1908,7 @@ export function createR3(ctx: MockCtx): { top: R3Top; admin: R3Admin; watchersCh
     const u = ctx.admin();
     const name = input.name?.trim() ?? '';
     if (!name || name.length > 40) throw invalid('Enter a name of at most 40 characters.', { name: ['Required'] });
-    if (!['gray', 'blue', 'green', 'amber', 'red', 'purple'].includes(input.color)) throw invalid('Choose a colour.', { color: ['Required'] });
+    if (!TAG_COLORS.includes(input.color)) throw invalid('Choose a colour.', { color: ['Required'] });
     if (db.tags.some((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase())) throw conflict('A tag with that name already exists.', 'duplicate');
     let rec = id ? byId(db.tags, id) : undefined;
     if (id && !rec) throw notFound('Tag');
