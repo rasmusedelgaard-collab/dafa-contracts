@@ -15,6 +15,8 @@ import type {
   ContractTypeMoveInput,
   ContractTypeMoveResult,
   ContractTypeUsage,
+  DataControlPage,
+  DataControlQuery,
   Deviation,
   DevConfig,
   DevUser,
@@ -485,6 +487,10 @@ export interface Api {
     createStandardRule(input: StandardRuleInput): Promise<StandardRule>;
     updateStandardRule(id: Id, input: StandardRuleInput): Promise<StandardRule>;
     deleteStandardRule(id: Id): Promise<void>;
+
+    /** Manage > Data control (December 2026): every document against the current DAFA standard. */
+    getDataControl(query?: DataControlQuery): Promise<DataControlPage>;
+    exportDataControl(query?: DataControlQuery): Promise<FileDownload>;
 
     getTags(): Promise<Tag[]>;
     createTag(input: TagInput): Promise<Tag>;

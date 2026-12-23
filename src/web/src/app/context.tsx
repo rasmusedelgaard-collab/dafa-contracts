@@ -30,6 +30,8 @@ export const qk = {
   contracts: ['contracts'] as const,
   contractList: (query: object) => ['contracts', 'list', query] as const,
   contract: (id: string) => ['contracts', 'detail', id] as const,
+  /** Under `contracts`, so a changed document refreshes Data control too. */
+  dataControl: (query: object) => ['contracts', 'data-control', query] as const,
   /** `?peek=true` reads (quick look, dialogs); kept apart so opening the record still counts as opened. */
   contractPeek: (id: string) => ['contracts', 'peek', id] as const,
   search: (q: string) => ['search', q] as const,
@@ -193,6 +195,8 @@ export function permissions(me: Me) {
     /** Data room export is for administrators only (owner decision, December 2026). */
     canExportDataRoom: isAdmin,
     canSeeSettings: isAdmin,
+    /** Manage > Data control: administrators only (owner decision, December 2026). */
+    canControlData: isAdmin,
   };
 }
 

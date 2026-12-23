@@ -364,3 +364,10 @@
 - BE: the fixed standards in the text reader and in the Azure OpenAI prompt are gone; uploads suggest values only, and the rules do the comparison.
 - FE: section "DAFA standard" in New document, multi-document upload and Edit details of a draft; reasons there, on the approval step and in the submit dialog; results with reasons on Approvals and the record's approval tab. The mock mirrors the API rules in `api/mock/standard.ts`.
 - Next step, not built: extra approver for High flags, register column and filter, re-check at renewal.
+
+## Data control for administrators (2026-12-23)
+- Owner request: a page under Manage where administrators see every document and which fields differ from the DAFA standard. Administrators only: the menu, the page, `api/admin/data-control` and the service all check it.
+- BE: `GET admin/data-control` (and `/export`, CSV, audited) takes the shared contract filter plus `check` (all, outside, open, within, missing) and `field`. No schema change and nothing is stored on a document. The rules are loaded once per request (`StandardCheck.RuleSet`).
+- The page always compares the values as they are registered now with the current rules, also for active and ended documents. The result kept at submission does not change; it is shown beside today's result in the opened row. Documents without a kept result (drafts, imports, submitted before the rules) say so.
+- Columns: the eight built-in standard fields and the custom fields that have an active rule; fields with a rule first. "Not stated or unclear" is kept apart from "Outside standard". "Missing data" is the register's own data-quality check.
+- FE: `/data-control`. It opens the record to correct a value; there is no editing on the page itself.

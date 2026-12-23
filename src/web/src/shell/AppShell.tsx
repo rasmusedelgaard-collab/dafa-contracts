@@ -240,6 +240,7 @@ export function AppShell() {
   const manage: NavItem[] = [
     ...(perms.canSeeOverview ? [{ to: '/overview', label: 'Overview', icon: 'chart' as const }] : []),
     ...(me.canManageTeamCover ? [{ to: '/team-cover', label: 'Team cover', icon: 'users' as const }] : []),
+    ...(perms.canControlData ? [{ to: '/data-control', label: 'Data control', icon: 'sliders' as const }] : []),
     ...(perms.canSeeSettings ? [{ to: '/settings', label: 'Settings', icon: 'gear' as const }] : []),
   ];
 

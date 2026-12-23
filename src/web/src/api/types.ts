@@ -293,6 +293,37 @@ export interface StandardRule extends StandardRuleInput {
   standard: string;
 }
 
+/** Manage > Data control (December 2026). `open` = not stated, or it cannot be compared. */
+export type DataControlCheck = 'all' | 'outside' | 'open' | 'within' | 'missing';
+
+export interface DataControlQuery extends Omit<ContractQuery, 'sort'> {
+  check?: DataControlCheck;
+  /** Only documents where a rule covers this field, judged on this field alone. */
+  field?: string;
+  /** `standard`: most serious deviations first (default). */
+  sort?: string;
+}
+
+export interface DataControlField {
+  key: string;
+  label: string;
+  hasRule: boolean;
+}
+
+export interface DataControlItem extends ContractListItem {
+  /** Registered values by field: '' = empty, null = the field does not apply. */
+  values: Record<string, string | null>;
+  /** Compared with the rules as they are now. */
+  deviations: Deviation[];
+  /** The result kept at submission; null for drafts and documents that were not compared then. */
+  atSubmission: Deviation[] | null;
+}
+
+export interface DataControlPage extends Paged<DataControlItem> {
+  fields: DataControlField[];
+  counts: Record<DataControlCheck, number>;
+}
+
 export interface SubmitInput {
   /** Why the document is outside the DAFA standard, by field. */
   deviationReasons?: Record<string, string>;
